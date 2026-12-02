@@ -55,9 +55,9 @@ class ImagoMailbox
       @last_input = nil
     end
     if @pending_ack
-      temporary = File.join(@directory, "ack.tmp")
-      File.open(temporary, "wb") { |f| f.write(acknowledgement) }
-      File.rename(temporary, File.join(@directory, "ack"))
+      # WASI rename is copy/delete in the pinned core, not atomic.
+      # Host accepts only an exact complete newline-terminated record.
+      File.open(File.join(@directory, "ack"), "wb") { |f| f.write(acknowledgement) }
       @pending_ack = false
     end
   rescue StandardError => e

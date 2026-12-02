@@ -1,6 +1,6 @@
 # Asset-free RGSS3 scene. The door is a visible projection of the mailbox.
 Graphics.resize_screen(544, 416)
-mailbox = ImagoMailbox.new("ImagoMailbox")
+mailbox = ImagoMailbox.new(File.directory?("/Save") ? "/Save/ImagoMailbox" : "ImagoMailbox")
 background = Sprite.new
 background.bitmap = Bitmap.new(544, 416)
 door = Sprite.new

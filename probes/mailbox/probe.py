@@ -4,6 +4,7 @@ import hashlib
 import os
 from pathlib import Path
 import tempfile
+import time
 import zipfile
 import zlib
 
@@ -58,6 +59,26 @@ def publish(directory, revision, door):
             os.unlink(temporary)
 
 
+def await_ack(directory, revision, door, status, timeout=10, running=lambda: True):
+    """Accept only the exact complete record from a fresh single-writer session."""
+    if not 0 <= revision <= 999999999 or door not in ("open", "closed"):
+        raise ValueError("invalid expected revision/state")
+    if status not in ("ready", "applied", "duplicate", "stale", "gap", "conflict", "invalid"):
+        raise ValueError("invalid expected status")
+    expected = f"IMAGO1 {revision} {door} {status}\n".encode("ascii")
+    deadline = time.monotonic() + timeout
+    path = Path(directory) / "ack"
+    while time.monotonic() < deadline and running():
+        try:
+            with path.open("rb") as handle:
+                if handle.read(65) == expected:
+                    return expected.decode("ascii").strip()
+        except FileNotFoundError:
+            pass
+        time.sleep(0.05)
+    raise TimeoutError(f"no complete expected acknowledgement: {expected!r}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="operation", required=True)
@@ -67,11 +88,19 @@ def main():
     send.add_argument("directory", type=Path)
     send.add_argument("revision", type=int)
     send.add_argument("door", choices=("open", "closed"))
+    wait = sub.add_parser("await")
+    wait.add_argument("directory", type=Path)
+    wait.add_argument("revision", type=int)
+    wait.add_argument("door", choices=("open", "closed"))
+    wait.add_argument("status", choices=("ready", "applied", "duplicate", "stale", "gap", "conflict", "invalid"))
+    wait.add_argument("--timeout", type=float, default=10)
     args = parser.parse_args()
     if args.operation == "build":
         print(build(args.output))
-    else:
+    elif args.operation == "publish":
         publish(args.directory, args.revision, args.door)
+    else:
+        print(await_ack(args.directory, args.revision, args.door, args.status, args.timeout))
 
 
 if __name__ == "__main__":

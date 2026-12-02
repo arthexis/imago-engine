@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 import zipfile
 
-from probe import HERE, build, publish
+from probe import HERE, await_ack, build, publish
 
 
 class ProbeTests(unittest.TestCase):
@@ -25,6 +25,16 @@ class ProbeTests(unittest.TestCase):
             self.assertEqual(decoded, (HERE / "mailbox.rb").read_bytes() + b"\n" + (HERE / "scene.rb").read_bytes())
             subprocess.run(["ruby", "-c", str(HERE / "scene.rb")], check=True, timeout=10)
 
+    def test_partial_ack_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ack"
+            for data in (b"IMAGO1 1 open applied", b"IMAGO1 1 open applied\nextra", b"IMAGO1 0 closed ready\n"):
+                path.write_bytes(data)
+                with self.assertRaises(TimeoutError):
+                    await_ack(tmp, 1, "open", "applied", timeout=0.06)
+            path.write_bytes(b"IMAGO1 1 open applied\n")
+            self.assertEqual(await_ack(tmp, 1, "open", "applied"), "IMAGO1 1 open applied")
+
     def test_live_cross_process_mailbox(self):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp) / "ImagoMailbox"
@@ -41,7 +51,8 @@ class ProbeTests(unittest.TestCase):
                     guest.stdin.write("poll\n")
                     guest.stdin.flush()
                     self.assertEqual(guest.stdout.readline().strip(), expected)
-                    self.assertEqual((directory / "ack").read_text().strip(), expected)
+                    revision, door, status = expected.split()[1:]
+                    self.assertEqual(await_ack(directory, int(revision), door, status), expected)
                 try:
                     poll("IMAGO1 0 closed ready")
                     publish(directory, 1, "open")

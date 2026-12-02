@@ -1,0 +1,29 @@
+name: P0 mailbox probe
+on:
+  pull_request:
+    paths:
+      - 'probes/mailbox/**'
+      - '.github/workflows/p0-mailbox.yml'
+permissions:
+  contents: read
+jobs:
+  mailbox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify host Python and Ruby
+        run: python3 --version && ruby --version
+      - name: Host protocol and archive tests
+        run: python3 -m unittest discover -s probes/mailbox -v
+      - name: Generate private fixture
+        run: |
+          mkdir -p dist
+          python3 probes/mailbox/probe.py build dist/Imago-Mailbox-Probe.mkxpz
+          cd dist
+          sha256sum Imago-Mailbox-Probe.mkxpz > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: imago-mailbox-probe
+          path: dist/
+          if-no-files-found: error

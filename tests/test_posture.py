@@ -47,7 +47,10 @@ class PostureTest(unittest.TestCase):
         self.assertEqual(state(self.w,"sleeper.body"),"crouching")
         self.act("out",action="move",position=[1,2,0])
         self.pose("rise","standing")
+        with self.assertRaises(Invalid):self.act("walk.upright",action="move",position=[3,2,0])
+        self.pose("lower","crouching")
         self.act("near",action="move",position=[3,2,0])
+        self.pose("rise.near","standing")
         with self.assertRaises(Invalid):self.pose("wall","lying")
         self.assertEqual(state(self.w,"sleeper.body"),"standing")
     def test_menu_and_projection(self):

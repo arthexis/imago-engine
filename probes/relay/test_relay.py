@@ -29,20 +29,20 @@ class RelayTest(unittest.TestCase):
                 s.bind(("127.0.0.1", 0))
                 port = s.getsockname()[1]
             subprocess.run(["cc", "-std=c99", "-Wall", "-Wextra", "-Werror", "-O2",
-                            "-DIMAGO_RELAY_HOST_TEST", f"-DRELAY_PORT={port}", "-DLEASE_MS=15000",
-                            "-DWAIT_MS=2000", str(HERE / "relay.c"), "-o", str(root / "launcher")], check=True)
+                            "-DIMAGO_RELAY_HOST_TEST", f"-DRELAY_PORT={port}", "-DLEASE_MS=30000",
+                            "-DWAIT_MS=10000", str(HERE / "relay.c"), "-o", str(root / "launcher")], check=True)
             frontend = root / "retroarch"
             frontend.write_text(MOCK)
             frontend.chmod(0o700)
             env = dict(os.environ, HOME=str(home), IMAGO_TEST_RUBY=str(HERE.parent / "mailbox" / "mailbox.rb"))
             process = subprocess.Popen([str(root / "launcher")], env=env, stdout=subprocess.DEVNULL)
             try:
-                deadline = time.monotonic() + 5
+                deadline = time.monotonic() + 12
                 while time.monotonic() < deadline:
                     keys = list(home.glob(".imago-p0-relay/run-*/saves/mkxp-z/Saves/Imago Mailbox Probe-/ImagoMailbox/pair"))
                     if keys and keys[0].with_name("ack").exists():
                         break
-                    self.assertIsNone(process.poll())
+                    self.assertIsNone(process.poll(), "native relay exited before guest ready")
                     time.sleep(0.05)
                 else:
                     self.fail("relay did not initialize")

@@ -37,6 +37,7 @@ class Connection:
     generation: int = 0
     approval: asyncio.Event = field(default_factory=asyncio.Event)
     waiter: object = None
+    waiting_request: str = ""
 
 
 class Continuous:
@@ -76,7 +77,17 @@ class Continuous:
                 if self.pairing is not None or (rev, last, door) != ("0", "-", "closed"):
                     return
                 self.pairing = c
-                await asyncio.wait_for(c.approval.wait(), 120)
+                approved = asyncio.create_task(c.approval.wait())
+                closed = asyncio.create_task(ws.wait_closed())
+                try:
+                    done, _ = await asyncio.wait((approved, closed), timeout=120,
+                                                 return_when=asyncio.FIRST_COMPLETED)
+                    if approved not in done or closed in done:
+                        return
+                finally:
+                    for task in (approved, closed):
+                        task.cancel()
+                    await asyncio.gather(approved, closed, return_exceptions=True)
                 self.enroll(launch, digest)
                 self.pairing = None
             elif not self.enrolled(launch, digest):
@@ -95,7 +106,7 @@ class Continuous:
                 if not m or (m[1], int(m[2])) != (launch, c.generation):
                     return
                 result = self.j.acknowledge(launch, launch, c.generation, m[3], int(m[4]), m[5])
-                if c.waiter is not None and not c.waiter.done():
+                if c.waiter is not None and not c.waiter.done() and (m[3] == c.waiting_request or result["state"] == "blocked"):
                     c.waiter.set_result({"status": "applied" if result["state"] == "ready" else "blocked",
                                          "request": m[3], "revision": result["revision"], "door": result["door"]})
                 if result["state"] == "blocked":
@@ -152,6 +163,7 @@ class Continuous:
         except Conflict:
             return {"status": "conflict"}
         c.waiter = asyncio.get_running_loop().create_future()
+        c.waiting_request = row["request"]
         try:
             await c.ws.send(f"IMAGO3 CAST {c.launch} {c.generation} {row['request']} {row['base']+1} {row['door']}")
             return await asyncio.wait_for(asyncio.shield(c.waiter), TIMEOUT)
@@ -160,6 +172,7 @@ class Continuous:
             return {"status": "uncertain"}
         finally:
             c.waiter = None
+            c.waiting_request = ""
 
     async def local(self, reader, writer):
         try:

@@ -1,0 +1,59 @@
+name: Genesis TV acceptance transport
+on:
+  push:
+    branches: [p2-tv-acceptance]
+permissions:
+  contents: read
+jobs:
+  transport:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Acquire pinned Mongoose
+        run: |
+          d="$RUNNER_TEMP/transport"
+          mkdir "$d"
+          base=https://raw.githubusercontent.com/cesanta/mongoose/02bdbb9ed6f0a8f7c42228c6e7cb35d748b60551
+          for f in mongoose.c mongoose.h LICENSE; do curl -fLsS --retry 2 "$base/$f" -o "$d/$f"; done
+          cd "$d"
+          sha256sum -c <<'SUMS'
+          651d514ee52761c26af774d74e91346bf150c915120d967ec4332a69ea1600f5  mongoose.c
+          0ee23157099964b7ca1c7bf3e02b1b8250cbd7838a6938fed63726e720f70b0b  mongoose.h
+          f0d9cfd6f7d92f6ec061a5fb2882f67d2521a151bf09a637c33ca6181834b048  LICENSE
+          SUMS
+      - name: Native host transport acceptance
+        run: |
+          d="$RUNNER_TEMP/transport"
+          cc -std=gnu99 -D_GNU_SOURCE -Werror=implicit-function-declaration -include alloca.h -DMG_TLS=MG_TLS_BUILTIN -DIMAGO_OUTBOUND_HOST_TEST -I"$d" -O2 probes/genesis/tv_launcher.c "$d/mongoose.c" -pthread -o "$d/host"
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install websockets==15.0.1
+          IMAGO_TV_CLIENT="$d/host" "$RUNNER_TEMP/venv/bin/python" -m unittest discover -s probes/genesis -p test_tv_transport.py -v
+      - name: Acquire pinned webOS SDK
+        run: |
+          mkdir "$RUNNER_TEMP/sdk"
+          cd "$RUNNER_TEMP/sdk"
+          f=arm-webos-linux-gnueabi_sdk-buildroot_linux-aarch64.tar.bz2
+          curl -fLsS --retry 2 -o "$f" "https://github.com/webosbrew/native-toolchain/releases/download/webos-d7ed7ee.6/$f"
+          echo "45a2d12ff557457d92cde4fddaa77a6f1090fca03adc43bb74397e5e0c379501  $f" | sha256sum -c
+          tar -xjf "$f"
+          cd arm-webos-linux-gnueabi_sdk-buildroot
+          ./relocate-sdk.sh
+          echo "WEBOS_SDK=$PWD" >> "$GITHUB_ENV"
+      - name: Compile reviewed ARM32 launcher
+        run: |
+          d="$RUNNER_TEMP/transport"
+          mkdir dist
+          "$WEBOS_SDK/bin/arm-webos-linux-gnueabi-gcc" -std=gnu99 -D_GNU_SOURCE -Werror=implicit-function-declaration -include alloca.h -DMG_TLS=MG_TLS_BUILTIN -I"$d" -O2 probes/genesis/tv_launcher.c "$d/mongoose.c" -pthread -o dist/launcher
+          readelf -h dist/launcher | grep -E 'Class:.*ELF32'
+          readelf -h dist/launcher | grep -E 'Machine:.*ARM$'
+          readelf -l dist/launcher | grep -F '/lib/ld-linux.so.3]'
+          readelf -d dist/launcher
+          cp "$d/LICENSE" dist/MONGOOSE-LICENSE
+          cd dist
+          sha256sum launcher MONGOOSE-LICENSE > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: genesis-tv-launcher
+          path: dist/
+          if-no-files-found: error

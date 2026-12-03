@@ -22,9 +22,11 @@ jobs:
         run: bash probes/projection/build_session_client.sh "$RUNNER_TEMP/transport"
       - name: Test journal, native client, actual Ruby consumer and reconnect
         run: |
+          sudo apt-get install -y python3-pil
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install websockets==15.0.1
           "$RUNNER_TEMP/venv/bin/python" -m unittest discover -s tests -p test_session_projection.py -v
           IMAGO_SESSION_CLIENT="$RUNNER_TEMP/transport/session-client" PYTHONPATH="$PWD" "$RUNNER_TEMP/venv/bin/python" -m unittest discover -s probes/projection -p test_session_transport.py -v
+          python3 -c 'from probes.projection.build_session_fixture import build; from probes.projection.run_libretro import capture, wood_bounds, crack_pixels' 
           ruby -c probes/projection/session_scene.rb
           python3 probes/projection/build_session_fixture.py "$RUNNER_TEMP/session.mkxpz"

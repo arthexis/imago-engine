@@ -7,8 +7,7 @@ import zipfile
 import zlib
 HERE=Path(__file__).resolve().parent
 sys.path.insert(0,str(HERE.parents[1]))
-sys.path.insert(0,str(HERE.parent/"mailbox"))
-from probe import marshal_int,marshal_string
+from probes.mailbox.probe import marshal_int,marshal_string
 from imago_engine.representation import door_sprite
 def build(output):
     images={s:door_sprite(s) for s in ("intact","cracked")}

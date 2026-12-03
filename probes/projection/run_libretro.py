@@ -12,7 +12,7 @@ from PIL import Image, ImageChops
 
 HERE=Path(__file__).resolve().parent
 sys.path.insert(0,str(HERE.parents[1]))
-from build_fixture import build
+from probes.projection.build_fixture import build
 from imago_engine.world import World
 from imago_engine.library import Library
 from imago_engine.representation import seed_door_library,PATTERN

@@ -12,7 +12,7 @@ import unittest
 
 from websockets.asyncio.server import serve
 from websockets.asyncio.client import connect
-from session_broker import Broker
+from probes.projection.session_broker import Broker
 from imago_engine.world import World
 from imago_engine.library import Library
 from imago_engine.casting import Casting
@@ -41,8 +41,8 @@ class Transport(unittest.IsolatedAsyncioTestCase):
             real=bool(os.environ.get("IMAGO_REAL_FRONTEND"))
             evidence=Path(os.environ["IMAGO_SESSION_EVIDENCE"]).resolve() if real else None
             if real:
-                from build_session_fixture import build
-                from run_libretro import capture,wood_bounds,crack_pixels
+                from probes.projection.build_session_fixture import build
+                from probes.projection.run_libretro import capture,wood_bounds,crack_pixels
                 evidence.mkdir(mode=0o700)
                 (root/"cores").mkdir()
                 (root/"cores/mkxp-z_libretro.so").symlink_to(Path(os.environ["IMAGO_REAL_CORE"]).resolve(strict=True))

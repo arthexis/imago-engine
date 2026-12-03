@@ -12,6 +12,12 @@ module ImagoContext
       y=$game_map.round_y_with_direction($game_player.y,$game_player.direction)
       targets=$game_map.events_xy(x,y).select{|e| e.normal_priority? && !e.instance_variable_get(:@erased)}
       ids=targets.map{|e|@event_targets[[$game_map.map_id,e.id]]}.compact.uniq
+      # Small through-events (e.g. a book on the floor) may share the player tile.
+      # Facing targets have priority; ambiguous targets are never guessed.
+      if ids.empty?
+        local=$game_map.events_xy($game_player.x,$game_player.y).select{|e| e.normal_priority? && e.through && !e.instance_variable_get(:@erased)}
+        ids=local.map{|e|@event_targets[[$game_map.map_id,e.id]]}.compact.uniq
+      end
       ids.size==1 ? ids.first : nil
     end
   end

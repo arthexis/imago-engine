@@ -110,15 +110,16 @@ def run(project,frontend,core,output):
                 step("down",index=1,**menu(5,"close,traverse"))
                 step("confirm",**message(6))
                 step("cancel","bedroom-return",**mapstate(8,5,6))
-                # Book is at native x=7. Facing left from x=8 selects book,
-                # but transfer retained left facing; don't walk onto its tile.
-                step("interact","book-menu",**menu(6,"read,take"))
-                step("down",index=1,**menu(6,"read,take"))
-                step("confirm","taken",**message(7))
+                # At x=8 the book is just beyond metric reach; move onto its
+                # non-solid tile, then use the same-tile through-event fallback.
+                step("left","approach-book",**mapstate(7,5,7))
+                step("interact","book-menu",**menu(7,"read,take"))
+                step("down",index=1,**menu(7,"read,take"))
+                step("confirm","taken",**message(8))
                 assert game.inventory(actor)==[{"id":"book","label":"Book"}]
                 assert game.g.placement("book") is None
-                step("cancel","book-hidden",book=1,**mapstate(8,5,7))
-                assert w.revision==7 and process.poll() is None
+                step("cancel","book-hidden",book=1,**mapstate(7,5,8))
+                assert w.revision==8 and process.poll() is None
                 receipt["status"]="passed"
             finally:
                 if process.poll() is None:

@@ -4,6 +4,7 @@ import hashlib
 import json
 import sqlite3
 from .migrations import migrate, aliases, index_subjects, normalize_alias
+from .geometry import Geometry
 from .ontology import Invalid, identifier, new_aspects, property_value, validate_property, RELATIONS
 
 def encode(value):
@@ -97,6 +98,8 @@ class World:
         if not isinstance(op,dict):
             raise Invalid("invalid operation")
         action = op.get("op")
+        if action in ("geometry.frame","geometry.place"):
+            return Geometry(self).apply(op,revision)
         if action == "create" and set(op) <= {"op","id","kind","properties","pattern","aliases"} and {"id","kind"} <= set(op):
             eid, kind = identifier(op["id"]),identifier(op["kind"])
             if self.db.execute("SELECT 1 FROM entities WHERE id=?",(eid,)).fetchone():
@@ -116,6 +119,8 @@ class World:
         if action == "set" and set(op) == {"op","id","arcanum","property","value"}:
             body = self.entity(op["id"])
             a,p = op["arcanum"],op["property"]
+            if a=="space" and p in ("position","dimensions","orientation") and Geometry(self).managed(body["id"]):
+                raise Invalid("geometry-managed Space property; use typed geometry operation")
             value = validate_property(a,p,op["value"])
             before = body["aspects"][a]["properties"].get(p,property_value("unknown"))
             if before == value:

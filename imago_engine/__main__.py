@@ -8,6 +8,7 @@ from .library import Library
 from .dependencies import footprint, related
 from .representation import seed_door_library, ProjectionQueue
 from .world import World
+from .geometry import Geometry
 from .ontology import ARCANA,PRACTICES,property_value
 
 def main():
@@ -17,6 +18,11 @@ def main():
     sub.add_parser("vocabulary")
     seed=sub.add_parser("seed");seed.add_argument("--library")
     sub.add_parser("projections")
+    frame=sub.add_parser("frame");frame.add_argument("id")
+    placement=sub.add_parser("placement");placement.add_argument("id")
+    tile=sub.add_parser("tile");tile.add_argument("frame");tile.add_argument("point",type=float,nargs=3)
+    transform=sub.add_parser("transform");transform.add_argument("source");transform.add_argument("target");transform.add_argument("point",type=float,nargs=3)
+    region=sub.add_parser("region");region.add_argument("frame");region.add_argument("plane");region.add_argument("bounds",type=float,nargs=6)
     inspect=sub.add_parser("inspect"); inspect.add_argument("id",nargs="?")
     history=sub.add_parser("history");history.add_argument("id",nargs="?")
     preview=sub.add_parser("propose");preview.add_argument("intent");preview.add_argument("--library")
@@ -66,6 +72,11 @@ def main():
                         result=casting.cast(a.preview_id,actor="local.operator",role="operator")
             finally:
                 if library: library.close()
+        elif a.op=="frame":result=Geometry(w).frame(a.id)
+        elif a.op=="placement":result=Geometry(w).placement(a.id)
+        elif a.op=="tile":result=Geometry(w).tile(a.frame,a.point)
+        elif a.op=="transform":result=Geometry(w).transform(a.point,a.source,a.target)
+        elif a.op=="region":result=Geometry(w).query(a.frame,a.plane,a.bounds[:3],a.bounds[3:])
         elif a.op=="projections":
             result=ProjectionQueue(w).pending()
         elif a.op=="dependencies":

@@ -1,0 +1,22 @@
+name: P2 geometry foundation
+on:
+  push:
+    branches: [p2-geometry-foundation]
+  pull_request:
+    paths:
+      - 'imago_engine/geometry.py'
+      - 'imago_engine/migrations.py'
+      - 'imago_engine/world.py'
+      - 'tests/test_geometry.py'
+      - '.github/workflows/p2-geometry.yml'
+permissions:
+  contents: read
+jobs:
+  geometry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s tests -p 'test_*.py' -v

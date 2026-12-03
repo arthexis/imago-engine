@@ -3,7 +3,9 @@ import json
 from .ontology import Invalid, identifier
 from .dependencies import install, verify
 
-CURRENT=3
+from .geometry import install as install_geometry
+
+CURRENT=4
 V1=(
     "CREATE TABLE world_meta(singleton INTEGER PRIMARY KEY CHECK(singleton=1), schema_version INTEGER NOT NULL, revision INTEGER NOT NULL)",
     "INSERT INTO world_meta VALUES(1,1,0)",
@@ -47,7 +49,7 @@ def migrate(db):
                 raise Invalid("not a recognized world database")
             for sql in V1:db.execute(sql)
         version=db.execute("SELECT schema_version FROM world_meta WHERE singleton=1").fetchone()
-        if version is None or version[0] not in (1,2,CURRENT):
+        if version is None or version[0] not in (1,2,3,CURRENT):
             raise Invalid("unsupported world schema")
         if version[0]==1:
             db.execute("CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, name TEXT NOT NULL)")
@@ -68,6 +70,11 @@ def migrate(db):
             install(db)
             db.execute("INSERT INTO schema_migrations VALUES(3,'reviewed dependency registry')")
             db.execute("UPDATE world_meta SET schema_version=3 WHERE singleton=1")
+        if current<=3:
+            verify(db)
+            install_geometry(db)
+            db.execute("INSERT INTO schema_migrations VALUES(4,'metric geometry and spatial frames')")
+            db.execute("UPDATE world_meta SET schema_version=4 WHERE singleton=1")
         verify(db)
         db.commit()
     except BaseException:

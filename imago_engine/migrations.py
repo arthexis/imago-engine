@@ -1,8 +1,9 @@
 """Ordered, transactional world schema migrations; no executescript auto-commit."""
 import json
 from .ontology import Invalid, identifier
+from .dependencies import install, verify
 
-CURRENT=2
+CURRENT=3
 V1=(
     "CREATE TABLE world_meta(singleton INTEGER PRIMARY KEY CHECK(singleton=1), schema_version INTEGER NOT NULL, revision INTEGER NOT NULL)",
     "INSERT INTO world_meta VALUES(1,1,0)",
@@ -46,7 +47,7 @@ def migrate(db):
                 raise Invalid("not a recognized world database")
             for sql in V1:db.execute(sql)
         version=db.execute("SELECT schema_version FROM world_meta WHERE singleton=1").fetchone()
-        if version is None or version[0] not in (1,CURRENT):
+        if version is None or version[0] not in (1,2,CURRENT):
             raise Invalid("unsupported world schema")
         if version[0]==1:
             db.execute("CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, name TEXT NOT NULL)")
@@ -60,9 +61,14 @@ def migrate(db):
                 index_subjects(db,revision,json.loads(changes))
             db.execute("INSERT INTO schema_migrations VALUES(2,'indexed identity graph and event subjects')")
             db.execute("UPDATE world_meta SET schema_version=2 WHERE singleton=1")
-        else:
-            if [r[0] for r in db.execute("SELECT version FROM schema_migrations ORDER BY version")]!=[1,2]:
-                raise Invalid("invalid migration history")
+        current=db.execute("SELECT schema_version FROM world_meta").fetchone()[0]
+        if [r[0] for r in db.execute("SELECT version FROM schema_migrations ORDER BY version")]!=list(range(1,current+1)):
+            raise Invalid("invalid migration history")
+        if current==2:
+            install(db)
+            db.execute("INSERT INTO schema_migrations VALUES(3,'reviewed dependency registry')")
+            db.execute("UPDATE world_meta SET schema_version=3 WHERE singleton=1")
+        verify(db)
         db.commit()
     except BaseException:
         db.rollback()

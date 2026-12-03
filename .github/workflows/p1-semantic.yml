@@ -9,6 +9,7 @@ on:
       - 'tests/test_representation.py'
       - 'tests/test_projection.py'
       - 'tests/test_relational.py'
+      - 'tests/test_dependencies.py'
       - 'probes/projection/**'
       - '.github/workflows/p1-semantic.yml'
 permissions:
@@ -37,3 +38,5 @@ jobs:
           ruby -c probes/projection/consumer.rb
           ruby -c probes/projection/scene.rb
           python3 probes/projection/build_fixture.py "$d/Imago-Semantic-Projection.mkxpz"
+          python3 -m imago_engine --world "$d/world.db" dependencies time.rate
+          python3 -m imago_engine --world "$d/world.db" related door.north --kind part_of --kind contains

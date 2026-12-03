@@ -8,6 +8,7 @@ import re
 from .ontology import Classification, Invalid, FIELDS, DERIVED, identifier, property_value, validate_property
 from .world import encode
 from .representation import crack_plan
+from .dependencies import annotate
 
 NUMBER = r"(?:0|[1-9][0-9]{0,8})(?:\.[0-9]{1,6})?"
 TOKEN = r"[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}"
@@ -102,6 +103,9 @@ def _result(imago,status,**kwargs):
             "postconditions":[],"preserve":[],"capability_gaps":[],**kwargs}
 
 def _plan(world, i, library=None):
+    return annotate(world.db,_plan_core(world,i,library))
+
+def _plan_core(world, i, library=None):
     if i.classification.rank>5:
         return _result(i,"rejected",reason="Imperial authority required; ordinary planner cannot execute Imperial Imagos")
     e=world.entity(i.subject) if i.capability!="instantiate_pattern" else None

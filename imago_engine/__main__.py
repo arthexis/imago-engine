@@ -5,6 +5,7 @@ from pathlib import Path
 from .compiler import propose
 from .casting import Casting
 from .library import Library
+from .dependencies import footprint, related
 from .representation import seed_door_library, ProjectionQueue
 from .world import World
 from .ontology import ARCANA,PRACTICES,property_value
@@ -21,6 +22,8 @@ def main():
     preview=sub.add_parser("propose");preview.add_argument("intent");preview.add_argument("--library")
     save=sub.add_parser("preview");save.add_argument("intent");save.add_argument("--library")
     cast=sub.add_parser("cast");cast.add_argument("preview_id");cast.add_argument("--library")
+    deps=sub.add_parser("dependencies");deps.add_argument("signals",nargs="+")
+    graph=sub.add_parser("related");graph.add_argument("id");graph.add_argument("--kind",action="append",required=True);graph.add_argument("--depth",type=int,default=2)
     a=p.parse_args()
     if a.op=="vocabulary":
         print(json.dumps({"arcana":ARCANA,"practices":PRACTICES},indent=2))
@@ -65,6 +68,10 @@ def main():
                 if library: library.close()
         elif a.op=="projections":
             result=ProjectionQueue(w).pending()
+        elif a.op=="dependencies":
+            result=footprint(w.db,a.signals)
+        elif a.op=="related":
+            result=related(w.db,a.id,kinds=a.kind,depth=a.depth)
         elif a.op=="inspect":
             result={"revision":w.revision,"entity":w.entity(a.id),"relations":w.relations(a.id)} if a.id else {"revision":w.revision,"entities":w.entities()}
         else:

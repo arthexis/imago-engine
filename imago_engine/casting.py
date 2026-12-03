@@ -14,7 +14,7 @@ from .world import Conflict, encode
 from .representation import verify_crack, ProjectionQueue
 
 PREVIEW = re.compile(r"[0-9a-f]{64}")
-PLANNER_VERSION = 3
+PLANNER_VERSION = 4
 
 def digest(value):
     return hashlib.sha256(encode(value).encode()).hexdigest()

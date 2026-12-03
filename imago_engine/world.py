@@ -9,6 +9,7 @@ from .traversal import Traversal
 from .embodiment import Embodiment
 from .genesis import Genesis
 from .gameplay import Gameplay
+from .surfaces import Surfaces
 from .ontology import Invalid, identifier, new_aspects, property_value, validate_property, RELATIONS
 
 def encode(value):
@@ -102,7 +103,7 @@ class World:
         if not isinstance(op,dict):
             raise Invalid("invalid operation")
         action = op.get("op")
-        if action in ("ordinary.present","ordinary.action","ordinary.schedule","ordinary.describe"):
+        if action in ("ordinary.present","ordinary.action","ordinary.schedule","ordinary.describe","ordinary.surface"):
             return Gameplay(self).apply(op,revision)
         if action=="genesis.sheet":
             return Genesis(self).apply(op,revision)
@@ -113,6 +114,8 @@ class World:
         if action in ("geometry.frame","geometry.place"):
             if action=="geometry.place" and Gameplay(self).carried(op.get("id")):
                 raise Invalid("carried object requires ordinary drop or reviewed transfer")
+            if action=="geometry.place" and Surfaces(Gameplay(self)).managed(op.get("id")):
+                raise Invalid("supported item or loaded furniture requires ordinary transfer")
             return Geometry(self).apply(op,revision)
         if action == "create" and set(op) <= {"op","id","kind","properties","pattern","aliases"} and {"id","kind"} <= set(op):
             eid, kind = identifier(op["id"]),identifier(op["kind"])

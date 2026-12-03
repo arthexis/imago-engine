@@ -14,6 +14,7 @@ from .geometry import Geometry,vector,metres,add,sub,overlaps,transformed_box
 from .traversal import Traversal,swept_overlap
 from .routines import Routines
 from .interactions import Interactions
+from .surfaces import Surfaces
 
 VERSION=1
 REACH_MM=1000
@@ -148,6 +149,7 @@ class Gameplay:
         if not self.db.in_transaction:raise Invalid("gameplay requires world transaction")
         if op.get("op")=="ordinary.schedule":return Routines(self).configure(op,revision)
         if op.get("op")=="ordinary.describe":return Interactions(self).configure(op,revision)
+        if op.get("op")=="ordinary.surface":return Surfaces(self).configure(op,revision)
         if op.get("op")=="ordinary.present":
             if set(op)!={"op","id","label","portable"}:raise Invalid("invalid presentation registration")
             id=identifier(op["id"]);body=self.w.entity(id);label=op["label"]
@@ -204,13 +206,20 @@ class Gameplay:
             outcome.update(Interactions(self).profile_action(actor,p,id,action))
         elif action=="take" and set(intent)=={"action","target"}:
             id=identifier(intent["target"]);q=Interactions(self).take_check(actor,p,id);subjects.add(id)
+            support=Surfaces(self).release(id,revision)
+            if support is not None:subjects.add(support)
             self.db.execute("INSERT INTO ordinary_carried VALUES(?,?,?)",(id,actor,encode(q)))
             self.db.execute("DELETE FROM spatial_placements WHERE entity=?",(id,))
             body=self.w.entity(id)
             body["aspects"]["space"]["properties"]["position"]=property_value("unknown",provenance="ordinary.carried.v1")
             self.w._touch(body,revision)
             effect={"op":"ordinary.take","subjects":[id,actor,q["frame"]],"before":q,"after":{"carried_by":actor}}
+            if support is not None:effect["previous_support"]=support
             outcome["item"]=id
+        elif action=="place_on" and set(intent)=={"action","target","support"}:
+            id=identifier(intent["target"]);support=identifier(intent["support"])
+            effect=Surfaces(self).place_on(actor,p,id,support,revision)
+            outcome.update({"item":id,"support":support})
         elif action=="drop" and set(intent)=={"action","target","position"}:
             id=identifier(intent["target"]);subjects.add(id)
             row=self.db.execute("SELECT placement FROM ordinary_carried WHERE item=? AND actor=?",(id,actor)).fetchone()

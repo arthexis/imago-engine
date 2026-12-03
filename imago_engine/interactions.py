@@ -6,6 +6,7 @@ supplies a target; no global enumeration or client-provided action definitions.
 from .ontology import Invalid,identifier
 from .geometry import vector,contains,overlaps
 from .genesis import Genesis,effective_dots
+from .surfaces import Surfaces
 
 CATALOG="ordinary.context.v1"
 COMMANDS={
@@ -17,6 +18,7 @@ COMMANDS={
     "talk":{"label":"Talk","parameters":[]},
     "operate":{"label":"Use","parameters":[]},
     "drop":{"label":"Drop","parameters":["position"]},
+    "place_on":{"label":"Place on","parameters":["support"]},
 }
 PROFILES={
     "none":(None,None),
@@ -88,6 +90,8 @@ class Interactions:
             result={"id":id,"label":label["label"],"kind":body["kind"],
                     "description":d["description"] if d else label["label"],
                     "carried":carried}
+            profile=Surfaces(self.game).profile(id)
+            if profile is not None:result["surface"]=profile
             if body["kind"]=="door":
                 opened=state(body,"space","traversable")
                 result["door_state"]="open" if opened is True else "closed" if opened is False else "unknown"
@@ -141,6 +145,15 @@ class Interactions:
             body,label,_,carried=self.target(actor,p,id);available=[]
             if carried:
                 available.append("drop")
+                # Only expose placement if an actual nearby surface is usable.
+                rows=self.db.execute("""SELECT s.entity FROM ordinary_surfaces s
+                    JOIN spatial_placements p ON p.entity=s.entity
+                    WHERE p.frame=? AND s.profile=\'tabletop\' ORDER BY s.entity LIMIT 129""",(p["frame"],)).fetchall()
+                if len(rows)>128:raise Invalid("surface search budget exceeded")
+                for row in rows:
+                    try:Surfaces(self.game).candidate(actor,p,id,row[0])
+                    except Invalid:continue
+                    available.append("place_on");break
             elif body["kind"]=="door":
                 try:
                     gate,_,opened=self.gate_check(p,id)

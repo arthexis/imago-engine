@@ -28,9 +28,10 @@ jobs:
         run: |
           d="$RUNNER_TEMP/transport"
           cc -std=gnu99 -D_GNU_SOURCE -Werror=implicit-function-declaration -include alloca.h -DMG_TLS=MG_TLS_BUILTIN -DIMAGO_OUTBOUND_HOST_TEST -I"$d" -O2 probes/outbound/launcher.c "$d/mongoose.c" -pthread -o "$d/host"
+          cc -std=gnu99 -D_GNU_SOURCE -Werror=implicit-function-declaration -include alloca.h -DMG_TLS=MG_TLS_BUILTIN -DIMAGO_OUTBOUND_HOST_TEST -I"$d" -O2 probes/outbound/continuous_launcher.c "$d/mongoose.c" -pthread -o "$d/continuous-host"
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install websockets==15.0.1
-          IMAGO_OUTBOUND_CLIENT="$d/host" "$RUNNER_TEMP/venv/bin/python" -m unittest discover -s probes/outbound -v
+          IMAGO_OUTBOUND_CLIENT="$d/host" IMAGO_CONTINUOUS_CLIENT="$d/continuous-host" "$RUNNER_TEMP/venv/bin/python" -m unittest discover -s probes/outbound -v
       - name: Acquire pinned webOS SDK
         run: |
           mkdir -p "$RUNNER_TEMP/webos-sdk"
@@ -47,6 +48,9 @@ jobs:
           d="$RUNNER_TEMP/transport"
           mkdir -p dist
           "$WEBOS_SDK/bin/arm-webos-linux-gnueabi-gcc" -std=gnu99 -D_GNU_SOURCE -Werror=implicit-function-declaration -include alloca.h -DMG_TLS=MG_TLS_BUILTIN -I"$d" -O2 probes/outbound/launcher.c "$d/mongoose.c" -pthread -o dist/launcher
+          "$WEBOS_SDK/bin/arm-webos-linux-gnueabi-gcc" -std=gnu99 -D_GNU_SOURCE -Werror=implicit-function-declaration -include alloca.h -DMG_TLS=MG_TLS_BUILTIN -I"$d" -O2 probes/outbound/continuous_launcher.c "$d/mongoose.c" -pthread -o dist/continuous-launcher
+          readelf -h dist/continuous-launcher | grep -E 'Class:.*ELF32'
+          readelf -l dist/continuous-launcher | grep -F '/lib/ld-linux.so.3]'
           readelf -h dist/launcher | grep -E 'Class:.*ELF32'
           readelf -h dist/launcher | grep -E 'Machine:.*ARM$'
           readelf -l dist/launcher | grep -F '/lib/ld-linux.so.3]'
@@ -54,7 +58,7 @@ jobs:
           python3 probes/relay/build_fixture.py dist/Imago-Mailbox-Probe.mkxpz
           cp "$d/LICENSE" dist/MONGOOSE-LICENSE
           cd dist
-          sha256sum launcher Imago-Mailbox-Probe.mkxpz MONGOOSE-LICENSE > SHA256SUMS
+          sha256sum launcher continuous-launcher Imago-Mailbox-Probe.mkxpz MONGOOSE-LICENSE > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: imago-webos-outbound-inputs

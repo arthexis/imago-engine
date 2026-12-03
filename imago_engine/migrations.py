@@ -30,7 +30,9 @@ from .postcognition import install as install_postcognition
 
 from .carrying import install as install_carrying
 
-CURRENT=19
+from .carrying import install_manipulation
+
+CURRENT=20
 V1=(
     "CREATE TABLE world_meta(singleton INTEGER PRIMARY KEY CHECK(singleton=1), schema_version INTEGER NOT NULL, revision INTEGER NOT NULL)",
     "INSERT INTO world_meta VALUES(1,1,0)",
@@ -74,7 +76,7 @@ def migrate(db):
                 raise Invalid("not a recognized world database")
             for sql in V1:db.execute(sql)
         version=db.execute("SELECT schema_version FROM world_meta WHERE singleton=1").fetchone()
-        if version is None or version[0] not in (1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,CURRENT):
+        if version is None or version[0] not in (1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,CURRENT):
             raise Invalid("unsupported world schema")
         if version[0]==1:
             db.execute("CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, name TEXT NOT NULL)")
@@ -161,6 +163,10 @@ def migrate(db):
             install_carrying(db)
             db.execute("INSERT INTO schema_migrations VALUES(19,'ordinary hand loads')")
             db.execute("UPDATE world_meta SET schema_version=19 WHERE singleton=1")
+        if current<=19:
+            install_manipulation(db)
+            db.execute("INSERT INTO schema_migrations VALUES(20,'physical manipulation and inventory slots')")
+            db.execute("UPDATE world_meta SET schema_version=20 WHERE singleton=1")
         verify(db)
         db.commit()
     except BaseException:

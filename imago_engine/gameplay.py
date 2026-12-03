@@ -16,7 +16,7 @@ from .routines import Routines
 from .interactions import Interactions
 from .surfaces import Surfaces
 from .postures import Postures,stance,eye,REACH
-from .carrying import held,drop_candidate,nearby_drop
+from .carrying import held,drop_candidate,nearby_drop,slot_for,mobility,slide
 
 VERSION=1
 REACH_MM=1000
@@ -103,8 +103,9 @@ class Gameplay:
             raise Invalid("invalid portable mass")
         return int(grams)
     def inventory(self,actor):
-        rows=list(self.db.execute("""SELECT c.item,v.label FROM ordinary_carried c JOIN ordinary_visible v
-            ON v.entity=c.item WHERE c.actor=? ORDER BY c.item LIMIT ?""",(actor,MAX_ITEMS+1)))
+        rows=list(self.db.execute("""SELECT c.item,v.label,s.slot FROM ordinary_carried c JOIN ordinary_visible v
+            ON v.entity=c.item LEFT JOIN ordinary_item_slots s ON s.item=c.item
+            WHERE c.actor=? ORDER BY s.slot IS NULL,s.slot,c.item LIMIT ?""",(actor,MAX_ITEMS+1)))
         if len(rows)>MAX_ITEMS:raise Invalid("inventory limit exceeded")
         return [{"id":r["item"],"label":r["label"]} for r in rows]
     def _capacity(self,actor):
@@ -149,6 +150,7 @@ class Gameplay:
     def apply(self,op,revision):
         """Called only inside a World ledger transaction."""
         if not self.db.in_transaction:raise Invalid("gameplay requires world transaction")
+        if op.get("op")=="ordinary.mobility":return mobility(self,op,revision)
         if op.get("op")=="ordinary.schedule":return Routines(self).configure(op,revision)
         if op.get("op")=="ordinary.describe":return Interactions(self).configure(op,revision)
         if op.get("op")=="ordinary.surface":return Surfaces(self).configure(op,revision)
@@ -188,6 +190,8 @@ class Gameplay:
             if held(self.db,actor):raise Invalid("release hand load before posture change")
             effect=Postures(self).apply(actor,p,action,intent.get("target"),revision)
             outcome["posture"]=effect["after"]
+        elif action=="slide" and set(intent)=={"action","target","position"}:
+            effect=slide(self,actor,p,identifier(intent["target"]),intent["position"],revision)
         elif action=="move" and set(intent)=={"action","position"}:
             effect=self.t.apply({"op":"geometry.move","id":p["entity"],"position":intent["position"]},revision)
         elif action in ("open","close","traverse") and set(intent)=={"action","target"}:
@@ -218,8 +222,9 @@ class Gameplay:
             if support is not None:subjects.add(support)
             self.db.execute("INSERT INTO ordinary_carried VALUES(?,?,?)",(id,actor,encode(q)))
             self.db.execute("DELETE FROM spatial_placements WHERE entity=?",(id,))
-            mode="hands" if q["size_scaled"]>300 else "inventory"
+            mode="hands" if q["size_scaled"]>200 else "inventory"
             if mode=="hands":self.db.execute("INSERT INTO ordinary_hand_load VALUES(?,?)",(actor,id))
+            else:self.db.execute("INSERT INTO ordinary_item_slots VALUES(?,?)",(id,slot_for(self,actor,id,q)))
             body=self.w.entity(id)
             body["aspects"]["space"]["properties"]["position"]=property_value("unknown",provenance="ordinary.carried.v1")
             self.w._touch(body,revision)

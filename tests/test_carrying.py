@@ -20,12 +20,24 @@ class CarryingTest(unittest.TestCase):
         self.n+=1;return self.game.execute("a."+str(self.n),self.actor,self.w.revision,{"action":action,**kw},context=self.ctx,role="adapter")["outcome"]
     def test_inventory_and_drop(self):
         self.author([create("parcel","object",properties={"matter":{"mass":property_value("known",1)}}),
-                     place("parcel","bedroom",[1,3,0],[.4,.4,.4],size=300),
+                     place("parcel","bedroom",[1,3,0],[.4,.4,.4],size=200),
                      {"op":"ordinary.present","id":"parcel","label":"Parcel","portable":True}])
         self.assertEqual(self.action("take",target="parcel")["mode"],"inventory")
         self.assertIsNone(held(self.w.db,self.actor))
         self.action("drop_auto",target="parcel")
         self.assertIsNotNone(self.game.g.placement("parcel"))
+    def test_slide_size_four_and_five(self):
+        self.author([place("sleeper.body","landing",[1,1,0],[.6,.6,1.75],layer="inhabitants"),
+                     create("load","object",properties={"matter":{"mass":property_value("known",5)}}),
+                     place("load","landing",[1,2,0],[.6,.6,.6],size=500),
+                     {"op":"ordinary.present","id":"load","label":"Load","portable":False},
+                     {"op":"ordinary.mobility","id":"load","friction":500}])
+        with self.assertRaises(Invalid):self.action("take",target="load")
+        self.action("slide",target="load",position=[1,0,0])
+        self.assertEqual(self.game.g.placement("load")["position"],[1,1,0])
+        before=self.w.revision
+        with self.assertRaises(Invalid):self.action("slide",target="load",position=[1,-1,0])
+        self.assertEqual(self.w.revision,before)
     def test_one_hand_load_movement_and_drop(self):
         self.author([place("sleeper.body","landing",[1,2,0],[.6,.6,1.75],layer="inhabitants")])
         self.assertEqual(self.action("take",target="crate")["mode"],"hands")

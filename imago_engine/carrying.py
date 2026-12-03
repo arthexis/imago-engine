@@ -55,3 +55,90 @@ def nearby_drop(game,p,id,q,*,grid_only=False):
         except Invalid:continue
         return metres(pos)
     raise Invalid("no free nearby floor position")
+
+
+SLOTS=16
+SMALL_STACK=4
+
+def install_manipulation(db):
+    db.execute("""CREATE TABLE ordinary_item_slots(
+        item TEXT PRIMARY KEY REFERENCES ordinary_carried(item) ON DELETE CASCADE,
+        slot INTEGER NOT NULL CHECK(slot>=0))""")
+    db.execute("""CREATE TABLE ordinary_mobility(
+        item TEXT PRIMARY KEY REFERENCES ordinary_visible(entity),
+        friction INTEGER NOT NULL CHECK(friction BETWEEN 1 AND 2000))""")
+    # Preserve existing ownership and hand loads; assign old inventory unique
+    # slots without guessing equivalence or silently losing objects.
+    for actor, in db.execute("SELECT DISTINCT actor FROM ordinary_carried ORDER BY actor"):
+        rows=db.execute("""SELECT item FROM ordinary_carried WHERE actor=? AND item NOT IN
+            (SELECT item FROM ordinary_hand_load) ORDER BY item""",(actor,)).fetchall()
+        db.executemany("INSERT INTO ordinary_item_slots VALUES(?,?)",[(r[0],i) for i,r in enumerate(rows)])
+
+def slot_for(game,actor,id,q):
+    rows=game.db.execute("""SELECT s.slot,c.item,c.placement,v.label FROM ordinary_item_slots s
+        JOIN ordinary_carried c ON c.item=s.item JOIN ordinary_visible v ON v.entity=c.item
+        WHERE c.actor=? ORDER BY s.slot,c.item""",(actor,)).fetchall()
+    occupied={}
+    for row in rows:occupied.setdefault(row["slot"],[]).append(row)
+    if q["size_scaled"]<=100:
+        label=game._label(id)["label"]
+        kind=game.w.entity(id)["kind"]
+        for slot,group in occupied.items():
+            if len(group)<SMALL_STACK and all(row["label"]==label and game.w.entity(row["item"])["kind"]==kind
+                    and json.loads(row["placement"])["size_scaled"]<=100 for row in group):
+                return slot
+    for slot in range(SLOTS):
+        if slot not in occupied:return slot
+    raise Invalid("no inventory slot")
+
+def mobility(game,op,revision):
+    if set(op)!={"op","id","friction"}:raise Invalid("invalid mobility profile")
+    from .ontology import identifier
+    id=identifier(op["id"]);friction=op["friction"]
+    if type(friction) is not int or not 1<=friction<=2000:raise Invalid("invalid friction")
+    if not game._label(id) or game.w.entity(id)["kind"] not in ("object","item","furniture","book","key"):
+        raise Invalid("object not movable")
+    game._mass_grams(id)
+    old=game.db.execute("SELECT friction FROM ordinary_mobility WHERE item=?",(id,)).fetchone()
+    game.db.execute("INSERT INTO ordinary_mobility VALUES(?,?) ON CONFLICT(item) DO UPDATE SET friction=excluded.friction",(id,friction))
+    return {"op":"ordinary.mobility","subjects":[id],"before":old[0] if old else None,"after":friction}
+
+def slide(game,actor,p,id,position,revision):
+    from .gameplay import bounds,gap_squared
+    from .geometry import contains
+    from .traversal import envelope,swept_overlap
+    from .surfaces import Surfaces
+    q,label=game._near(p,id)
+    if held(game.db,actor) or stance(game.db,p["entity"])!="standing":raise Invalid("free hands and standing required")
+    if q["size_scaled"] is None or q["size_scaled"]<=300 or q["layer"]!="objects" or not q["solid"]:
+        raise Invalid("not a floor load")
+    profile=game.db.execute("SELECT friction FROM ordinary_mobility WHERE item=?",(id,)).fetchone()
+    if profile is None and not label["portable"]:raise Invalid("anchored or unreviewed object")
+    friction=profile[0] if profile else 500
+    mass=game._mass_grams(id)
+    if mass*friction>game._capacity(actor)*1000:raise Invalid("insufficient force")
+    if Surfaces(game).support(id) or game.db.execute("SELECT 1 FROM ordinary_supported WHERE support=?",(id,)).fetchone() or game.db.execute("SELECT 1 FROM ordinary_postures WHERE support=?",(id,)).fetchone():
+        raise Invalid("occupied or supported object")
+    if vector(q["position"])[2]!=vector(p["position"])[2]:raise Invalid("floor load required")
+    new=vector(position);delta=sub(new,vector(p["position"]))
+    if delta[2] or sum(abs(v) for v in delta)!=1000 or sum(v!=0 for v in delta)!=1:
+        raise Invalid("one cardinal tile required")
+    pb,qb=bounds(p),bounds(q)
+    if overlaps(pb,qb) or gap_squared(pb,qb)>REACH["standing"]**2:raise Invalid("grip unavailable")
+    # Both translate by exactly the same displacement. Relative positions
+    # remain unchanged; exclude only the pair from each other's sweep.
+    for obj,b,other in ((p,pb,id),(q,qb,p["entity"])):
+        end=(add(b[0],delta),add(b[1],delta))
+        if not contains(game.g._bounds(game.g._frame(p["frame"])),end):raise Invalid("slide outside frame")
+        for eid,obstacle in game.t._obstacles(p["frame"],p["plane"],envelope(b,end),obj["entity"]):
+            if eid!=other and swept_overlap(b,delta,obstacle):raise Invalid("slide obstructed")
+        # Also reject non-solid loose objects at the destination.
+        if obj is q:
+            items=game.g.query(p["frame"],p["plane"],metres(end[0]),metres(end[1]),layers=["objects"],limit=128)
+            if items["truncated"] or any(v["entity"]!=id for v in items["items"]):raise Invalid("slide destination occupied")
+    changes=[]
+    for obj in (q,p):
+        change=game.t._relocate(obj,p["frame"],add(vector(obj["position"]),delta),obj["yaw"],revision,"ordinary.slide")
+        if change:changes.append(change)
+    return {"op":"ordinary.slide","subjects":[actor,p["entity"],id,p["frame"]],
+            "effects":changes,"friction":friction,"mass_grams":mass}

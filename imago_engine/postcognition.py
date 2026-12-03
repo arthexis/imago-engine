@@ -88,7 +88,7 @@ def _signature(db):
             FROM mind_stack ORDER BY mind,position DESC""")]
     tables={}
     for table in ("relations","spatial_placements","ordinary_postures","ordinary_carried","ordinary_supported",
-                  "mind_influences","embodiment_actors","actor_control","ordinary_hand_load"):
+                  "mind_influences","embodiment_actors","actor_control","ordinary_hand_load","ordinary_item_slots","ordinary_mobility"):
         # All these tables are typed canonical simulation state.
         rows=[list(r) for r in db.execute("SELECT * FROM "+table)]
         tables[table]=sorted(rows,key=encode)

@@ -83,6 +83,9 @@ def playable_apartment_operations():
         ("bed","Bed",False),("table","Table",False),("book","Book",True)):
         ops.append({"op":"ordinary.present","id":id,"label":label,"portable":portable})
     ops.extend([
+        *[{"op":"set","id":room,"arcanum":"spirit","property":"resonance",
+            "value":property_value("known",quality,"genesis.public_soundscape.v1")}
+          for room,quality in (("bedroom","restful"),("living","domestic"),("landing","transit"))],
         {"op":"ordinary.surface","id":"bed","profile":"bed"},
         {"op":"ordinary.surface","id":"table","profile":"tabletop"},
         {"op":"ordinary.clearance","id":"table","top":.08,"leg":.08},

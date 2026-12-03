@@ -95,7 +95,7 @@ def build(project,output,*,acceptance=False):
     for room,events in EVENTS.items():
         for i,(id,*_) in enumerate(events,1):mapping[(ROOMS[room][0],i)]=id
     ruby_map="{"+",".join("[%d,%d]=>'%s'"%(k[0],k[1],id) for k,id in sorted(mapping.items()))+"}"
-    script=b"\n".join((HERE/n).read_bytes() for n in ("context_client.rb","stock_context.rb","stock_map.rb"))
+    script=b"\n".join((HERE/n).read_bytes() for n in ("native_audio.rb","context_client.rb","stock_context.rb","stock_map.rb"))
     script+=("\nIMAGO_EVENTS="+ruby_map+"\n").encode()
     if acceptance:
         script+=b"\n"+(HERE/"stock_acceptance.rb").read_bytes()+b"\n"
@@ -103,7 +103,7 @@ def build(project,output,*,acceptance=False):
 DataManager.init
 DataManager.setup_new_game
 root=File.directory?("/Save") ? "/Save/ImagoContext" : "ImagoContext"
-ImagoApartment.install(ImagoContextClient.new(root,true))
+ImagoApartment.install(ImagoContextClient.new(root,true,true))
 SceneManager.goto(Scene_Map)
 SceneManager.scene.main while SceneManager.scene
 '''
@@ -118,6 +118,9 @@ SceneManager.scene.main while SceneManager.scene
                    "@party_members":[1],"@game_title":b"Imago Apartment","@opt_followers":False,
                    "@opt_use_midi":False,"@opt_transparent":False})
     for sound in sysdata["@sounds"]:sound["@name"]=b""
+    # Stock Sound handles cursor/confirm/cancel/buzzer for native windows.
+    for i,name in enumerate(("cursor","confirm","cancel","error")):
+        sysdata["@sounds"][i].update({"@name":("Imago_"+name).encode(),"@volume":55,"@pitch":100})
     for name in ("@boat","@ship","@airship"):
         sysdata[name]["@character_name"]=b"";sysdata[name]["@start_map_id"]=0
     actors=v.read_rvdata2(source/"Actors.rvdata2")
@@ -169,6 +172,8 @@ SceneManager.scene.main while SceneManager.scene
                 for name in ("Animations","Armors","Classes","CommonEvents","Enemies","Items","Skills","States","Troops","Weapons"):
                     write("Data/"+name+".rvdata2",(source/(name+".rvdata2")).read_bytes())
                 for name,body in assets():write(name,body)
+                from probes.genesis.audio_assets import assets as audio_assets
+                for name,body in audio_assets():write(name,body)
             # Round-trip script structure and package integrity, without running
             # or redistributing donor sources.
             check=root/"Scripts.rvdata2";check.write_bytes(packed)

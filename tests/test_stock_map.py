@@ -30,6 +30,30 @@ class StockMapTest(unittest.TestCase):
                 self.assertEqual(w.revision,5)
                 self.assertEqual(Gameplay(w).g.placement("sleeper.body")["frame"],"living")
             finally:w.close()
+    def test_audio_session_and_resonance(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);mail=root/"mail";mail.mkdir(mode=0o700);w=World(root/"world")
+            try:
+                w.commit("seed","operator",0,playable_apartment_operations(),role="operator")
+                ctx={"controller":"sleeper.npc","principal":None,"generation":1}
+                b=Bridge(w,mail,"sleeper.actor",ctx,native_map=True)
+                def request(n,rev,verb,target):
+                    return f"IMAGOC1 {b.runtime} {n} {rev} {verb} {target}\n".encode()
+                def send(n,rev,verb,target):
+                    return b.process(request(n,rev,verb,target))
+                self.assertIn(b"AUDIO restful none",send(1,0,"sync","map3"))
+                self.assertIn(b"AUDIO restful step",send(2,1,"move","right"))
+                self.assertIn(b"AUDIO restful step",send(3,2,"move","right"))
+                self.assertIn(b"AUDIO restful menu",send(4,0,"menu","door.bedroom"))
+                self.assertIn(b"AUDIO restful door_open",send(5,3,"open","door.bedroom"))
+                data=request(6,4,"traverse","door.bedroom")
+                response=b.process(data)
+                self.assertIn(b"AUDIO domestic transition",response)
+                self.assertEqual(b.process(data),response)
+                self.assertEqual(w.revision,5)
+                self.assertIn(b"AUDIO domestic error",send(7,4,"move","right"))
+                self.assertEqual(w.revision,5)
+            finally:w.close()
     def test_extended_posture_and_book_projection(self):
         from imago_engine.genesis_fixture import place
         with tempfile.TemporaryDirectory() as d:

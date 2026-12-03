@@ -18,7 +18,7 @@ class Bridge:
         self.root=Path(root).resolve(strict=True)
         if not self.root.is_dir() or self.root.stat().st_uid!=os.getuid() or self.root.stat().st_mode&0o077:raise Invalid("private mailbox required")
         self.actor=actor;self.context=dict(context);self.runtime=secrets.token_hex(16);self.native_map=native_map
-        self.sequence=0;self.last=None;self.response=None;self.extended=False
+        self.sequence=0;self.last=None;self.response=None;self.extended=False;self.audio=False
         atomic_write(self.root/"runtime",(self.runtime+"\n").encode())
     def process(self,data):
         if not isinstance(data,bytes) or len(data)>320:return None
@@ -29,14 +29,16 @@ class Bridge:
         if seq!=self.sequence+1:return None
         if verb in ("sync","move") and not self.native_map:return None
         if verb in ("sit","lie","stand","crouch","under","place_book") and not self.extended:return None
-        kind="message";lines=[]
+        kind="message";lines=[];failed=False
         try:
             if verb in ("sync","move"):
                 from probes.genesis.map_contract import snapshot,move_intent,wire
                 if verb=="sync":
-                    if target not in ("map","map2"):raise Invalid("invalid sync target")
-                    if target=="map2":self.extended=True
+                    if target not in ("map","map2","map3"):raise Invalid("invalid sync target")
+                    if self.audio and target!="map3":raise Invalid("cannot downgrade audio session")
+                    if target in ("map2","map3"):self.extended=True
                     elif self.extended:raise Invalid("cannot downgrade native session")
+                    if target=="map3":self.audio=True
                 else:
                     intent=move_intent(self.game,self.actor,self.context,target)
                     self.game.execute(self.runtime+"."+str(seq),self.actor,base,intent,context=self.context,role="adapter")
@@ -93,7 +95,7 @@ class Bridge:
                     intent={"action":"place_on","target":"book","support":target}
                 result=self.game.execute(self.runtime+"."+str(seq),self.actor,base,
                     intent,context=self.context,role="adapter")
-                revision=result["revision"];out=result["outcome"]
+                revision=result["revision"];out=result["outcome"];failed=out.get("result")=="failure"
                 text=out.get("message") or {"open":"Opened.","close":"Closed.","traverse":"Entered.",
                     "take":"Taken.","sit":"Seated.","lie":"Lying down.","stand":"Standing.",
                     "crouch":"Crouched.","place_book":"Book placed."}.get(verb,"Done.")
@@ -111,6 +113,16 @@ class Bridge:
                     s=snapshot(self.game,self.actor,self.context,extended=self.extended)
                     revision=s["revision"];lines.append(wire(s))
                 except Invalid:pass
+        if self.audio:
+            from imago_engine.soundscape import resolve,cue
+            with self.w.tx():
+                try:
+                    p=self.game._body(self.actor,self.context)
+                    track=resolve(self.w,p["frame"])["track"]
+                except Invalid:track="silence"
+                # Do not mix a later revision into a prior gameplay receipt.
+                if self.w.revision!=revision:track="silence"
+            lines.append("AUDIO "+track+" "+cue(verb,kind,failed=failed))
         if not 0<=revision<=999999999:raise Invalid("context revision exhausted")
         response=("IMAGOC1 %s %d %d %s\n"%(self.runtime,seq,revision,kind)+"\n".join(lines)+"\n").encode("ascii")
         if len(response)>MAX_RESPONSE:raise Invalid("context response too large")

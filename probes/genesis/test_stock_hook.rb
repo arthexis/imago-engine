@@ -58,6 +58,15 @@ class MapDouble
   def running?;false;end
   def busy?;false;end
 end
+module Audio
+  class << self
+    attr_accessor :calls
+    def bgm_play(*args);(@calls||=[])<<[:bgm,*args];end
+    def bgm_stop;(@calls||=[])<<[:stop];end
+    def se_play(*args);(@calls||=[])<<[:se,*args];end
+  end
+end
+require_relative "native_audio"
 require_relative "context_client"
 require_relative "stock_context"
 require_relative "stock_map"
@@ -81,6 +90,25 @@ class StockHookTest < Minitest::Test
   end
   def respond(seq,rev,kind,*lines)
     File.write(File.join(@dir,"response"),"IMAGOC1 #{@runtime} #{seq} #{rev} #{kind}\n"+lines.join("\n")+"\n")
+  end
+  def test_audio_receipts_and_unchanged_music
+    $game_map.events={}
+    Audio.calls=[]
+    @client=ImagoContextClient.new(@dir,true,true)
+    ImagoApartment.install(@client)
+    assert_match(/sync map3/,File.read(File.join(@dir,"request")))
+    respond(1,1,"map","MAP 1 6 5 0 0 1 0 1 7 5 0","AUDIO restful none")
+    ImagoApartment.update($game_player)
+    assert_equal [[:bgm,"Audio/BGM/Imago_restful",48,100]],Audio.calls
+    ImagoApartment.step($game_player,6)
+    respond(2,2,"map","MAP 1 7 5 0 0 1 0 1 7 5 0","AUDIO restful step")
+    ImagoApartment.update($game_player)
+    ImagoApartment.update($game_player)
+    assert_equal 2,Audio.calls.size
+    assert_equal [:se,"Audio/SE/Imago_step",28,100],Audio.calls.last
+    assert ImagoAudio.apply("domestic","transition")
+    assert_equal [:bgm,"Audio/BGM/Imago_domestic",48,100],Audio.calls[-2]
+    refute ImagoAudio.apply("../bad","step")
   end
   def test_extended_posture_receipt
     $game_map.events={}

@@ -2,8 +2,10 @@
 class ImagoContextClient
   VERBS=%w[open close traverse take read talk operate sit lie stand crouch under place_book]
   attr_reader :state,:title,:message,:commands,:revision,:sequence,:target,:map_state
-  def initialize(root,extended=false)
-    @extended=extended
+  def initialize(root,extended=false,audio=false)
+    @extended=extended || audio
+    @audio=audio
+    ImagoAudio.reset if @audio
     @root=root
     @runtime=File.open(File.join(root,"runtime"),"rb"){|f|f.read(34)}
     raise "invalid context runtime" unless /\A[0-9a-f]{32}\n\z/.match(@runtime)
@@ -20,7 +22,7 @@ class ImagoContextClient
   end
   def sync_map
     return false unless @state=="idle"
-    @target=@extended ? "map2" : "map";send_request("sync",0)
+    @target=@audio ? "map3" : @extended ? "map2" : "map";send_request("sync",0)
   end
   def move_map(direction)
     return false unless @state=="idle" && %w[up down left right].include?(direction)
@@ -62,7 +64,12 @@ class ImagoContextClient
     m=/\AIMAGOC1 ([0-9a-f]{32}) ([1-9][0-9]{0,5}) ([0-9]{1,9}) (look|menu|message|error|map)\z/.match(lines.shift || "")
     return unless m && m[1]==@runtime && m[2].to_i==@sequence
     rev=m[3].to_i;kind=m[4];return if rev<@revision
-    title="";message="";commands=[];map=nil
+    title="";message="";commands=[];map=nil;audio=nil
+    if @audio
+      a=/\AAUDIO ([a-z_]+) ([a-z_]+)\z/.match(lines.pop || "")
+      raise "bad audio state" unless a && ImagoAudio.valid?(a[1],a[2])
+      audio=a.captures
+    end
     if %w[map message error].include?(kind) && lines.last && lines.last.start_with?("MAP ")
       raw=lines.pop
       pattern=@extended ? /\AMAP ([1-3]) ([0-9]{1,2}) ([0-9]{1,2}) ([01]) ([01]) ([01]) ([0-3]) ([0-3]) ([0-9]{1,2}) ([0-9]{1,2}) ([01])\z/ : /\AMAP ([1-3]) ([0-9]{1,2}) ([0-9]{1,2}) ([01]) ([01]) ([01])\z/
@@ -92,6 +99,7 @@ class ImagoContextClient
       message=decode(lines[0],2304)
     end
     @revision,@title,@message,@commands,@state,@map_state=rev,title,message,commands,kind,map
+    ImagoAudio.apply(*audio) if audio
   rescue Errno::ENOENT
     # Wait for the matching host response.
   rescue StandardError

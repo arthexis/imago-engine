@@ -15,10 +15,12 @@ EVENTS={
               ("neighbor.body",2,3,"Person",False),("table",1,1,"Table",True),("terminal",4,3,"Computer",True),("book",1,1,"Book",True),("chair",3,1,"Chair",True)],
     "landing":[("door.entrance",-1,2,"Door",True),("book",1,1,"Book",True)],
 }
+for room in ROOMS:
+    EVENTS[room].append(("crate",1,3,"Crate",True))
 DOORS=("door.bedroom","door.entrance")
 MOVES={"up":(0,-1),"down":(0,1),"left":(-1,0),"right":(1,0)}
 STANCES=("standing","crouched","seated","lying")
-def snapshot(game,actor,context,*,extended=False):
+def snapshot(game,actor,context,*,extended=False,carrying=False):
     with game.w.tx():
         p=game._body(actor,context);room=p["frame"]
         posture=stance(game.db,p["entity"])
@@ -57,6 +59,19 @@ def snapshot(game,actor,context,*,extended=False):
                 if support not in (None,"table") or (bz!=0 and support is None):raise Invalid("unsupported native book elevation")
                 location=[bm,bx+OX,by+OY,int(support is not None)]
             result["extension"]=[STANCES.index(posture),*location]
+        if carrying:
+            from imago_engine.carrying import held
+            load=held(game.db,actor)
+            if load and load[0]!="crate":raise Invalid("unsupported native hand sprite")
+            crate=game.g.placement("crate") if game._label("crate") else None
+            loc=[0,0,0]
+            if crate is not None:
+                if crate["frame"] not in ROOMS:raise Invalid("unsupported native crate frame")
+                cm,cw,ch=ROOMS[crate["frame"]];cx,cy,cz=vector(crate["position"])
+                cx=(cx+500)//1000;cy=(cy+500)//1000
+                if not 0<=cx<cw or not 0<=cy<ch or cz!=0:raise Invalid("unsupported native crate location")
+                loc=[cm,cx+OX,cy+OY]
+            result["extension"].extend([int(load is not None),*loc])
         return result
 def move_intent(game,actor,context,direction):
     if direction not in MOVES:raise Invalid("invalid native direction")
@@ -81,6 +96,7 @@ def floor_cells(world,room):
             blocked=False
             for id,obstacle in t._obstacles(room,"physical",b,"sleeper.body"):
                 if world.entity(id)["kind"] in ("body","door","iris"):continue
+                if world.db.execute("SELECT 1 FROM ordinary_visible WHERE entity=? AND portable=1",(id,)).fetchone():continue
                 if overlaps(b,obstacle):blocked=True;break
             if not blocked:result.add((x+OX,y+OY))
     return result

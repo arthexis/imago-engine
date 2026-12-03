@@ -10,12 +10,12 @@ module ImagoContext
       return nil if $game_player.moving? || $game_map.interpreter.running? || $game_message.busy?
       x=$game_map.round_x_with_direction($game_player.x,$game_player.direction)
       y=$game_map.round_y_with_direction($game_player.y,$game_player.direction)
-      targets=$game_map.events_xy(x,y).select{|e| (e.normal_priority? || %w[book table].include?(@event_targets[[$game_map.map_id,e.id]])) && !e.instance_variable_get(:@erased) && !e.instance_variable_get(:@imago_hidden)}
+      targets=$game_map.events_xy(x,y).select{|e| (e.normal_priority? || %w[book table crate].include?(@event_targets[[$game_map.map_id,e.id]])) && !e.instance_variable_get(:@erased) && !e.instance_variable_get(:@imago_hidden)}
       ids=targets.map{|e|@event_targets[[$game_map.map_id,e.id]]}.compact.uniq
       # Small through-events (e.g. a book on the floor) may share the player tile.
       # Facing targets have priority; ambiguous targets are never guessed.
       if ids.empty?
-        local=$game_map.events_xy($game_player.x,$game_player.y).select{|e| (e.normal_priority? || %w[book table].include?(@event_targets[[$game_map.map_id,e.id]])) && e.through && !e.instance_variable_get(:@erased) && !e.instance_variable_get(:@imago_hidden)}
+        local=$game_map.events_xy($game_player.x,$game_player.y).select{|e| (e.normal_priority? || %w[book table crate].include?(@event_targets[[$game_map.map_id,e.id]])) && e.through && !e.instance_variable_get(:@erased) && !e.instance_variable_get(:@imago_hidden)}
         ids=local.map{|e|@event_targets[[$game_map.map_id,e.id]]}.compact.uniq
       end
       ids.size==1 ? ids.first : nil
@@ -29,6 +29,7 @@ class Window_ImagoContextCommands < Window_Command
     super(0,0)
   end
   def window_width; 200; end
+  def visible_line_number;[item_max,8].min;end
   def make_command_list
     @entries.each{|entry|add_command(entry[1],entry[0].to_sym)}
     add_command("Cancel",:cancel)
@@ -303,7 +304,10 @@ class Scene_Map
     return if scene_changing? || !ImagoContext.client || ImagoContext.client.state!="idle"
     return if $game_player.moving? || $game_map.interpreter.running? || $game_message.busy?
     decision=ImagoControls.decision
-    return if decision==:cancel
+    if decision==:cancel
+      ImagoApartment.drop_hand if defined?(ImagoApartment) && ImagoApartment.hand_loaded?
+      return
+    end
     if decision==:continue
       ImagoContext.pending_mode="menu";ImagoContext.pending_target="inner"
       SceneManager.call(Scene_ImagoContext);return

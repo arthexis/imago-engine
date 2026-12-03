@@ -10,7 +10,7 @@ VERSION = "soundscape.v1"
 TRACKS = {"restful": "restful", "domestic": "domestic", "transit": "transit"}
 ACTION_CUES = {
     "open": "door_open", "close": "door_close", "traverse": "transition",
-    "take": "pickup", "place_book": "place", "read": "paper",
+    "take": "pickup", "drop_auto": "place", "drop_held": "place", "place_book": "place", "read": "paper",
     "talk": "talk", "operate": "computer", "sit": "fabric",
     "lie": "fabric", "stand": "fabric", "crouch": "fabric",
     "move": "step", "look": "look", "under": "look", "menu": "menu",

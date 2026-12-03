@@ -14,7 +14,8 @@ module ImagoControls
     "open"=>"Open this door if it is available.",
     "close"=>"Close this door if it is available.",
     "traverse"=>"Pass through the opening into the connected space.",
-    "take"=>"Attempt to take this object into your inventory.",
+    "take"=>"Lift or store this object if you can carry it.",
+    "drop_auto"=>"Put this object down on a free nearby floor position.",
     "place_book"=>"Place the carried book on the selected surface.",
     "read"=>"Read the available text.",
     "talk"=>"Speak to this person.",
@@ -34,7 +35,7 @@ module ImagoControls
       return :continue if Input.trigger?(CUP)
       nil
     end
-    def navigates?(verb);NAVIGATION.include?(verb);end
+    def navigates?(verb);NAVIGATION.include?(verb) || verb.start_with?("item:");end
     def description(verb);DETAILS[verb] || "Review the selected option.";end
   end
 end

@@ -1,8 +1,9 @@
 # RGSS3 contextual protocol. No eval, Marshal.load or executable wire data.
 class ImagoContextClient
-  VERBS=%w[open close traverse take read talk operate sit lie stand crouch under place_book posture inventory]
-  attr_reader :state,:title,:message,:commands,:revision,:sequence,:target,:map_state,:word,:words,:focus,:overlay_dialogue,:resumed_dialogue
-  def initialize(root,extended=false,audio=false,dialogues=false,multiple=false,overlay=false)
+  VERBS=%w[open close traverse take read talk operate sit lie stand crouch under place_book posture inventory drop_auto]
+  attr_reader :state,:title,:message,:commands,:revision,:sequence,:target,:map_state,:word,:words,:focus,:overlay_dialogue,:resumed_dialogue,:carrying
+  def initialize(root,extended=false,audio=false,dialogues=false,multiple=false,overlay=false,carrying=false)
+    @carrying=carrying;overlay=overlay || carrying
     @overlay_dialogue=overlay;@resumed_dialogue=false;@return_focus=nil;@resume_pending=false
     @extended=extended || audio || dialogues || multiple || overlay
     @audio=audio || dialogues || multiple || overlay
@@ -24,19 +25,26 @@ class ImagoContextClient
   end
   def sync_map
     return false unless @state=="idle"
-    @target=@overlay_dialogue ? "map6" : @multiple ? "map5" : @dialogues ? "map4" : @audio ? "map3" : @extended ? "map2" : "map";send_request("sync",0)
+    @target=@carrying ? "map7" : @overlay_dialogue ? "map6" : @multiple ? "map5" : @dialogues ? "map4" : @audio ? "map3" : @extended ? "map2" : "map";send_request("sync",0)
   end
   def move_map(direction)
     return false unless @state=="idle" && %w[up down left right].include?(direction)
     @target=direction;send_request("move",@revision)
   end
+  def drop_hand
+    return false unless @carrying && @state=="idle"
+    @target="self";send_request("drop_held",@revision)
+  end
   def choose(index)
     return false unless @state=="menu" && index.is_a?(Integer) && index>=0 && index<@commands.size
     verb=@commands[index][0]
+    if @carrying && @target=="inventory" && verb.start_with?("item:")
+      @target=verb[5..-1];return send_request("menu",0)
+    end
     if %w[posture inventory].include?(verb)
       return false unless @extended && @target=="inner"
       @target=verb=="posture" ? "self" : "inventory"
-      return send_request(verb=="posture" ? "menu" : "look",0)
+      return send_request(verb=="posture" || @carrying ? "menu" : "look",0)
     end
     @target="self" if %w[stand crouch].include?(verb)
     send_request(verb,@revision)
@@ -112,12 +120,21 @@ class ImagoContextClient
     if %w[map message error].include?(kind) && lines.last && lines.last.start_with?("MAP ")
       raw=lines.pop
       pattern=@extended ? /\AMAP ([1-3]) ([0-9]{1,2}) ([0-9]{1,2}) ([01]) ([01]) ([01]) ([0-3]) ([0-3]) ([0-9]{1,2}) ([0-9]{1,2}) ([01])\z/ : /\AMAP ([1-3]) ([0-9]{1,2}) ([0-9]{1,2}) ([01]) ([01]) ([01])\z/
+      if @carrying
+        extra=/ ([01]) ([0-3]) ([0-9]{1,2}) ([0-9]{1,2})\z/.match(raw)
+        raise "bad carrying state" unless extra
+        extra_values=extra.captures.map{|v|v.to_i}
+        raw=raw[0...extra.begin(0)]
+        raise "bad crate state" unless extra_values[2]<17 && extra_values[3]<13 &&
+          (extra_values[1]>0 || extra_values[2,2]==[0,0]) && !(extra_values[0]==1 && extra_values[1]>0)
+      end
       p=pattern.match(raw)
       raise "bad map state" unless p && p[2].to_i<17 && p[3].to_i<13
       map=p.captures.map{|v|v.to_i}
       if @extended
         raise "bad book state" unless map[8]<17 && map[9]<13 && ((map[5]==0 && map[7,4]==[0,0,0,0]) || (map[5]==1 && map[7]>0))
       end
+      map.concat(extra_values) if @carrying
     end
     case kind
     when "map"
@@ -148,11 +165,12 @@ class ImagoContextClient
       raise "bad look" unless lines.size==2
       title=decode(lines[0],320);message=decode(lines[1],2304)
     when "menu"
-      raise "bad menu" unless lines.size>=1 && lines.size<=8
+      raise "bad menu" unless lines.size>=1 && lines.size<=(@carrying && @target=="inventory" ? 17 : 8)
       title=decode(lines.shift,320)
       lines.each do |line|
         verb,hex=line.split(" ",2)
-        raise "bad command" unless VERBS.include?(verb) && !commands.any?{|c|c[0]==verb}
+        item=@carrying && @target=="inventory" && /\Aitem:[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}\z/.match(verb || "")
+        raise "bad command" unless (VERBS.include?(verb) || item) && !commands.any?{|c|c[0]==verb}
         commands << [verb,decode(hex,80)]
       end
     else

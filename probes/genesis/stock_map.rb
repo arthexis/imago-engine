@@ -8,13 +8,19 @@ module ImagoApartment
       @interrupted=false if direction==0 && !Input.trigger?(ImagoControls::DAGGER)
       !!@interrupted
     end
-    def extended?;@confirmed && @confirmed.size==11;end
+    def extended?;@confirmed && @confirmed.size>=11;end
+    def carrying?;@confirmed && @confirmed.size==15;end
+    def hand_loaded?;carrying? && @confirmed[11]==1;end
+    def drop_hand
+      return false unless hand_loaded? && @client && !@pending && !@blocked
+      @quick_drop=@client.drop_hand
+    end
     def resting?;extended? && @confirmed[6]>=2;end
     def crouched?;extended? && @confirmed[6]==1;end
     def apply_graphics
       return unless extended? && $game_map.map_id==@confirmed[0]
       names=%w[Resident ResidentCrouched ResidentSeated ResidentLying]
-      graphic="$Imago"+names[@confirmed[6]]
+      graphic=hand_loaded? ? "$ImagoResidentCarrying" : "$Imago"+names[@confirmed[6]]
       $game_player.set_graphic(graphic,0) unless $game_player.character_name==graphic
       $game_map.events.each_value do |event|
         id=IMAGO_EVENTS[[$game_map.map_id,event.id]]
@@ -25,17 +31,26 @@ module ImagoApartment
             event.moveto(@confirmed[8],@confirmed[9]) if [event.x,event.y]!=@confirmed[8,2]
             graphic=@confirmed[10]==1 ? "$ImagoBookRaised" : "$ImagoBook"
             event.set_graphic(graphic,0) unless event.character_name==graphic
-            event.priority_type=@confirmed[10]==1 ? 2 : 1
+            event.instance_variable_set(:@priority_type,@confirmed[10]==1 ? 2 : 1)
+          else
+            event.set_graphic("",0) unless event.character_name.empty?
+          end
+        elsif id=="crate"
+          shown=carrying? && @confirmed[12]==$game_map.map_id
+          event.instance_variable_set(:@imago_hidden,!shown)
+          if shown
+            event.moveto(@confirmed[13],@confirmed[14]) if [event.x,event.y]!=@confirmed[13,2]
+            event.set_graphic("$ImagoCrate",0) unless event.character_name=="$ImagoCrate"
           else
             event.set_graphic("",0) unless event.character_name.empty?
           end
         elsif id=="table"
-          event.priority_type=crouched? ? 2 : 1
+          event.instance_variable_set(:@priority_type,crouched? ? 2 : 1)
         end
       end
     end
     def install(client)
-      @client=client;@blocked=false;@pending=nil;@confirmed=nil;@interrupted=false
+      @client=client;@blocked=false;@pending=nil;@confirmed=nil;@interrupted=false;@quick_drop=false
       ImagoContext.client=client
       ImagoContext.event_targets=IMAGO_EVENTS
       ImagoContext.on_result=lambda{|target,revision|project(client.map_state)}
@@ -49,7 +64,7 @@ module ImagoApartment
       mid,x,y,a,b,book=state
       # Native transfer and event state are projected from confirmed host state.
       IMAGO_EVENTS.each do |key,id|
-        value=id=="door.bedroom" ? a==1 : id=="door.entrance" ? b==1 : id=="book" ? (extended? ? state[7]!=key[0] || book==0 : book==0 || key[0]!=1) : nil
+        value=id=="door.bedroom" ? a==1 : id=="door.entrance" ? b==1 : id=="book" ? (extended? ? state[7]!=key[0] || book==0 : book==0 || key[0]!=1) : id=="crate" ? (!carrying? || state[12]!=key[0]) : nil
         $game_self_switches[[key[0],key[1],"A"]]=value unless value.nil?
       end
       $game_map.need_refresh=true
@@ -73,7 +88,10 @@ module ImagoApartment
       return unless @client
       @client.poll
       return if %w[waiting uncertain].include?(@client.state)
-      if @pending
+      if @quick_drop
+        @quick_drop=false
+        project(@client.map_state);@client.cancel
+      elsif @pending
         mid,x,y,d=@pending;@pending=nil
         s=@client.map_state
         if @client.state=="map" && s && s[0]==mid && $game_map.map_id==mid &&

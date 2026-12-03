@@ -1,0 +1,43 @@
+name: P1 semantic foundation
+on:
+  pull_request:
+    paths:
+      - 'imago_engine/**'
+      - 'tests/test_semantic.py'
+      - 'tests/test_compiler.py'
+      - 'tests/test_casting.py'
+      - 'tests/test_representation.py'
+      - 'tests/test_projection.py'
+      - 'tests/test_relational.py'
+      - 'tests/test_dependencies.py'
+      - 'tests/test_session_projection.py'
+      - 'probes/projection/**'
+      - '.github/workflows/p1-semantic.yml'
+permissions:
+  contents: read
+jobs:
+  semantic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s tests -p 'test_*.py' -v
+      - run: |
+          d=$(mktemp -d)
+          python3 -m imago_engine --world "$d/world.db" seed
+          python3 -m imago_engine --world "$d/world.db" inspect door.north
+          python3 -m imago_engine --world "$d/world.db" history door.north
+          python3 -m imago_engine --world "$d/world.db" propose "reduce integrity of door to 0.7"
+          python3 -m imago_engine --world "$d/world.db" propose "make lock brittle enough to break by hand"
+          preview=$(python3 -m imago_engine --world "$d/world.db" preview "reduce integrity of door to 0.7" | python3 -c 'import json,sys; print(json.load(sys.stdin)["preview_id"])')
+          python3 -m imago_engine --world "$d/world.db" cast "$preview"
+          python3 -m imago_engine --world "$d/world.db" cast "$preview"
+          python3 -m imago_engine --world "$d/damage.db" seed --library "$d/library.db"
+          preview=$(python3 -m imago_engine --world "$d/damage.db" preview "crack door" --library "$d/library.db" | python3 -c 'import json,sys; print(json.load(sys.stdin)["preview_id"])')
+          python3 -m imago_engine --world "$d/damage.db" cast "$preview" --library "$d/library.db"
+          python3 -m imago_engine --world "$d/damage.db" projections
+          ruby -c probes/projection/consumer.rb
+          ruby -c probes/projection/scene.rb
+          python3 probes/projection/build_fixture.py "$d/Imago-Semantic-Projection.mkxpz"
+          python3 -m imago_engine --world "$d/world.db" dependencies time.rate
+          python3 -m imago_engine --world "$d/world.db" related door.north --kind part_of --kind contains

@@ -1,0 +1,75 @@
+"""Ordered, transactional world schema migrations; no executescript auto-commit."""
+import json
+from .ontology import Invalid, identifier
+from .dependencies import install, verify
+
+CURRENT=3
+V1=(
+    "CREATE TABLE world_meta(singleton INTEGER PRIMARY KEY CHECK(singleton=1), schema_version INTEGER NOT NULL, revision INTEGER NOT NULL)",
+    "INSERT INTO world_meta VALUES(1,1,0)",
+    "CREATE TABLE entities(id TEXT PRIMARY KEY, body TEXT NOT NULL)",
+    "CREATE TABLE relations(source TEXT NOT NULL REFERENCES entities(id), kind TEXT NOT NULL, target TEXT NOT NULL REFERENCES entities(id), PRIMARY KEY(source,kind,target))",
+    "CREATE TABLE events(revision INTEGER PRIMARY KEY, request_id TEXT UNIQUE NOT NULL, actor TEXT NOT NULL, fingerprint TEXT NOT NULL, changes TEXT NOT NULL)",
+)
+V2=(
+    "CREATE INDEX entities_id_fold ON entities(lower(id),id)",
+    "CREATE INDEX entities_kind_fold ON entities(lower(json_extract(body,'$.kind')),id)",
+    "CREATE INDEX entities_dotted_fold ON entities(lower(replace(id,'.',' ')),id)",
+    "CREATE INDEX relations_reverse ON relations(target,kind,source)",
+    "CREATE TABLE entity_aliases(alias TEXT NOT NULL, entity TEXT NOT NULL REFERENCES entities(id), PRIMARY KEY(alias,entity))",
+    "CREATE TABLE event_subjects(entity TEXT NOT NULL REFERENCES entities(id), revision INTEGER NOT NULL REFERENCES events(revision), PRIMARY KEY(entity,revision))",
+    "CREATE INDEX event_subjects_revision ON event_subjects(revision,entity)",
+)
+def normalize_alias(value):
+    if not isinstance(value,str) or not 1<=len(value.strip())<=128 or any(ord(c)<32 for c in value):
+        raise Invalid("invalid alias")
+    return " ".join(value.casefold().split())
+
+def aliases(values):
+    if not isinstance(values,list) or len(values)>32:
+        raise Invalid("invalid aliases")
+    return sorted(set(normalize_alias(v) for v in values))
+
+def index_subjects(db,revision,changes):
+    subjects=set()
+    for change in changes:
+        if not isinstance(change,dict) or not isinstance(change.get("subjects"),list):
+            raise Invalid("invalid historical change")
+        subjects.update(identifier(s) for s in change["subjects"])
+    db.executemany("INSERT INTO event_subjects VALUES(?,?)",[(s,revision) for s in sorted(subjects)])
+
+def migrate(db):
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        names={r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
+        if "world_meta" not in names:
+            if names:
+                raise Invalid("not a recognized world database")
+            for sql in V1:db.execute(sql)
+        version=db.execute("SELECT schema_version FROM world_meta WHERE singleton=1").fetchone()
+        if version is None or version[0] not in (1,2,CURRENT):
+            raise Invalid("unsupported world schema")
+        if version[0]==1:
+            db.execute("CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, name TEXT NOT NULL)")
+            db.execute("INSERT INTO schema_migrations VALUES(1,'semantic world baseline')")
+            for sql in V2:db.execute(sql)
+            for eid,body in db.execute("SELECT id,body FROM entities"):
+                doc=json.loads(body)
+                if doc["id"]!=eid:raise Invalid("entity document identity mismatch")
+                db.executemany("INSERT INTO entity_aliases VALUES(?,?)",[(a,eid) for a in aliases(doc.get("aliases",[]))])
+            for revision,changes in db.execute("SELECT revision,changes FROM events ORDER BY revision"):
+                index_subjects(db,revision,json.loads(changes))
+            db.execute("INSERT INTO schema_migrations VALUES(2,'indexed identity graph and event subjects')")
+            db.execute("UPDATE world_meta SET schema_version=2 WHERE singleton=1")
+        current=db.execute("SELECT schema_version FROM world_meta").fetchone()[0]
+        if [r[0] for r in db.execute("SELECT version FROM schema_migrations ORDER BY version")]!=list(range(1,current+1)):
+            raise Invalid("invalid migration history")
+        if current==2:
+            install(db)
+            db.execute("INSERT INTO schema_migrations VALUES(3,'reviewed dependency registry')")
+            db.execute("UPDATE world_meta SET schema_version=3 WHERE singleton=1")
+        verify(db)
+        db.commit()
+    except BaseException:
+        db.rollback()
+        raise

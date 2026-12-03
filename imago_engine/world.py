@@ -1,0 +1,180 @@
+"""One canonical world per SQLite DB; atomic typed operations and Time history."""
+import contextlib
+import hashlib
+import json
+import sqlite3
+from .migrations import migrate, aliases, index_subjects, normalize_alias
+from .ontology import Invalid, identifier, new_aspects, property_value, validate_property, RELATIONS
+
+def encode(value):
+    return json.dumps(value, sort_keys=True, separators=(",",":"), ensure_ascii=False, allow_nan=False)
+
+class Conflict(Invalid):
+    pass
+
+class World:
+    def __init__(self, path):
+        self.db = sqlite3.connect(path, isolation_level=None, timeout=5)
+        self.db.row_factory = sqlite3.Row
+        try:
+            self.db.execute("PRAGMA journal_mode=WAL")
+            self.db.execute("PRAGMA synchronous=FULL")
+            self.db.execute("PRAGMA foreign_keys=ON")
+            migrate(self.db)
+        except BaseException:
+            self.db.close()
+            raise
+    def close(self):
+        self.db.close()
+    @contextlib.contextmanager
+    def tx(self):
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            yield
+            self.db.commit()
+        except BaseException:
+            self.db.rollback()
+            raise
+    @property
+    def revision(self):
+        return self.db.execute("SELECT revision FROM world_meta").fetchone()[0]
+    def entity(self, entity_id):
+        row = self.db.execute("SELECT body FROM entities WHERE id=?", (identifier(entity_id),)).fetchone()
+        if not row:
+            raise Invalid("unknown entity")
+        return json.loads(row[0])
+    def entities(self):
+        return [json.loads(r[0]) for r in self.db.execute("SELECT body FROM entities ORDER BY id")]
+    def relations(self, entity_id):
+        self.entity(entity_id)
+        return [dict(r) for r in self.db.execute("SELECT * FROM relations WHERE source=? OR target=? ORDER BY source,kind,target",(entity_id,entity_id))]
+    def candidates(self, phrase, kinds=None, limit=64):
+        term=normalize_alias(phrase)
+        if type(limit) is not int or not 1<=limit<=128:
+            raise Invalid("invalid candidate limit")
+        params=[]
+        restriction=""
+        if kinds is not None:
+            kinds=sorted(set(identifier(k) for k in kinds))
+            if not kinds:return []
+            restriction=" AND lower(json_extract(body,'$.kind')) IN ("+",".join("?" for _ in kinds)+")"
+            params=[k.lower() for k in kinds]
+        exact=[r[0] for r in self.db.execute("SELECT id FROM entities WHERE lower(id)=?"+restriction+" ORDER BY id LIMIT ?",[term,*params,limit+1])]
+        if exact:
+            return exact
+        # Explicit aliases and derived kind/dotted names are candidate discovery, not identity.
+        sql="""SELECT id FROM entities WHERE id IN (
+            SELECT id FROM entities WHERE lower(json_extract(body,'$.kind'))=?
+            UNION SELECT id FROM entities WHERE lower(replace(id,'.',' '))=?
+            UNION SELECT entity FROM entity_aliases WHERE alias=?
+        )"""+restriction+" ORDER BY id LIMIT ?"
+        return [r[0] for r in self.db.execute(sql,[term,term,term,*params,limit+1])]
+    def history(self, entity_id=None, *, after=0, limit=None):
+        if entity_id is not None:
+            self.entity(entity_id)
+        if type(after) is not int or after<0 or (limit is not None and (type(limit) is not int or not 1<=limit<=1000)):
+            raise Invalid("invalid history pagination")
+        if entity_id is None:
+            sql="SELECT revision,request_id,actor,changes FROM events WHERE revision>? ORDER BY revision"
+            params=[after]
+        else:
+            sql="""SELECT e.revision,e.request_id,e.actor,e.changes FROM event_subjects s
+                JOIN events e ON e.revision=s.revision WHERE s.entity=? AND s.revision>? ORDER BY s.revision"""
+            params=[entity_id,after]
+        if limit is not None:
+            sql+=" LIMIT ?";params.append(limit)
+        result=[]
+        for r in self.db.execute(sql,params):
+            event=dict(r);event["changes"]=json.loads(event["changes"])
+            result.append(event)
+        return result
+    def _save(self, body):
+        self.db.execute("UPDATE entities SET body=? WHERE id=?", (encode(body),body["id"]))
+    def _touch(self, body, revision):
+        body["aspects"]["time"]["properties"]["modified_revision"] = property_value("known",revision,"ledger")
+        self._save(body)
+    def _apply(self, op, revision):
+        if not isinstance(op,dict):
+            raise Invalid("invalid operation")
+        action = op.get("op")
+        if action == "create" and set(op) <= {"op","id","kind","properties","pattern","aliases"} and {"id","kind"} <= set(op):
+            eid, kind = identifier(op["id"]),identifier(op["kind"])
+            if self.db.execute("SELECT 1 FROM entities WHERE id=?",(eid,)).fetchone():
+                raise Conflict("entity exists")
+            aspects = new_aspects(op.get("properties"))
+            for name in ("created_revision","modified_revision"):
+                aspects["time"]["properties"][name] = property_value("known",revision,"ledger")
+            pattern = op.get("pattern")
+            if pattern is not None:
+                identifier(pattern)
+            body = {"id":eid,"kind":kind,"pattern":pattern,"aspects":aspects}
+            if "aliases" in op:
+                body["aliases"]=aliases(op["aliases"])
+            self.db.execute("INSERT INTO entities VALUES(?,?)",(eid,encode(body)))
+            self.db.executemany("INSERT INTO entity_aliases VALUES(?,?)",[(a,eid) for a in body.get("aliases",[])])
+            return {"op":"create","subjects":[eid],"before":None,"after":body}
+        if action == "set" and set(op) == {"op","id","arcanum","property","value"}:
+            body = self.entity(op["id"])
+            a,p = op["arcanum"],op["property"]
+            value = validate_property(a,p,op["value"])
+            before = body["aspects"][a]["properties"].get(p,property_value("unknown"))
+            if before == value:
+                return None
+            body["aspects"][a]["properties"][p] = value
+            self._touch(body,revision)
+            return {"op":"set","subjects":[body["id"]],"arcanum":a,"property":p,"before":before,"after":value}
+        if action in ("link","unlink") and set(op) == {"op","source","kind","target"}:
+            source,target = self.entity(op["source"]),self.entity(op["target"])
+            kind = op["kind"]
+            if kind not in RELATIONS or source["id"] == target["id"]:
+                raise Invalid("invalid relationship")
+            relation = (source["id"],kind,target["id"])
+            exists = self.db.execute("SELECT 1 FROM relations WHERE source=? AND kind=? AND target=?",relation).fetchone()
+            if action == "link":
+                if exists:
+                    return None
+                if kind in ("destination","iris_destination") and self.db.execute("SELECT 1 FROM relations WHERE source=? AND kind=?",relation[:2]).fetchone():
+                    raise Conflict("remove previous destination explicitly")
+                self.db.execute("INSERT INTO relations VALUES(?,?,?)",relation)
+            else:
+                if not exists:
+                    return None
+                self.db.execute("DELETE FROM relations WHERE source=? AND kind=? AND target=?",relation)
+            self._touch(source,revision)
+            self._touch(target,revision)
+            return {"op":action,"subjects":[source["id"],target["id"]],"kind":kind,"before":list(relation) if exists else None,"after":list(relation) if action=="link" else None}
+        raise Invalid("unsupported operation")
+    def commit(self, request_id, actor, expected_revision, operations, *, role):
+        # Local trusted caller supplies role; remote auth belongs to a future adapter.
+        if role != "operator":
+            raise Invalid("only trusted operator may mutate in P1")
+        identifier(request_id); identifier(actor)
+        if type(expected_revision) is not int or expected_revision < 0 or not isinstance(operations,list) or not 1 <= len(operations) <= 128:
+            raise Invalid("invalid transaction")
+        payload = encode({"actor":actor,"base":expected_revision,"ops":operations})
+        if len(payload.encode()) > 262144:
+            raise Invalid("transaction too large")
+        fingerprint = hashlib.sha256(payload.encode()).hexdigest()
+        with self.tx():
+            return self._commit_locked(request_id, actor, expected_revision, operations, fingerprint)
+
+    def _commit_locked(self, request_id, actor, expected_revision, operations, fingerprint):
+        """Internal primitive; caller owns the write transaction and authority check."""
+        previous = self.db.execute("SELECT revision,fingerprint FROM events WHERE request_id=?",(request_id,)).fetchone()
+        if previous:
+            if previous["fingerprint"] != fingerprint:
+                raise Conflict("request ID reused with different intent")
+            return {"revision":previous["revision"],"duplicate":True}
+        if self.revision != expected_revision:
+            raise Conflict("stale world revision")
+        revision = expected_revision+1
+        changes = []
+        for op in operations:
+            change = self._apply(op,revision)
+            if change is not None:
+                changes.append(change)
+        # Record even a no-op request for durable idempotency; no entities touched.
+        self.db.execute("INSERT INTO events VALUES(?,?,?,?,?)",(revision,request_id,actor,fingerprint,encode(changes)))
+        index_subjects(self.db,revision,changes)
+        self.db.execute("UPDATE world_meta SET revision=?",(revision,))
+        return {"revision":revision,"duplicate":False,"changes":changes}

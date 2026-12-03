@@ -40,7 +40,7 @@ class Bridge:
                     focus=int(target[-1])
                 elif target!="active":raise Invalid("invalid dialogue target")
                 if self.conversation is None:raise Invalid("no active dialogue")
-                response=self.conversation.step(verb,base,focus)
+                response=self.conversation.step(verb,base,focus,request=self.runtime+"."+str(seq))
                 revision=self.conversation.revision;kind=response["kind"]
                 lines=self._dialogue_lines(response)
                 if kind=="ended":self.conversation=None

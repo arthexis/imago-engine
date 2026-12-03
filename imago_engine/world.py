@@ -104,6 +104,9 @@ class World:
         if not isinstance(op,dict):
             raise Invalid("invalid operation")
         action = op.get("op")
+        if action in ("mind.knowledge","mind.think"):
+            from .thoughts import Thoughts
+            return Thoughts(self).apply(op,revision)
         if action in ("ordinary.present","ordinary.action","ordinary.schedule","ordinary.describe","ordinary.surface","ordinary.clearance"):
             return Gameplay(self).apply(op,revision)
         if action=="genesis.sheet":

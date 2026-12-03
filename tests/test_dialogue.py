@@ -79,12 +79,17 @@ class DialogueTest(unittest.TestCase):
         note=self.send("dialogue_thread","active.0")
         self.assertIn(b"detail\n",note)
         self.assertIn(b"WORDS -",note)
+        self.assertIn("A series of steps. Connects surfaces at different heights.".encode().hex().encode(),note)
+        self.assertNotIn("sound".encode().hex().encode(),note)
         self.assertIn(b"WORDS 737461697273 6e69676874",self.send("dialogue_next"))
         self.assertIn(b"WORDS -",self.send("dialogue_thread","active.1"))
         self.assertIn(b"WORDS 737461697273 6e69676874",self.send("dialogue_next"))
         self.assertIn(b"WORDS -",self.send("dialogue_next"))
         self.assertIn(b"ended\n",self.send("dialogue_next"))
-        self.assertEqual(self.w.revision,rev)
+        self.assertEqual(self.w.revision,rev+2)
+        from imago_engine.thoughts import Thoughts
+        recent=Thoughts(self.w).recent("sleeper.actor",context=self.b.context,role="adapter")
+        self.assertEqual([x["subject"] for x in recent],["concept.night","concept.stairs"])
     def test_overlay_rejects_nested_notes(self):
         self.send("sync","map6",0)
         self.send("talk","neighbor.body")

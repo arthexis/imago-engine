@@ -75,6 +75,13 @@ def inhabited_apartment_operations():
 def playable_apartment_operations():
     ops=inhabited_apartment_operations()
     ops.extend([
+        create("concept.stairs","concept",aliases=["stairs","staircase"]),
+        create("concept.night","concept",aliases=["night"]),
+        *[{"op":"mind.knowledge","mind":"sleeper.mind","subject":subject,"label":label,"facts":facts}
+          for subject,label,facts in (
+              ("concept.stairs","Stairs",[{"property":"structure","value":"A series of steps."},{"property":"function","value":"Connects surfaces at different heights."}]),
+              ("concept.night","Night",[{"property":"definition","value":"The period between dusk and dawn."}]),
+          )],
         create("book","book",pattern="book.v1",properties={"matter":{"mass":property_value("known",.5,"fixture")}}),
         place("book","bedroom",[1.7,2,0],[.2,.15,.05],solid=False,size=50),
     ])

@@ -1,0 +1,107 @@
+"""Known semantic subjects and durable Mind recency, not spell authority."""
+import hashlib
+import json
+from .ontology import Invalid, identifier
+from .embodiment import Embodiment
+
+SCHEMA=(
+    """CREATE TABLE mind_known_subjects(
+        mind TEXT NOT NULL REFERENCES entities(id),
+        subject TEXT NOT NULL REFERENCES entities(id),
+        label TEXT NOT NULL, facts TEXT NOT NULL,
+        PRIMARY KEY(mind,subject))""",
+    """CREATE TABLE mind_thoughts(
+        mind TEXT NOT NULL REFERENCES entities(id),
+        subject TEXT NOT NULL REFERENCES entities(id),
+        last_revision INTEGER NOT NULL,
+        PRIMARY KEY(mind,subject),
+        FOREIGN KEY(mind,subject) REFERENCES mind_known_subjects(mind,subject))""",
+    "CREATE INDEX mind_thoughts_recent ON mind_thoughts(mind,last_revision DESC,subject)",
+)
+def install(db):
+    for sql in SCHEMA:db.execute(sql)
+
+def encode(v):
+    return json.dumps(v,sort_keys=True,separators=(",",":"),ensure_ascii=False,allow_nan=False)
+
+def text(value,limit):
+    if not isinstance(value,str) or not value.strip() or len(value)>limit or any(ord(c)<32 for c in value):
+        raise Invalid("invalid known fact")
+    return value.strip()
+
+class Thoughts:
+    def __init__(self,world):
+        self.w=world;self.db=world.db;self.e=Embodiment(world)
+
+    def _mind(self,actor,context):
+        if not isinstance(context,dict) or set(context)!={"controller","principal","generation"}:
+            raise Invalid("invalid thought authority")
+        self.e.controlled_body(actor,**context)
+        mind=self.e.actor(actor)["mind"]
+        if mind is None:raise Invalid("Mind unavailable")
+        return mind
+
+    def _subject(self,mind,subject):
+        row=self.db.execute("SELECT label,facts FROM mind_known_subjects WHERE mind=? AND subject=?",
+                            (mind,identifier(subject))).fetchone()
+        if row is None:raise Invalid("subject not known")
+        facts=json.loads(row["facts"])
+        return {"subject":subject,"label":row["label"],"facts":facts,"text":" ".join(v["value"] for v in facts)}
+
+    def known_locked(self,actor,context,subject):
+        return self._subject(self._mind(actor,context),subject)
+
+    def apply(self,op,revision):
+        if not self.db.in_transaction:raise Invalid("thought transaction required")
+        if op.get("op")=="mind.knowledge":
+            if set(op)!={"op","mind","subject","label","facts"}:raise Invalid("invalid knowledge grant")
+            mind=identifier(op["mind"]);subject=identifier(op["subject"])
+            if self.w.entity(mind)["kind"]!="mind":raise Invalid("knowledge owner must be Mind")
+            self.w.entity(subject)
+            label=text(op["label"],80)
+            raw=op["facts"]
+            if not isinstance(raw,list) or not 1<=len(raw)<=6:raise Invalid("invalid known facts")
+            facts=[]
+            for item in raw:
+                if not isinstance(item,dict) or set(item)!={"property","value"}:raise Invalid("invalid known fact")
+                facts.append({"property":identifier(item["property"]),"value":text(item["value"],180)})
+            if len({v["property"] for v in facts})!=len(facts) or len(" ".join(v["value"] for v in facts))>180:
+                raise Invalid("known facts must fit a single note")
+            try:before=self._subject(mind,subject)
+            except Invalid:before=None
+            self.db.execute("""INSERT INTO mind_known_subjects VALUES(?,?,?,?)
+                ON CONFLICT(mind,subject) DO UPDATE SET label=excluded.label,facts=excluded.facts""",
+                (mind,subject,label,encode(facts)))
+            return {"op":"mind.knowledge","subjects":[mind,subject],"before":before,"after":self._subject(mind,subject)}
+        if set(op)!={"op","actor","context","subject"} or op["op"]!="mind.think":
+            raise Invalid("invalid thought")
+        mind=self._mind(op["actor"],op["context"]);subject=identifier(op["subject"])
+        known=self._subject(mind,subject)
+        previous=self.db.execute("SELECT last_revision FROM mind_thoughts WHERE mind=? AND subject=?",(mind,subject)).fetchone()
+        self.db.execute("""INSERT INTO mind_thoughts VALUES(?,?,?)
+            ON CONFLICT(mind,subject) DO UPDATE SET last_revision=excluded.last_revision""",(mind,subject,revision))
+        return {"op":"mind.think","subjects":[op["actor"],mind,subject],"before":previous[0] if previous else None,
+                "after":revision,"thought":known}
+
+    def record_locked(self,request,actor,context,base,subject):
+        identifier(request)
+        self._mind(actor,context)
+        op={"op":"mind.think","actor":actor,"context":context,"subject":subject}
+        key="thought."+hashlib.sha256((actor+"\0"+request).encode()).hexdigest()
+        fp=hashlib.sha256(encode({"actor":actor,"base":base,"ops":[op]}).encode()).hexdigest()
+        result=self.w._commit_locked(key,actor,base,[op],fp)
+        event=self.db.execute("SELECT changes FROM events WHERE revision=? AND request_id=? AND actor=?",
+                              (result["revision"],key,actor)).fetchone()
+        if event is None:raise Invalid("thought receipt missing")
+        change=json.loads(event[0])
+        if len(change)!=1 or change[0]["op"]!="mind.think":raise Invalid("thought receipt invalid")
+        return {"revision":result["revision"],"thought":change[0]["thought"]}
+
+    def recent(self,actor,*,context,role,limit=64):
+        if role!="adapter" or type(limit) is not int or not 1<=limit<=128:raise Invalid("invalid thought view")
+        with self.w.tx():
+            mind=self._mind(actor,context)
+            rows=self.db.execute("SELECT subject,last_revision FROM mind_thoughts WHERE mind=? ORDER BY last_revision DESC,subject LIMIT ?",
+                                 (mind,limit)).fetchall()
+            return [{"subject":row["subject"],"last_revision":row["last_revision"],
+                     "label":self._subject(mind,row["subject"])["label"]} for row in rows]

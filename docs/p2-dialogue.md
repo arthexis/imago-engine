@@ -56,3 +56,7 @@ panel and restores focus unchanged on dismissal. A interrupts the entire
 conversation. No extra keywords, scrolling or nested branches inside notes.
 The lower dialogue remains visible through request and dismissal. map5's
 experimental nested stack remains compatible but is not the production UX.
+
+## Mind thought context (schema 13)
+
+Production map6 resolves a stable semantic subject against the current Mind's explicitly authored known facts. No sentence-dependent inference. A thought commits a canonical event and upserts its unique (Mind, subject) recency row. Repetition moves the subject to the top; the event ledger retains immutable history. Dialogue revision advances on that receipt. The thought view returns bounded ordered subject identities for future spell context, not spell authorization or new knowledge. Only known subjects appear as affordances. Existing worlds need explicit knowledge grants; the fixture uses a generic stairs concept, not a fabricated specific staircase. Legacy map4/map5 remain compatibility probes.

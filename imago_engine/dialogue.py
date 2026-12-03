@@ -7,6 +7,7 @@ are exposed. No hidden thoughts or truth values are inferred.
 from .ontology import Invalid
 from .interactions import Interactions
 from .genesis import Genesis, effective_dots
+from .thoughts import Thoughts
 
 MAX_DEPTH=4
 # Literal text and ordered (visible word, child frame ID) pairs.
@@ -44,6 +45,11 @@ class Dialogue:
         p=self.game._body(self.actor,self.context)
         Interactions(self.game).profile_action(self.actor,p,self.target,"talk")
 
+    def _known(self,key):
+        try:Thoughts(self.game.w).known_locked(self.actor,self.context,"concept."+key)
+        except Invalid:return False
+        return True
+
     def current(self):
         if self.stack:
             title,speech,links=self.stack[-1]
@@ -52,6 +58,8 @@ class Dialogue:
             speech,links,_=self.beats[self.index]
             title=self.game._label(self.target)["label"]
             kind="dialogue"
+        if self.overlay and kind=="dialogue":
+            links=tuple(link for link in links if self._known(link[1]))
         if not self.multiple:links=links[:1] if kind=="dialogue" else ()
         if len(self.stack)>=MAX_DEPTH or (self.overlay and self.stack):links=()
         if self.overlay and self.stack and (len(speech)>180 or "\n" in speech):
@@ -60,7 +68,7 @@ class Dialogue:
         return {"kind":kind,"title":title,"text":speech,
                 "word":words[0] if words else None,"words":words}
 
-    def step(self,verb,base,focus=None):
+    def step(self,verb,base,focus=None,request=None):
         with self.game.w.tx():
             self._check()
             if base!=self.revision:raise Invalid("stale dialogue decision")
@@ -87,6 +95,11 @@ class Dialogue:
                 i=0 if focus is None else focus
                 if not 0<=i<len(words):raise Invalid("dialogue option unavailable")
                 if len(self.stack)>=MAX_DEPTH:raise Invalid("dialogue depth exceeded")
-                self.stack.append(DETAILS[links[i][1]])
+                if self.overlay:
+                    links=tuple(link for link in links if self._known(link[1]))
+                    result=Thoughts(self.game.w).record_locked(request,self.actor,self.context,base,"concept."+links[i][1])
+                    self.revision=result["revision"];thought=result["thought"]
+                    self.stack.append((thought["label"],thought["text"],()))
+                else:self.stack.append(DETAILS[links[i][1]])
                 return self.current()
             raise Invalid("dialogue option unavailable")

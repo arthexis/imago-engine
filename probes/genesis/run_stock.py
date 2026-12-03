@@ -48,7 +48,7 @@ def run(project,frontend,core,output):
             receipt["pid"]=process.pid
             def observe(**expected):
                 nonlocal last
-                fields=("input","sequence","revision","scene","state","map","x","y","direction","moving","blocked","commands","index","door","book")
+                fields=("input","sequence","revision","scene","state","map","x","y","direction","moving","blocked","commands","index","door","book","preview")
                 def check():
                     nonlocal last
                     bridge.poll()
@@ -100,6 +100,12 @@ def run(project,frontend,core,output):
                 step("cancel",**mapstate(8,5,3))
                 closed=step("interact","closed-menu",**menu(3,"open"))
                 assert w.revision==3 and ImageChops.difference(look,closed).getbbox()
+                step("interact","door-decision",preview=1,**menu(3,"open"))
+                assert w.revision==3
+                step("cancel","door-decision-cancel",**mapstate(8,5,3))
+                assert w.revision==3
+                step("interact",preview=0,**menu(3,"open"))
+                step("interact",preview=1,**menu(3,"open"))
                 step("confirm","opened",**message(4))
                 assert w.entity("door.bedroom")["aspects"]["space"]["properties"]["traversable"]["value"] is True
                 step("cancel",**mapstate(8,5,4))

@@ -27,3 +27,8 @@ X/Y; do not change a working TV device profile in this PR. Test logical
 guest events and verify actual controller position acceptance on hardware.
 Stock window cursor navigation remains; native Scene_Map call-menu is
 suppressed only while Imago owns the scene. No global input remap.
+
+The actual stock acceptance script now observes the preview layer explicitly,
+checks that Thread does not mutate the world, Dagger exits it, and Cup
+subsequently commits exactly one action. The hardware binding and actual
+stock test still require their respective acceptance runs.

@@ -37,7 +37,8 @@ module ImagoAcceptance
       data=[@serial||0,c.sequence,c.revision,scene.class.to_s,c.state,$game_map.map_id,$game_player.x,
         $game_player.y,$game_player.direction,$game_player.moving? ? 1 : 0,
         ImagoApartment.blocked ? 1 : 0,c.commands.map{|x|x[0]}.join(",").empty? ? "-" : c.commands.map{|x|x[0]}.join(","),index,
-        $game_self_switches[[1,1,"A"]] ? 1 : 0,$game_self_switches[[1,2,"A"]] ? 1 : 0].join(" ")+"\n"
+        $game_self_switches[[1,1,"A"]] ? 1 : 0,$game_self_switches[[1,2,"A"]] ? 1 : 0,
+        scene.instance_variable_get(:@preview) ? 1 : 0].join(" ")+"\n"
       if data!=@last
         File.open(File.join(ROOT,"observation"),"wb"){|f|f.write(data)}
         @last=data

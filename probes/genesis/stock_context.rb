@@ -121,6 +121,7 @@ class Scene_ImagoContext < Scene_MenuBase
   end
   def expand(inspect)
     i=@commands.index
+    return unless i && i>=0
     entry=@client.commands[i]
     return finish unless entry
     if !inspect && ImagoControls.navigates?(entry[0])
@@ -130,9 +131,9 @@ class Scene_ImagoContext < Scene_MenuBase
     # No action or world mutation occurs until B commits the selection.
     @preview=[i,inspect]
     @commands.deactivate
-    @details=Window_ImagoContextText.new(entry[1],inspect ?
-      "Selected option. B: continue. A: cancel." :
-      "B: continue with this choice. A: cancel interaction.")
+    explanation=ImagoControls.description(entry[0])
+    @details=Window_ImagoContextText.new(entry[1],explanation+"\n"+
+      (inspect ? "B: continue. A: cancel." : "B: continue with this choice. A: cancel interaction."))
   end
   def finish
     @preview=nil
@@ -147,6 +148,9 @@ class Scene_ImagoContext < Scene_MenuBase
     was_preview=!!@preview
     was_text=%w[look message error].include?(@client.state)
     super
+    if %w[waiting uncertain].include?(@client.state) && ImagoControls.decision==:cancel
+      @exit_requested=true
+    end
     @client.poll
     if @client.state!=@last
       refresh
@@ -175,8 +179,6 @@ class Scene_ImagoContext < Scene_MenuBase
           end
         end
       end
-    elsif %w[waiting uncertain].include?(@client.state) && ImagoControls.decision==:cancel
-      @exit_requested=true
     end
   end
 end

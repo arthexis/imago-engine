@@ -8,6 +8,23 @@ module ImagoControls
   CUP=Input::B        # physical B: internal / continue
 
   NAVIGATION=%w[posture inventory].freeze
+  DETAILS={
+    "posture"=>"Choose how to position your body.",
+    "inventory"=>"Review the objects you are carrying.",
+    "open"=>"Open this door if it is available.",
+    "close"=>"Close this door if it is available.",
+    "traverse"=>"Pass through the opening into the connected space.",
+    "take"=>"Attempt to take this object into your inventory.",
+    "place_book"=>"Place the carried book on the selected surface.",
+    "read"=>"Read the available text.",
+    "talk"=>"Speak to this person.",
+    "operate"=>"Attempt to operate this object.",
+    "sit"=>"Attempt to occupy this seat.",
+    "lie"=>"Attempt to lie down on this bed.",
+    "stand"=>"Return to a standing posture if there is clearance.",
+    "crouch"=>"Lower your body and your viewpoint.",
+    "under"=>"Inspect the visible space beneath this object."
+  }.freeze
   class << self
     def decision
       # An interruption wins over any simultaneous affirmative input.
@@ -18,5 +35,6 @@ module ImagoControls
       nil
     end
     def navigates?(verb);NAVIGATION.include?(verb);end
+    def description(verb);DETAILS[verb] || "Review the selected option.";end
   end
 end

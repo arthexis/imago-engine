@@ -118,10 +118,10 @@ class Game_Player
   alias imago_apartment_move_by_input move_by_input
   def move_by_input
     return imago_apartment_move_by_input unless ImagoApartment.client
-    return if !movable? || $game_map.interpreter.running? || ImagoApartment.blocked || transfer?
     d=Input.dir4
     ImagoApartment.interrupt_movement if Input.trigger?(ImagoControls::DAGGER)
     return if ImagoApartment.movement_interrupted?(d)
+    return if !movable? || $game_map.interpreter.running? || ImagoApartment.blocked || transfer?
     ImagoApartment.step(self,d) if d>0
   end
 end

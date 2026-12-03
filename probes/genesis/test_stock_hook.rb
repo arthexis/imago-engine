@@ -6,7 +6,7 @@ module Input
   X=:x;Y=:y;B=:b;C=:c
   class << self
     attr_accessor :key,:dir4
-    def trigger?(key);@key==key;end
+    def trigger?(key);Array(@key).include?(key);end
   end
 end
 module SceneManager
@@ -109,6 +109,23 @@ class StockHookTest < Minitest::Test
     refute @client.cancel
     Input.key=Input::C
     assert_equal :cancel,ImagoControls.decision
+    Input.key=[Input::B,Input::C,Input::Y]
+    assert_equal :cancel,ImagoControls.decision
+    Input.key=[Input::B,Input::Y]
+    assert_equal :expand,ImagoControls.decision
+    assert_match(/Open this door/,ImagoControls.description("open"))
+  end
+  def test_dagger_stops_repeat_movement_until_neutral
+    Input.dir4=6;Input.key=Input::C
+    $game_player.move_by_input
+    assert_equal 1,@client.sequence
+    Input.key=nil
+    $game_player.move_by_input
+    assert_equal 1,@client.sequence
+    Input.dir4=0;$game_player.move_by_input
+    Input.dir4=6;$game_player.move_by_input
+    assert_equal 2,@client.sequence
+    assert_equal "waiting",@client.state
   end
   def test_audio_receipts_and_unchanged_music
     $game_map.events={}

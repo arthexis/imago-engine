@@ -211,6 +211,7 @@ class Gameplay:
             outcome["message"]=message
         elif action in ("open","close","traverse") and set(intent)=={"action","target"}:
             id=identifier(intent["target"]);gate,placed,current=Interactions(self).gate_check(p,id);subjects.add(id)
+            if id=="stairs.exit" and action in ("open","close"):raise Invalid("stairs are not a door")
             if action=="traverse":
                 if id=="stairs.exit" and actor=="sleeper.actor":raise Invalid("lower floors outside demo")
                 effect=self.t.apply({"op":"geometry.traverse","id":p["entity"],"portal":id},revision)

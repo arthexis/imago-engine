@@ -59,7 +59,7 @@ def assets():
     yield "Graphics/System/Shadow.png",png(32,32,lambda x,y:(0,0,0,0))
     yield "Graphics/System/Balloon.png",png(256,320,lambda x,y:(0,0,0,0))
     yield "Graphics/System/IconSet.png",png(384,384,lambda x,y:(0,0,0,0))
-    colors={"Desk":(125,94,68),"Bookshelf":(111,82,60),"Sofa":(111,133,113),"Radio":(116,79,53),"Counter":(195,194,177),"Stove":(205,200,180),"Toilet":(221,220,208),"Sink":(213,213,200),"Typewriter":(61,63,61),"Thermos":(180,100,64),"GlassJug":(124,178,178),"GlassJugTilted":(124,178,178),"Glass":(181,213,218),"GallonJug":(219,211,183),"PersonJug":(167,108,172),"Stairs":(111,113,107),"Elevator":(148,150,147),"WaterDispenser":(120,158,181),**{a+b:c for a,c in (("Resident",(95,165,193)),("Person",(167,108,172))) for b in ("Eating","Drinking","Refilling")},"Wristwatch":(145,151,156),"WaterBottle":(88,168,201),"FoodPacket":(204,172,95),"PersonCrouched":(167,108,172),"PersonSeated":(167,108,172),"PersonLying":(167,108,172),"ResidentCarrying":(95,165,193),"Crate":(153,105,61),"ResidentCrouched":(95,165,193),"ResidentSeated":(95,165,193),"ResidentLying":(95,165,193),"BookRaised":(174,67,52),"Chair":(133,95,65),"Resident":(95,165,193),"Person":(167,108,172),"Door":(158,103,59),"DoorOpen":(96,66,43),
+    colors={"Desk":(125,94,68),"Bookshelf":(111,82,60),"Sofa":(111,133,113),"Radio":(116,79,53),"Counter":(195,194,177),"Stove":(205,200,180),"Toilet":(221,220,208),"Sink":(213,213,200),"Typewriter":(61,63,61),"Thermos":(180,100,64),"GlassJug":(124,178,178),"GlassJugTilted":(124,178,178),"Glass":(181,213,218),"GallonJug":(219,211,183),"PersonJug":(167,108,172),"Stairs":(111,113,107),"StairsDown":(111,113,107),"StairsUp":(111,113,107),"Elevator":(148,150,147),"WaterDispenser":(120,158,181),**{a+b:c for a,c in (("Resident",(95,165,193)),("Person",(167,108,172))) for b in ("Eating","Drinking","Refilling")},"Wristwatch":(145,151,156),"WaterBottle":(88,168,201),"FoodPacket":(204,172,95),"PersonCrouched":(167,108,172),"PersonSeated":(167,108,172),"PersonLying":(167,108,172),"ResidentCarrying":(95,165,193),"Crate":(153,105,61),"ResidentCrouched":(95,165,193),"ResidentSeated":(95,165,193),"ResidentLying":(95,165,193),"BookRaised":(174,67,52),"Chair":(133,95,65),"Resident":(95,165,193),"Person":(167,108,172),"Door":(158,103,59),"DoorOpen":(96,66,43),
             "Book":(174,67,52),"Bed":(113,158,190),"Table":(143,105,70),"Computer":(86,144,112)}
     for name,rgb in colors.items():
         def pix(x,y):
@@ -96,10 +96,22 @@ def assets():
                 if 6<=u<26 and 15<=v<25:return (*rgb,255)
                 if 18<=u<29 and 20<=v<29:return (219,211,183,255)
                 if 9<=u<15 and 25<=v<30 or 17<=u<23 and 25<=v<30:return (64,76,92,255)
-            elif name=="Stairs":
-                if 4<=u<28 and 5<=v<31:return (174,174,162,255) if v%5<2 else (*rgb,255)
+            elif name in ("Stairs","StairsDown","StairsUp"):
+                if name=="Stairs":
+                    if 4<=u<28 and 5<=v<31:return (174,174,162,255) if v%5<2 else (*rgb,255)
+                else:
+                    # Entire graphic fits one 32x32 tile. Descending treads
+                    # darken towards the far edge; ascending treads brighten.
+                    step=v//5 if name=="StairsUp" else (31-v)//5
+                    shade=91+step*12
+                    if u in (0,1,30,31):return (83,85,78,255)
+                    if v%5==0:return (min(220,shade+45),min(220,shade+45),min(220,shade+37),255)
+                    return (shade,shade,max(0,shade-5),255)
             elif name=="Elevator":
-                if 3<=u<29:return (80,82,80,255) if u in (15,16) else (231,220,187,255) if 19<=u<25 and 8<=v<14 else (*rgb,255)
+                if u in (0,1,30,31) or v in (0,1,30,31):return (84,88,83,255)
+                if u in (15,16):return (73,76,73,255)
+                if 19<=u<27 and 8<=v<15:return (230,219,187,255) if v%3 else (123,120,105,255)
+                return (145+u%4,149+u%4,145+u%4,255)
             elif name=="WaterDispenser":
                 if 8<=u<24 and 3<=v<29:return (84,115,140,255) if 12<=u<20 and 15<=v<22 else (*rgb,255)
             elif name=="Wristwatch":
@@ -187,6 +199,26 @@ def load_helper(project):
     spec=importlib.util.spec_from_file_location("imago_vxace_local_helper",path)
     v=importlib.util.module_from_spec(spec);sys.modules[spec.name]=v;spec.loader.exec_module(v)
     return v
+def map_tiles(world,room,*,acceptance=False):
+    _,w,h=(ROOMS if acceptance else PERIOD_ROOMS)[room]
+    height=HEIGHT if acceptance else h+2*OY
+    floor=floor_cells(world,room,period=not acceptance)
+    architecture=floor_cells(world,room,period=not acceptance,architecture_only=True)
+    values=[0]*(WIDTH*height*4)
+    for y in range(height):
+        for x in range(WIDTH):
+            if acceptance:tile=0 if (x,y) in floor else 1
+            elif not (OX<=x<OX+w and OY<=y<OY+h):
+                # Continuous external facades. Only the four authored
+                # apartment events interrupt the corridor facade.
+                tile=8 if OY<=y<OY+h and x in (OX-1,OX+w) else 7
+            elif (x,y) not in architecture:tile=8
+            else:
+                zone=3 if room=="landing" else 4 if room=="living" and y>=OY+5 else 2 if room=="bedroom" else 5
+                tile=zone if (x,y) in floor else {2:9,3:10,4:11,5:12}[zone]
+            values[x+y*WIDTH]=1536+tile
+    return height,values
+
 def build(project,output,*,acceptance=False):
     project=project.resolve(strict=True);output=output.resolve()
     if project==output or project in output.parents:raise ValueError("output must be outside donor")
@@ -251,7 +283,7 @@ SceneManager.scene.main while SceneManager.scene
         if id=="terminal" and not acceptance:sprite="Typewriter"
         pages=[page(sprite)]
         if id in ("door.bedroom","door.entrance"):pages.append(page("DoorOpen",b"A"))
-        elif id in ("book","crate","neighbor.body","wristwatch","water.bottle","food.packet","water.dispenser","water.glass","neighbor.jug","apartment.door.1","apartment.door.2","apartment.door.3","apartment.door.4","stairs.exit","lift.broken"):pages.append(page(sprite,b"A",True))
+        elif id in ("book","crate","neighbor.body","wristwatch","water.bottle","food.packet","water.dispenser","water.glass","neighbor.jug","apartment.door.1","apartment.door.2","apartment.door.3","apartment.door.4","stairs.exit","lift.broken","stairs.up"):pages.append(page(sprite,b"A",True))
         return {"__class__":"RPG::Event","@id":i,"@name":id.encode(),"@x":x+OX,"@y":y+OY,"@pages":pages}
     with tempfile.TemporaryDirectory() as d:
         root=Path(d);world=World(root/"world")
@@ -262,22 +294,8 @@ SceneManager.scene.main while SceneManager.scene
             output_data={"System":sysdata,"Actors":actors,"Tilesets":[None,t]}
             infos=[]
             for room,(mid,w,h) in rooms.items():
-                height=HEIGHT if acceptance else h+2*OY
-                m=copy.deepcopy(template);floor=floor_cells(world,room,period=not acceptance)
-                architecture=floor_cells(world,room,period=not acceptance,architecture_only=True)
-                values=[0]*(WIDTH*height*4)
-                for y in range(height):
-                    for x in range(WIDTH):
-                        if acceptance:tile=0 if (x,y) in floor else 1
-                        elif not (OX<=x<OX+w and OY<=y<OY+h):
-                            # Continuous external facades. Only the four authored
-                            # apartment events interrupt the corridor facade.
-                            tile=8 if OY<=y<OY+h and x in (OX-1,OX+w) else 7
-                        elif (x,y) not in architecture:tile=8
-                        else:
-                            zone=3 if room=="landing" else 4 if room=="living" and y>=OY+5 else 2 if room=="bedroom" else 5
-                            tile=zone if (x,y) in floor else {2:9,3:10,4:11,5:12}[zone]
-                        values[x+y*WIDTH]=1536+tile
+                height,values=map_tiles(world,room,acceptance=acceptance)
+                m=copy.deepcopy(template)
                 m.update({"@width":WIDTH,"@height":height,"@tileset_id":1,"@display_name":room.title().encode(),
                     "@autoplay_bgm":False,"@autoplay_bgs":False,"@parallax_name":b"","@parallax_show":False,
                     "@encounter_list":[],"@scroll_type":0,"@disable_dashing":True,

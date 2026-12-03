@@ -224,7 +224,7 @@ class Bridge:
                         labels={"pour_glass":"Fill a glass","visit_request":"Answer the knock","visit_return":"Return the jug","visit_dismiss":"Say goodbye"}
                         lines.extend(a+" "+hx(labels[a]) for a in actions)
                     for cmd in result["commands"]:
-                        if self.period and target=="stairs.exit" and cmd["intent"]["action"]=="traverse":continue
+                        if self.period and target in ("stairs.exit","stairs.up") and cmd["intent"]["action"] in ("open","close","traverse"):continue
                         if not cmd["parameters"] and cmd["intent"]["action"] in allowed:
                             if cmd["intent"]["action"]=="take" and self.native_map and target not in (("book","crate","wristwatch","water.bottle","food.packet","water.glass","neighbor.jug") if self.period else ("book","crate","wristwatch","water.bottle","food.packet") if self.supplies else ("book","crate") if self.carrying else ("book",)):continue
                             lines.append(cmd["intent"]["action"]+" "+hx(cmd["label"]))

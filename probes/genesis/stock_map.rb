@@ -17,7 +17,7 @@ module ImagoApartment
     def period?;@confirmed && @confirmed.size==42;end
     PERIOD_IDS=%w[water.glass neighbor.jug]
     PERIOD_SPRITES=%w[Glass GallonJug]
-    PERIOD_FIXED=%w[apartment.door.1 apartment.door.2 apartment.door.3 apartment.door.4 stairs.exit lift.broken]
+    PERIOD_FIXED=%w[apartment.door.1 apartment.door.2 apartment.door.3 apartment.door.4 stairs.exit lift.broken stairs.up]
     USE_NAMES=%w[None Eating Drinking Refilling]
     def using_item?;(@player_use_frames || 0)>0;end
     def player_use_pattern;using_item? ? [0,1,2,1][(@player_use_frames/5)%4] : nil;end

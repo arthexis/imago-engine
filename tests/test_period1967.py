@@ -40,12 +40,41 @@ class PeriodTest(unittest.TestCase):
         self.assertEqual(self.w.db.execute("SELECT COUNT(*) FROM entities WHERE id LIKE 'apartment.door.%'").fetchone()[0],3)
         self.assertEqual(self.game.g.placement("terminal")["frame"],"bedroom")
         self.assertEqual(self.game.g.placement("neighbor.body")["position"],[2,12,0])
-        self.assertEqual(self.game.g.placement("stairs.exit")["position"][1],.9)
+        self.assertEqual(self.game.g.placement("stairs.exit")["position"],[0,1,0])
         self.assertEqual(self.game.g.frame("living")["translation"],[4,10,0])
         self.assertEqual(self.game.g.placement("water.dispenser")["position"],[2.05,5.15,0])
         self.assertEqual(self.game.g.placement("water.glass")["position"],[1.6,6.4,.85])
         self.assertEqual(self.game.g.placement("study.shelf")["frame"],"bedroom")
         self.assertEqual([r[0] for r in self.w.db.execute("SELECT entity FROM spatial_portals WHERE (source='living' AND target='landing') OR (source='landing' AND target='living')")],["door.entrance"])
+    def test_circulation_one_tile_and_native_map(self):
+        from probes.genesis.map_contract import PERIOD_EVENTS,OX,OY,WIDTH
+        from probes.genesis.build_stock import map_tiles,assets
+        from imago_engine.interactions import Interactions
+        ids=("stairs.exit","lift.broken","stairs.up")
+        for x,id in enumerate(ids):
+            q=self.game.g.placement(id)
+            self.assertEqual(q["position"],[x,1,0])
+            self.assertEqual(q["dimensions"][:2],[1,1])
+        events=[e for e in PERIOD_EVENTS["landing"] if e[0] in ids]
+        self.assertEqual([(e[0],e[1],e[2]) for e in events],[(id,x,1) for x,id in enumerate(ids)])
+        self.assertEqual(len({(e[1],e[2]) for e in events}),3)
+        height,tiles=map_tiles(self.w,"landing")
+        self.assertEqual(height,24)
+        self.assertEqual(len(tiles),WIDTH*height*4)
+        self.assertEqual(tiles[OX+(OY+1)*WIDTH],1539)
+        self.assertNotEqual(tiles[OX+1+(OY+1)*WIDTH],1539)
+        self.assertEqual(tiles[OX+2+(OY+1)*WIDTH],1539)
+        graphics=dict(assets())
+        import struct
+        for name in ("StairsDown","Elevator","StairsUp"):
+            data=graphics["Graphics/Characters/$Imago"+name+".png"]
+            self.assertEqual(struct.unpack(">II",data[16:24]),(96,128))
+        self.commit([place("sleeper.body","landing",[0,1,0],[.6,.6,1.75],layer="inhabitants")])
+        with self.assertRaises(Invalid):self.act("traverse","stairs.exit")
+        with self.assertRaises(Invalid):self.act("close","stairs.exit")
+        self.commit([place("sleeper.body","landing",[1,2,0],[.6,.6,1.75],layer="inhabitants")])
+        with self.assertRaises(Invalid):
+            self.game.execute("blocked.lift","sleeper.actor",self.w.revision,{"action":"move","position":[1,1,0]},context=self.ctx,role="adapter")
     def test_native_scale_passages(self):
         from probes.genesis.map_contract import floor_cells,OX,OY
         # All three internal openings must admit the actual standing body,

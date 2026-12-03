@@ -112,7 +112,7 @@ class Interactions:
             profile=Surfaces(self.game).profile(id)
             if profile is not None:result["surface"]=profile
             if clearance(self.db,id) is not None:result["has_clearance"]=True
-            if body["kind"]=="door":
+            if body["kind"]=="door" and id!="stairs.exit":
                 opened=state(body,"space","traversable")
                 result["door_state"]="open" if opened is True else "closed" if opened is False else "unknown"
                 # Reviewed visible condition vocabulary, no numeric integrity,
@@ -196,8 +196,8 @@ class Interactions:
             elif body["kind"]=="door":
                 try:
                     gate,_,opened=self.gate_check(p,id)
-                    available.append("close" if opened else "open")
-                    if opened and stance(self.db,p["entity"])=="standing":
+                    if id!="stairs.exit":available.append("close" if opened else "open")
+                    if id!="stairs.exit" and opened and stance(self.db,p["entity"])=="standing":
                         side="source" if p["frame"]==gate["source"] else "target"
                         from .gameplay import bounds
                         if contains((vector(gate[side+"_lower"]),vector(gate[side+"_upper"])),bounds(p)):

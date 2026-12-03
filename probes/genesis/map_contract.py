@@ -24,7 +24,7 @@ for room in ROOMS:
         EVENTS[room].append((id,1,3,sprite,True))
 EVENTS["landing"].append(("water.dispenser",1,1,"WaterDispenser",True))
 PERIOD_ITEMS=("water.glass","neighbor.jug")
-PERIOD_FIXED=("apartment.door.1","apartment.door.2","apartment.door.3","apartment.door.4","stairs.exit","lift.broken")
+PERIOD_FIXED=("apartment.door.1","apartment.door.2","apartment.door.3","apartment.door.4","stairs.exit","lift.broken","stairs.up")
 EVENTS["living"].append(("water.dispenser",2,3,"GlassJug",True))
 for room in ROOMS:
     EVENTS[room].extend([(id,1,3,sprite,True) for id,sprite in zip(PERIOD_ITEMS,("Glass","GallonJug"))])
@@ -41,7 +41,9 @@ PERIOD_EVENTS["landing"].extend([
     ("apartment.door.1",3,12,"Door",True),
     ("apartment.door.2",-1,4,"Door",True),
     ("apartment.door.3",3,4,"Door",True),
-    ("stairs.exit",1,1,"Stairs",True),("lift.broken",0,1,"Elevator",True)])
+    ])
+from imago_engine.period1967 import CIRCULATION
+PERIOD_EVENTS["landing"].extend((id,x,y,sprite,True) for id,x,y,sprite in CIRCULATION)
 PERIOD_EVENTS["living"]=[e if e[0]!="water.dispenser" else ("water.dispenser",2,5,"GlassJug",True)
                          for e in PERIOD_EVENTS["living"] if e[0]!="terminal"]
 PERIOD_EVENTS["bedroom"].append(("terminal",3,6,"Typewriter",True))

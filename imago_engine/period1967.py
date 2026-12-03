@@ -14,6 +14,10 @@ JUG="neighbor.jug"
 DOOR="door.entrance"
 SOURCE="water.dispenser"
 STAIRS="stairs.exit"
+STAIRS_UP="stairs.up"
+LIFT="lift.broken"
+# Logical tiles at the north end, in left-to-right screen order.
+CIRCULATION=((STAIRS,0,1,"StairsDown"),(LIFT,1,1,"Elevator"),(STAIRS_UP,2,1,"StairsUp"))
 CHAT_MINUTES=6
 WAIT_MINUTES=12
 
@@ -85,7 +89,7 @@ def layout_operations():
     # Two eight-metre apartment footprints flank the corridor, with only
     # four entrances. The bath exterior stays a continuous solid wall.
     for x,side in ((0,"west"),(2.8,"east")):
-        for i,(y,h) in enumerate(((.2,3.8),(5,7),(13,4.8))):
+        for i,(y,h) in enumerate(((.2,.8),(2,2),(5,7),(13,4.8))):
             wall("landing."+side+"."+str(i),"landing",[x,y,0],[.2,h,2.8])
     for id,room,pos,dim,label,description in FURNISHINGS:
         ops.extend([create(id,"object"),place(id,room,pos,dim,solid=id!="living.radio"),
@@ -132,12 +136,15 @@ def setup(w,op,revision):
          "facts":[{"property":"water","value":"The building pipes have been failing. I keep drinking water in a glass jug in the kitchen. There is no gas."}]},
         {"op":"unlink","source":"neighbor.actor","kind":"home","target":"bedroom"},
         create("stairs.lower","area"),frame("stairs.lower",None,[0,0,0],[3,2,3]),
-        gate(STAIRS,True),place(STAIRS,"landing",[1,.9,0],[.5,.1,2.2],layer="architecture",solid=False),
+        gate(STAIRS,True),place(STAIRS,"landing",[0,1,0],[1,1,2.2],layer="architecture",solid=False),
         {"op":"link","source":STAIRS,"kind":"destination","target":"stairs.lower"},
-        portal(STAIRS,"landing","stairs.lower",[1,.2,0],[2,2,2.2],[1,0,0],[2,1.8,2.2],bidirectional=False),
-        {"op":"ordinary.present","id":STAIRS,"label":"Stairs","portable":False},
+        portal(STAIRS,"landing","stairs.lower",[0,1,0],[1,2,2.2],[0,0,0],[1,1,2.2],bidirectional=False),
+        {"op":"ordinary.present","id":STAIRS,"label":"Downstairs","portable":False},
         {"op":"ordinary.describe","id":STAIRS,"description":"A flight of concrete stairs descends to the floor below.","profile":"none","response":None},
-        create("lift.broken","object"),place("lift.broken","landing",[0,.4,0],[.8,.2,2],solid=False),
+        create(STAIRS_UP,"object"),place(STAIRS_UP,"landing",[2,1,0],[1,1,2.2],layer="architecture",solid=False),
+        {"op":"ordinary.present","id":STAIRS_UP,"label":"Upstairs","portable":False},
+        {"op":"ordinary.describe","id":STAIRS_UP,"description":"A narrow flight of concrete stairs rises to the floor above.","profile":"none","response":None},
+        create(LIFT,"object"),place(LIFT,"landing",[1,1,0],[1,1,2.2],layer="architecture",solid=True),
         {"op":"ordinary.present","id":"lift.broken","label":"Elevator","portable":False},
         {"op":"ordinary.describe","id":"lift.broken","description":"An out-of-service elevator. A paper notice is taped to its metal doors.","profile":"none","response":None},
     ])
@@ -292,6 +299,11 @@ def tick(routines,actor,p,context,at,revision):
         if p["frame"]=="stairs.lower":set_phase(routines.db,"departed",at)
         elif p["frame"]=="living" and vector(p["position"])[1]>=4000:
             effect=kitchen_step(routines,actor,p,context,revision,enter=False)
+        elif p["frame"]=="landing" and vector(p["position"])[1]>=2000:
+            # Stay clear of the facade, then approach the left-hand stair.
+            x,y,_=vector(p["position"])
+            target=(200,y,0) if x!=200 else (200,1200,0)
+            effect=routines._approach(actor,p,context,target,revision)
         else:outcome,effect=routines._travel(actor,p,context,"stairs.lower",revision)
     # waiting_fetch does not confiscate the player's borrowed jug or time out
     # into a contradictory departure. The player must return it.

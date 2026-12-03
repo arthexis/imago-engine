@@ -18,7 +18,7 @@ class Bridge:
         self.root=Path(root).resolve(strict=True)
         if not self.root.is_dir() or self.root.stat().st_uid!=os.getuid() or self.root.stat().st_mode&0o077:raise Invalid("private mailbox required")
         self.actor=actor;self.context=dict(context);self.runtime=secrets.token_hex(16);self.native_map=native_map
-        self.sequence=0;self.last=None;self.response=None;self.extended=False;self.audio=False;self.dialogues=False;self.multiple=False;self.conversation=None
+        self.sequence=0;self.last=None;self.response=None;self.extended=False;self.audio=False;self.dialogues=False;self.multiple=False;self.overlay=False;self.conversation=None
         atomic_write(self.root/"runtime",(self.runtime+"\n").encode())
     def process(self,data):
         if not isinstance(data,bytes) or len(data)>320:return None
@@ -47,15 +47,17 @@ class Bridge:
             elif verb in ("sync","move"):
                 from probes.genesis.map_contract import snapshot,move_intent,wire
                 if verb=="sync":
-                    if target not in ("map","map2","map3","map4","map5"):raise Invalid("invalid sync target")
-                    if self.multiple and target!="map5":raise Invalid("cannot downgrade nested dialogue session")
-                    if self.dialogues and target not in ("map4","map5"):raise Invalid("cannot downgrade dialogue session")
-                    if self.audio and target not in ("map3","map4","map5"):raise Invalid("cannot downgrade audio session")
-                    if target in ("map2","map3","map4","map5"):self.extended=True
+                    if target not in ("map","map2","map3","map4","map5","map6"):raise Invalid("invalid sync target")
+                    if self.overlay and target!="map6":raise Invalid("cannot downgrade overlay dialogue session")
+                    if self.multiple and target not in ("map5","map6"):raise Invalid("cannot downgrade nested dialogue session")
+                    if self.dialogues and target not in ("map4","map5","map6"):raise Invalid("cannot downgrade dialogue session")
+                    if self.audio and target not in ("map3","map4","map5","map6"):raise Invalid("cannot downgrade audio session")
+                    if target in ("map2","map3","map4","map5","map6"):self.extended=True
                     elif self.extended:raise Invalid("cannot downgrade native session")
-                    if target in ("map3","map4","map5"):self.audio=True
-                    if target in ("map4","map5"):self.dialogues=True
-                    if target=="map5":self.multiple=True
+                    if target in ("map3","map4","map5","map6"):self.audio=True
+                    if target in ("map4","map5","map6"):self.dialogues=True
+                    if target in ("map5","map6"):self.multiple=True
+                    if target=="map6":self.overlay=True
                 else:
                     intent=move_intent(self.game,self.actor,self.context,target)
                     self.game.execute(self.runtime+"."+str(seq),self.actor,base,intent,context=self.context,role="adapter")
@@ -135,7 +137,7 @@ class Bridge:
                     from imago_engine.dialogue import Dialogue
                     with self.w.tx():
                         if self.w.revision!=revision:raise Invalid("conversation revision changed")
-                        self.conversation=Dialogue(self.game,self.actor,self.context,target,revision,text,multiple=self.multiple)
+                        self.conversation=Dialogue(self.game,self.actor,self.context,target,revision,text,multiple=self.multiple,overlay=self.overlay)
                         kind="dialogue";lines=self._dialogue_lines(self.conversation.current())
         except Invalid:
             self.conversation=None

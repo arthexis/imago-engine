@@ -103,7 +103,7 @@ def build(project,output,*,acceptance=False):
 DataManager.init
 DataManager.setup_new_game
 root=File.directory?("/Save") ? "/Save/ImagoContext" : "ImagoContext"
-ImagoApartment.install(ImagoContextClient.new(root,true,true,true,true))
+ImagoApartment.install(ImagoContextClient.new(root,true,true,true,true,true))
 SceneManager.goto(Scene_Map)
 SceneManager.scene.main while SceneManager.scene
 '''

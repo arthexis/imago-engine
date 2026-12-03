@@ -127,6 +127,45 @@ class StockHookTest < Minitest::Test
     assert_equal 2,@client.sequence
     assert_equal "waiting",@client.state
   end
+  def test_overlay_sequential_thread_and_neutral
+    @client=ImagoContextClient.new(@dir,true,true,true,true,true)
+    @client.start("menu","neighbor.body")
+    respond(1,1,"menu","4e65696768626f72","talk 54616c6b","AUDIO domestic menu")
+    @client.poll;assert @client.choose(0)
+    beat=["4e65696768626f72","537461697273206e69676874","WORDS 537461697273 6e69676874","AUDIO domestic talk"]
+    respond(2,2,"dialogue",*beat)
+    @client.poll
+    assert_equal 0,@client.focus
+    assert @client.focus_word(-1)
+    assert_equal 2,@client.focus
+    assert @client.focus_word(1)
+    assert_equal 0,@client.focus
+    assert @client.dialogue_action(:expand)
+    assert_match(/dialogue_thread active\.0/,File.read(File.join(@dir,"request")))
+    respond(3,2,"detail","537461697273","4120636c75652e","WORDS -","AUDIO domestic menu")
+    @client.poll
+    assert @client.dialogue_action(:expand)
+    assert_match(/dialogue_next active/,File.read(File.join(@dir,"request")))
+    respond(4,2,"dialogue",*beat)
+    @client.poll
+    assert @client.resumed_dialogue
+    assert_equal 1,@client.focus
+    assert @client.dialogue_action(:expand)
+    assert_match(/dialogue_thread active\.1/,File.read(File.join(@dir,"request")))
+    respond(5,2,"detail","4e69676874","4120636c75652e","WORDS -","AUDIO domestic menu")
+    @client.poll
+    assert @client.dialogue_action(:continue)
+    respond(6,2,"dialogue",*beat)
+    @client.poll
+    assert_equal 2,@client.focus
+    assert @client.dialogue_action(:expand)
+    assert_match(/dialogue_next active/,File.read(File.join(@dir,"request")))
+    respond(7,2,"dialogue","4e65696768626f72","4279652e","WORDS -","AUDIO domestic none")
+    @client.poll
+    assert_equal 0,@client.focus
+    assert @client.dialogue_action(:expand)
+    assert_match(/dialogue_next active/,File.read(File.join(@dir,"request")))
+  end
   def test_multiple_dialogue_focus
     @client=ImagoContextClient.new(@dir,true,true,true,true)
     @client.start("menu","neighbor.body")

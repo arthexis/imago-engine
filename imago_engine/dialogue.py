@@ -26,7 +26,7 @@ DETAILS={
 INFERENCE="The hesitation may indicate unease; it does not establish whether the speaker is truthful."
 
 class Dialogue:
-    def __init__(self,game,actor,context,target,revision,greeting,*,multiple=False):
+    def __init__(self,game,actor,context,target,revision,greeting,*,multiple=False,overlay=False):
         self.game=game
         self.actor=actor
         self.context=dict(context)
@@ -36,6 +36,7 @@ class Dialogue:
         self.index=0
         self.stack=[]
         self.multiple=multiple
+        self.overlay=overlay
 
     def _check(self):
         if self.game.w.revision!=self.revision:
@@ -52,7 +53,9 @@ class Dialogue:
             title=self.game._label(self.target)["label"]
             kind="dialogue"
         if not self.multiple:links=links[:1] if kind=="dialogue" else ()
-        if len(self.stack)>=MAX_DEPTH:links=()
+        if len(self.stack)>=MAX_DEPTH or (self.overlay and self.stack):links=()
+        if self.overlay and self.stack and (len(speech)>180 or "\n" in speech):
+            raise Invalid("context note must fit one short panel")
         words=[word for word,_ in links]
         return {"kind":kind,"title":title,"text":speech,
                 "word":words[0] if words else None,"words":words}
@@ -78,6 +81,7 @@ class Dialogue:
                 self.stack.append(("Observation",text,()))
                 return self.current()
             if verb=="dialogue_thread":
+                if self.overlay and self.stack:raise Invalid("context note is terminal")
                 links=self.stack[-1][2] if self.stack else self.beats[self.index][1]
                 words=self.current()["words"]
                 i=0 if focus is None else focus

@@ -1,11 +1,12 @@
 # RGSS3 contextual protocol. No eval, Marshal.load or executable wire data.
 class ImagoContextClient
   VERBS=%w[open close traverse take read talk operate sit lie stand crouch under place_book posture inventory]
-  attr_reader :state,:title,:message,:commands,:revision,:sequence,:target,:map_state,:word,:words,:focus
-  def initialize(root,extended=false,audio=false,dialogues=false,multiple=false)
-    @extended=extended || audio || dialogues || multiple
-    @audio=audio || dialogues || multiple
-    @dialogues=dialogues || multiple;@multiple=multiple;@word=nil;@words=[];@focus=0
+  attr_reader :state,:title,:message,:commands,:revision,:sequence,:target,:map_state,:word,:words,:focus,:overlay_dialogue,:resumed_dialogue
+  def initialize(root,extended=false,audio=false,dialogues=false,multiple=false,overlay=false)
+    @overlay_dialogue=overlay;@resumed_dialogue=false;@return_focus=nil;@resume_pending=false
+    @extended=extended || audio || dialogues || multiple || overlay
+    @audio=audio || dialogues || multiple || overlay
+    @dialogues=dialogues || multiple || overlay;@multiple=multiple || overlay;@word=nil;@words=[];@focus=0
     ImagoAudio.reset if @audio
     @root=root
     @runtime=File.open(File.join(root,"runtime"),"rb"){|f|f.read(34)}
@@ -23,7 +24,7 @@ class ImagoContextClient
   end
   def sync_map
     return false unless @state=="idle"
-    @target=@multiple ? "map5" : @dialogues ? "map4" : @audio ? "map3" : @extended ? "map2" : "map";send_request("sync",0)
+    @target=@overlay_dialogue ? "map6" : @multiple ? "map5" : @dialogues ? "map4" : @audio ? "map3" : @extended ? "map2" : "map";send_request("sync",0)
   end
   def move_map(direction)
     return false unless @state=="idle" && %w[up down left right].include?(direction)
@@ -42,6 +43,17 @@ class ImagoContextClient
   end
   def dialogue_action(decision)
     return false unless @dialogues && %w[dialogue detail].include?(@state)
+    if @overlay_dialogue
+      if @state=="detail"
+        return false unless [:cancel,:continue,:expand].include?(decision)
+        decision=:continue if decision==:expand
+        @resume_pending=decision==:continue
+      elsif decision==:expand && @focus>=@words.size
+        decision=:continue
+      elsif decision==:expand || decision==:inspect
+        @return_focus=decision==:expand ? @focus+1 : @focus
+      end
+    end
     verb={:cancel=>"dialogue_interrupt",:continue=>"dialogue_next",
           :inspect=>"dialogue_observe",:expand=>"dialogue_thread"}[decision]
     return false unless verb
@@ -51,14 +63,21 @@ class ImagoContextClient
     send_request(verb,@revision)
   end
   def focus_word(delta)
-    return false unless @multiple && %w[dialogue detail].include?(@state) && @words.size>1
-    @focus=(@focus+delta)%@words.size;true
+    return false unless @multiple && %w[dialogue detail].include?(@state)
+    if @overlay_dialogue
+      return false unless @state=="dialogue" && !@words.empty?
+      @focus=(@focus+delta)%(@words.size+1)
+    else
+      return false unless @words.size>1
+      @focus=(@focus+delta)%@words.size
+    end
+    true
   end
   def cancel
     # An uncertain mutating action cannot be cancelled or repeated with a
     # different sequence. Closing an ordinary result/menu is local only.
     return false if @state=="waiting" || @state=="uncertain"
-    @state="idle";@commands=[];@message="";@title="";@word=nil;@words=[];@focus=0;true
+    @state="idle";@commands=[];@message="";@title="";@word=nil;@words=[];@focus=0;@return_focus=nil;@resume_pending=false;@resumed_dialogue=false;true
   end
   def send_request(verb,base)
     return false if @state=="uncertain" || @sequence>=999999
@@ -120,6 +139,7 @@ class ImagoContextClient
       title=decode(lines[0],320);message=decode(lines[1],2304)
       literal=message.split(/[^A-Za-z0-9_]+/)
       raise "unmatched dialogue word" unless words.all?{|v|literal.include?(v)}
+      raise "nonterminal context note" if @overlay_dialogue && kind=="detail" && (!words.empty? || message.size>180 || message.include?("\n"))
       word=words.first
     when "ended"
       raise "bad dialogue end" unless @dialogues && lines.size==1
@@ -139,7 +159,12 @@ class ImagoContextClient
       raise "bad message" unless lines.size==1
       message=decode(lines[0],2304)
     end
-    @revision,@title,@message,@commands,@state,@map_state,@word,@words,@focus=rev,title,message,commands,kind,map,word,words,0
+    @resumed_dialogue=@overlay_dialogue && @resume_pending && kind=="dialogue"
+    focus=@resumed_dialogue ? [@return_focus || 0,words.size].min : 0
+    if kind!="detail"
+      @return_focus=nil;@resume_pending=false
+    end
+    @revision,@title,@message,@commands,@state,@map_state,@word,@words,@focus=rev,title,message,commands,kind,map,word,words,focus
     ImagoAudio.apply(*audio) if audio
   rescue Errno::ENOENT
     # Wait for the matching host response.

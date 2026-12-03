@@ -87,7 +87,7 @@ class Window_ImagoContextText < Window_Base
           change_color(index.nil? ? normal_color : index==@focus ? Color.new(255,216,126) : Color.new(190,150,79))
           w=text_size(part).width
           draw_text(x,y,w+4,line_height,part)
-          contents.fill_rect(x,y+line_height-2,w,1,Color.new(255,216,126)) if index==@focus && @words.size>1
+          contents.fill_rect(x,y+line_height-2,w,1,Color.new(255,216,126)) if index==@focus && !@words.empty?
           x+=w
         end
         change_color(normal_color)
@@ -115,6 +115,34 @@ class Window_ImagoContextText < Window_Base
   end
 end
 
+class Window_ImagoContextNote < Window_Base
+  def initialize(title,message)
+    # A separate upper panel leaves the original dialogue visible below.
+    width=[Graphics.width-32,480].min
+    height=[Graphics.height-152,160].min
+    super(Graphics.width-width-8,8,width,height)
+    self.z=250
+    contents.font.size=18
+    draw_text(0,0,contents.width,line_height,title)
+    words=message.split(/\s+/)
+    lines=[];line=""
+    words.each do |word|
+      trial=line.empty? ? word : line+" "+word
+      if !line.empty? && text_size(trial).width>contents.width
+        lines<<line;line=word
+      else
+        line=trial
+      end
+    end
+    lines<<line unless line.empty?
+    # Single panel, never scroll. The host bounds authored note length.
+    available=[contents.height-line_height,1].max
+    step=[line_height,available/[lines.size,1].max].min
+    contents.font.size=[contents.font.size,step-2].min if step<line_height
+    lines.each_with_index{|s,i|draw_text(0,line_height+i*step,contents.width,step,s)}
+  end
+end
+
 class Scene_ImagoContext < Scene_MenuBase
   def start
     super
@@ -125,8 +153,24 @@ class Scene_ImagoContext < Scene_MenuBase
   end
   def refresh
     @commands.dispose if @commands && !@commands.disposed?
+    @commands=nil
+    if @client.overlay_dialogue && @dialogue_parent && %w[waiting uncertain detail dialogue].include?(@client.state)
+      if @client.state=="detail"
+        @overlay.dispose if @overlay && !@overlay.disposed?
+        @overlay=Window_ImagoContextNote.new(@client.title,@client.message)
+        @last=@client.state;return
+      elsif %w[waiting uncertain].include?(@client.state)
+        @last=@client.state;return
+      elsif @client.resumed_dialogue
+        @overlay.dispose if @overlay && !@overlay.disposed?
+        @overlay=nil;@details.focus_word(@client.focus)
+        @last=@client.state;return
+      end
+    end
+    @overlay.dispose if @overlay && !@overlay.disposed?
+    @overlay=nil;@dialogue_parent=false
     @details.dispose if @details && !@details.disposed?
-    @commands=@details=nil
+    @details=nil
     case @client.state
     when "menu"
       @commands=Window_ImagoContextCommands.new(@client.commands)
@@ -137,6 +181,7 @@ class Scene_ImagoContext < Scene_MenuBase
       @commands.activate
     when "dialogue","detail"
       @details=Window_ImagoContextText.new(@client.title,@client.message,@client.words,@client.focus)
+      @dialogue_parent=@client.overlay_dialogue && @client.state=="dialogue"
     when "look","message","error"
       @details=Window_ImagoContextText.new(@client.title,@client.message)
       if %w[message error].include?(@client.state) && ImagoContext.on_result
@@ -208,10 +253,13 @@ class Scene_ImagoContext < Scene_MenuBase
         Sound.play_cancel;finish
       when :continue
         Sound.play_ok
-        if !@details.advance
+        if (@client.overlay_dialogue && @client.state=="detail") || !@details.advance
           @client.dialogue_action(:continue);refresh
         end
       when :inspect,:expand
+        if @client.overlay_dialogue && @client.state=="dialogue" && decision==:expand && @client.focus>=@client.words.size && @details.advance
+          Sound.play_ok;return
+        end
         if @client.dialogue_action(decision)
           Sound.play_ok;refresh
         end

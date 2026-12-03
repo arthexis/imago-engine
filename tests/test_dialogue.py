@@ -70,6 +70,27 @@ class DialogueTest(unittest.TestCase):
         self.assertIn(b"WORDS 737461697273 6e69676874",self.send("dialogue_next"))
         self.assertIn(b"ended\n",self.send("dialogue_interrupt"))
         self.assertEqual(self.w.revision,rev)
+    def test_overlay_notes_are_terminal_and_return_same_beat(self):
+        self.send("sync","map6",0)
+        self.send("talk","neighbor.body")
+        rev=self.w.revision
+        beat=self.send("dialogue_next")
+        self.assertIn(b"WORDS 737461697273 6e69676874",beat)
+        note=self.send("dialogue_thread","active.0")
+        self.assertIn(b"detail\n",note)
+        self.assertIn(b"WORDS -",note)
+        self.assertIn(b"WORDS 737461697273 6e69676874",self.send("dialogue_next"))
+        self.assertIn(b"WORDS -",self.send("dialogue_thread","active.1"))
+        self.assertIn(b"WORDS 737461697273 6e69676874",self.send("dialogue_next"))
+        self.assertIn(b"WORDS -",self.send("dialogue_next"))
+        self.assertIn(b"ended\n",self.send("dialogue_next"))
+        self.assertEqual(self.w.revision,rev)
+    def test_overlay_rejects_nested_notes(self):
+        self.send("sync","map6",0)
+        self.send("talk","neighbor.body")
+        self.send("dialogue_next")
+        self.send("dialogue_thread","active.0")
+        self.assertIn(b"error\n",self.send("dialogue_thread","active.0"))
     def test_invalid_focus_is_not_a_query(self):
         self.send("sync","map5",0)
         self.send("talk","neighbor.body")

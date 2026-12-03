@@ -44,3 +44,15 @@ No arbitrary query text, persistent memory grants, or hidden truth leakage.
 Associations must not manufacture personal memories or establish facts not
 provided by the authored world. The night association only contextualizes
 the speaker's claim. Moving word focus brings its wrapped line into view.
+
+## Sequential Thread and terminal overlay (map6)
+
+Production uses map6. A dialogue has n+1 focus positions (the last is
+neutral). Left from the first and right from the last reach neutral;
+neutral wraps in either direction. Y opens a focused association; Y or B
+closes its single brief upper panel and advances focus by one. After the
+last association focus is neutral and Y acts like B. X opens an observation
+panel and restores focus unchanged on dismissal. A interrupts the entire
+conversation. No extra keywords, scrolling or nested branches inside notes.
+The lower dialogue remains visible through request and dismissal. map5's
+experimental nested stack remains compatible but is not the production UX.

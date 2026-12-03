@@ -26,10 +26,12 @@ class RoutinesTest(unittest.TestCase):
         self.assertEqual(self.step(1321)["state"],"open")
         self.assertEqual(self.step(1322)["state"],"traverse")
         self.assertEqual(self.game.view(self.actor,context=self.ctx,role="adapter")["frame"],"bedroom")
-        self.assertEqual(self.step(1323)["state"],"approach_sleep_place")
-        # Resident at [1,2] obstructs some walking routes; approach from north.
-        self.move("bed.1",[2.5,1.8,0])
-        self.assertEqual(self.step(1324)["state"],"resting")
+        # The default landing position is already within the 1 m reach of bed.
+        self.assertEqual(self.step(1323)["state"],"resting")
+        self.move("away",[3,3.5,0])
+        self.assertEqual(self.step(1324)["state"],"approach_sleep_place")
+        self.move("bed.1",[3,2,0])
+        self.assertEqual(self.step(1325)["state"],"resting")
         self.w.close();self.w=World(self.path);self.game=Gameplay(self.w)
         self.assertEqual(self.step(1440+420)["state"],"idle")
     def test_changed_home_and_no_home(self):

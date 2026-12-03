@@ -38,3 +38,5 @@ held Size 3 object, and cancels in menus. Native chair coordinates are
 projected from receipts; generic engine slide supports larger reviewed
 objects but only chair has the map8 manipulation art and input binding.
 No dynamic rigid-body friction, acceleration, or final equipment rules.
+
+`Gameplay.slots` exposes stable positions and constituent IDs to an authorized adapter. Item grouping does not erase individual object state. UI still shows individual items in slot order.

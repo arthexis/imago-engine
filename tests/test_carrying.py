@@ -33,11 +33,24 @@ class CarryingTest(unittest.TestCase):
                      {"op":"ordinary.present","id":"load","label":"Load","portable":False},
                      {"op":"ordinary.mobility","id":"load","friction":500}])
         with self.assertRaises(Invalid):self.action("take",target="load")
-        self.action("slide",target="load",position=[1,0,0])
-        self.assertEqual(self.game.g.placement("load")["position"],[1,1,0])
+        self.action("slide",target="load",position=[2,1,0])
+        self.assertEqual(self.game.g.placement("load")["position"],[2,2,0])
         before=self.w.revision
-        with self.assertRaises(Invalid):self.action("slide",target="load",position=[1,-1,0])
+        with self.assertRaises(Invalid):self.action("slide",target="load",position=[3,1,0])
         self.assertEqual(self.w.revision,before)
+    def test_small_items_share_slot_size_two_does_not(self):
+        # Author sequential nearby items; each retains its semantic identity.
+        for id,size,label in (("key.a",100,"Key"),("key.b",100,"Key"),("parcel.a",200,"Parcel"),("parcel.b",200,"Parcel")):
+            self.author([create(id,"object",properties={"matter":{"mass":property_value("known",.1)}}),
+                place(id,"bedroom",[1.7,2.5,0],[.1,.1,.1],solid=False,size=size),
+                {"op":"ordinary.present","id":id,"label":label,"portable":True}])
+            self.action("take",target=id)
+        slots={r[0]:r[1] for r in self.w.db.execute("SELECT item,slot FROM ordinary_item_slots")}
+        self.assertEqual(slots["key.a"],slots["key.b"])
+        self.assertNotEqual(slots["parcel.a"],slots["parcel.b"])
+        self.assertNotEqual(slots["key.a"],slots["parcel.a"])
+        self.action("drop_auto",target="key.a")
+        self.assertEqual(self.w.db.execute("SELECT slot FROM ordinary_item_slots WHERE item='key.b'").fetchone()[0],slots["key.b"])
     def test_one_hand_load_movement_and_drop(self):
         self.author([place("sleeper.body","landing",[1,2,0],[.6,.6,1.75],layer="inhabitants")])
         self.assertEqual(self.action("take",target="crate")["mode"],"hands")

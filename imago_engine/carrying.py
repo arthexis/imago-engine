@@ -142,3 +142,14 @@ def slide(game,actor,p,id,position,revision):
         if change:changes.append(change)
     return {"op":"ordinary.slide","subjects":[actor,p["entity"],id,p["frame"]],
             "effects":changes,"friction":friction,"mass_grams":mass}
+
+
+def inventory_slots(game,actor):
+    """Trusted projection; stable slot positions and per-item identities."""
+    rows=game.db.execute("""SELECT s.slot,c.item,v.label FROM ordinary_item_slots s
+        JOIN ordinary_carried c ON c.item=s.item JOIN ordinary_visible v ON v.entity=c.item
+        WHERE c.actor=? ORDER BY s.slot,c.item""",(actor,)).fetchall()
+    result={}
+    for row in rows:
+        result.setdefault(row["slot"],[]).append({"id":row["item"],"label":row["label"]})
+    return [{"slot":slot,"items":items} for slot,items in result.items()]

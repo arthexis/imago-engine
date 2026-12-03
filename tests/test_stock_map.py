@@ -20,9 +20,9 @@ class StockMapTest(unittest.TestCase):
                 def send(n,verb,target,base):
                     return b.process(f"IMAGOC1 {b.runtime} {n} {base} {verb} {target}\n".encode())
                 self.assertIn(b"8 4\n",send(1,"sync","map8",0))
-                self.assertIn(b"8 3\n",send(2,"slide","chair:up",2))
-                self.assertEqual(Gameplay(w).g.placement("chair")["position"],[3,0,0])
-                self.assertIn(b"error\n",send(3,"slide","chair:up",3))
+                self.assertIn(b"9 4\n",send(2,"slide","chair:right",2))
+                self.assertEqual(Gameplay(w).g.placement("chair")["position"],[4,1,0])
+                self.assertIn(b"error\n",send(3,"slide","chair:right",3))
                 self.assertEqual(w.revision,3)
             finally:w.close()
     def test_map7_inventory_and_hand_load(self):

@@ -16,7 +16,7 @@ from .routines import Routines
 from .interactions import Interactions
 from .surfaces import Surfaces
 from .postures import Postures,stance,eye,REACH
-from .carrying import held,drop_candidate,nearby_drop,slot_for,mobility,slide
+from .carrying import held,drop_candidate,nearby_drop,slot_for,mobility,slide,inventory_slots
 
 VERSION=1
 REACH_MM=1000
@@ -108,6 +108,11 @@ class Gameplay:
             WHERE c.actor=? ORDER BY s.slot IS NULL,s.slot,c.item LIMIT ?""",(actor,MAX_ITEMS+1)))
         if len(rows)>MAX_ITEMS:raise Invalid("inventory limit exceeded")
         return [{"id":r["item"],"label":r["label"]} for r in rows]
+    def slots(self,actor,*,context,role):
+        if role!="adapter":raise Invalid("trusted gameplay adapter required")
+        with self.w.tx():
+            self._body(actor,context)
+            return inventory_slots(self,actor)
     def _capacity(self,actor):
         s=Genesis(self.w).sheet(actor)
         if not s:raise Invalid("character sheet required")

@@ -31,3 +31,8 @@ Host tests validate profile resolution, old protocol compatibility, exact
 action receipts and generated PCM headers. Ruby doubles validate BGM identity
 and one-shot effects. Actual stock playback and physical audio acceptance
 remain separate gates.
+
+The original-asset RGSS guest fixture now calls the actual Audio API for
+initial playback, an effect without restarting music, a track change and stop
+before the existing contextual window checks. This exercises decoding/API
+compatibility with the frontend muted; it does not prove audible output.

@@ -42,7 +42,7 @@ def assets():
     yield "Graphics/System/Shadow.png",png(32,32,lambda x,y:(0,0,0,0))
     yield "Graphics/System/Balloon.png",png(256,320,lambda x,y:(0,0,0,0))
     yield "Graphics/System/IconSet.png",png(384,384,lambda x,y:(0,0,0,0))
-    colors={"ResidentCarrying":(95,165,193),"Crate":(153,105,61),"ResidentCrouched":(95,165,193),"ResidentSeated":(95,165,193),"ResidentLying":(95,165,193),"BookRaised":(174,67,52),"Chair":(133,95,65),"Resident":(95,165,193),"Person":(167,108,172),"Door":(158,103,59),"DoorOpen":(96,66,43),
+    colors={"PersonCrouched":(167,108,172),"PersonSeated":(167,108,172),"PersonLying":(167,108,172),"ResidentCarrying":(95,165,193),"Crate":(153,105,61),"ResidentCrouched":(95,165,193),"ResidentSeated":(95,165,193),"ResidentLying":(95,165,193),"BookRaised":(174,67,52),"Chair":(133,95,65),"Resident":(95,165,193),"Person":(167,108,172),"Door":(158,103,59),"DoorOpen":(96,66,43),
             "Book":(174,67,52),"Bed":(113,158,190),"Table":(143,105,70),"Computer":(86,144,112)}
     for name,rgb in colors.items():
         def pix(x,y):
@@ -58,14 +58,14 @@ def assets():
             elif name in ("Resident","Person"):
                 if 9<=u<23 and 3<=v<15:return (224,181,137,255)
                 if 6<=u<26 and 15<=v<28:return (*rgb,255)
-            elif name=="ResidentCrouched":
+            elif name in ("ResidentCrouched","PersonCrouched"):
                 if 9<=u<23 and 12<=v<22:return (224,181,137,255)
                 if 6<=u<26 and 22<=v<30:return (*rgb,255)
-            elif name=="ResidentSeated":
+            elif name in ("ResidentSeated","PersonSeated"):
                 if 10<=u<22 and 7<=v<17:return (224,181,137,255)
                 if 9<=u<23 and 17<=v<25:return (*rgb,255)
                 if 9<=u<15 and 25<=v<30 or 18<=u<24 and 25<=v<30:return (*rgb,255)
-            elif name=="ResidentLying":
+            elif name in ("ResidentLying","PersonLying"):
                 if 3<=u<12 and 20<=v<30:return (224,181,137,255)
                 if 12<=u<29 and 20<=v<30:return (*rgb,255)
             elif name=="Table":
@@ -107,11 +107,12 @@ def build(project,output,*,acceptance=False):
     script+=("\nIMAGO_EVENTS="+ruby_map+"\n").encode()
     if acceptance:
         script+=b"\n"+(HERE/"stock_acceptance.rb").read_bytes()+b"\n"
+    script+=("\nLIVE_MODE="+("false" if acceptance else "true")+"\n").encode()
     script+=b'''
 DataManager.init
 DataManager.setup_new_game
 root=File.directory?("/Save") ? "/Save/ImagoContext" : "ImagoContext"
-ImagoApartment.install(ImagoContextClient.new(root,true,true,true,true,true,true,true))
+ImagoApartment.install(ImagoContextClient.new(root,true,true,true,true,true,true,true,LIVE_MODE))
 SceneManager.goto(Scene_Map)
 SceneManager.scene.main while SceneManager.scene
 '''
@@ -145,7 +146,7 @@ SceneManager.scene.main while SceneManager.scene
             return p
         pages=[page(sprite)]
         if id.startswith("door."):pages.append(page("DoorOpen",b"A"))
-        elif id in ("book","crate"):pages.append(page(sprite,b"A",True))
+        elif id in ("book","crate","neighbor.body"):pages.append(page(sprite,b"A",True))
         return {"__class__":"RPG::Event","@id":i,"@name":id.encode(),"@x":x+OX,"@y":y+OY,"@pages":pages}
     with tempfile.TemporaryDirectory() as d:
         root=Path(d);world=World(root/"world")

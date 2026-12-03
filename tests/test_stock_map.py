@@ -8,6 +8,33 @@ from probes.genesis.context_bridge import Bridge
 from probes.genesis.map_contract import floor_cells,OX,OY
 
 class StockMapTest(unittest.TestCase):
+    def test_live_map9_pulse_and_npc_projection(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);mail=root/"mail";mail.mkdir(mode=0o700);w=World(root/"world")
+            try:
+                w.commit("seed","operator",0,playable_apartment_operations(),role="operator")
+                w.commit("start","operator",1,[{"op":"time.advance","minute":1319}],role="operator")
+                clock=[0.0]
+                ctx={"controller":"sleeper.npc","principal":None,"generation":1}
+                b=Bridge(w,mail,"sleeper.actor",ctx,native_map=True,clock=lambda:clock[0])
+                def send(n,verb,target,base):
+                    return b.process(f"IMAGOC1 {b.runtime} {n} {base} {verb} {target}\n".encode())
+                self.assertIn(b"1319 0 0 0 0\n",send(1,"sync","map9",0))
+                before=w.revision
+                self.assertIn(b"1319 0 0 0 0\n",send(2,"pulse","map9",before))
+                self.assertEqual(w.revision,before)
+                clock[0]=2.0
+                self.assertIn(b"1320 0 0 0 0\n",send(3,"pulse","map9",before))
+                self.assertEqual(w.revision,before+1)
+                self.assertEqual(send(3,"pulse","map9",before),b.response)
+                self.assertEqual(w.revision,before+1)
+                for n in range(4,34):
+                    clock[0]+=2.0
+                    response=send(n,"pulse","map9",w.revision)
+                self.assertIn(b"1350 1 ",response)
+                self.assertIn(b" 3\n",response)
+                self.assertEqual(Gameplay(w).g.placement("neighbor.body")["frame"],"bedroom")
+            finally:w.close()
     def test_map8_slide_receipt(self):
         from imago_engine.genesis_fixture import place
         with tempfile.TemporaryDirectory() as d:

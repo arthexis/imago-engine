@@ -2,23 +2,25 @@
 import os
 import re
 import secrets
+import time
 from pathlib import Path
 from imago_engine.gameplay import Gameplay
 from imago_engine.interactions import Interactions
 from imago_engine.ontology import Invalid
 from imago_engine.projection import atomic_write,bounded_read
 
-REQUEST=re.compile(rb"IMAGOC1 ([0-9a-f]{32}) ([1-9][0-9]{0,5}) ([0-9]{1,9}) (look|menu|open|close|traverse|take|read|talk|operate|sync|move|slide|sit|lie|stand|crouch|under|place_book|drop_auto|drop_held|dialogue_next|dialogue_observe|dialogue_thread|dialogue_interrupt) ([A-Za-z0-9][A-Za-z0-9_.:-]{0,127})\n")
+REQUEST=re.compile(rb"IMAGOC1 ([0-9a-f]{32}) ([1-9][0-9]{0,5}) ([0-9]{1,9}) (look|menu|open|close|traverse|take|read|talk|operate|sync|pulse|move|slide|sit|lie|stand|crouch|under|place_book|drop_auto|drop_held|dialogue_next|dialogue_observe|dialogue_thread|dialogue_interrupt) ([A-Za-z0-9][A-Za-z0-9_.:-]{0,127})\n")
 MAX_RESPONSE=8192
 def hx(s):return s.encode("utf-8").hex()
 
 class Bridge:
-    def __init__(self,world,root,actor,context,*,native_map=False):
+    def __init__(self,world,root,actor,context,*,native_map=False,clock=time.monotonic,minute_seconds=2.0):
         self.w=world;self.game=Gameplay(world);self.interactions=Interactions(self.game)
         self.root=Path(root).resolve(strict=True)
         if not self.root.is_dir() or self.root.stat().st_uid!=os.getuid() or self.root.stat().st_mode&0o077:raise Invalid("private mailbox required")
         self.actor=actor;self.context=dict(context);self.runtime=secrets.token_hex(16);self.native_map=native_map
-        self.sequence=0;self.last=None;self.response=None;self.extended=False;self.audio=False;self.dialogues=False;self.multiple=False;self.overlay=False;self.carrying=False;self.manipulation=False;self.conversation=None
+        self.sequence=0;self.last=None;self.response=None;self.extended=False;self.audio=False;self.dialogues=False;self.multiple=False;self.overlay=False;self.carrying=False;self.manipulation=False;self.live=False;self.conversation=None
+        self.clock=clock;self.minute_seconds=minute_seconds;self.last_tick=None
         atomic_write(self.root/"runtime",(self.runtime+"\n").encode())
     def process(self,data):
         if not isinstance(data,bytes) or len(data)>320:return None
@@ -31,6 +33,7 @@ class Bridge:
         if verb in ("sit","lie","stand","crouch","under","place_book") and not self.extended:return None
         if verb in ("drop_auto","drop_held") and not self.carrying:return None
         if verb=="slide" and not self.manipulation:return None
+        if verb=="pulse" and not self.live:return None
         dialogue_request=verb.startswith("dialogue_")
         if dialogue_request and not self.dialogues:return None
         if not dialogue_request:self.conversation=None
@@ -46,24 +49,39 @@ class Bridge:
                 revision=self.conversation.revision;kind=response["kind"]
                 lines=self._dialogue_lines(response)
                 if kind=="ended":self.conversation=None
-            elif verb in ("sync","move","drop_held","slide"):
+            elif verb in ("sync","pulse","move","drop_held","slide"):
                 from probes.genesis.map_contract import snapshot,move_intent,wire
                 if verb=="sync":
-                    if target not in ("map","map2","map3","map4","map5","map6","map7","map8"):raise Invalid("invalid sync target")
-                    if self.manipulation and target!="map8":raise Invalid("cannot downgrade manipulation session")
-                    if self.carrying and target not in ("map7","map8"):raise Invalid("cannot downgrade carrying session")
-                    if self.overlay and target not in ("map6","map7","map8"):raise Invalid("cannot downgrade overlay dialogue session")
-                    if self.multiple and target not in ("map5","map6","map7","map8"):raise Invalid("cannot downgrade nested dialogue session")
-                    if self.dialogues and target not in ("map4","map5","map6","map7","map8"):raise Invalid("cannot downgrade dialogue session")
-                    if self.audio and target not in ("map3","map4","map5","map6","map7","map8"):raise Invalid("cannot downgrade audio session")
-                    if target in ("map2","map3","map4","map5","map6","map7","map8"):self.extended=True
+                    if target not in ("map","map2","map3","map4","map5","map6","map7","map8","map9"):raise Invalid("invalid sync target")
+                    if self.live and target!="map9":raise Invalid("cannot downgrade live session")
+                    if self.manipulation and target not in ("map8","map9"):raise Invalid("cannot downgrade manipulation session")
+                    if self.carrying and target not in ("map7","map8","map9"):raise Invalid("cannot downgrade carrying session")
+                    if self.overlay and target not in ("map6","map7","map8","map9"):raise Invalid("cannot downgrade overlay dialogue session")
+                    if self.multiple and target not in ("map5","map6","map7","map8","map9"):raise Invalid("cannot downgrade nested dialogue session")
+                    if self.dialogues and target not in ("map4","map5","map6","map7","map8","map9"):raise Invalid("cannot downgrade dialogue session")
+                    if self.audio and target not in ("map3","map4","map5","map6","map7","map8","map9"):raise Invalid("cannot downgrade audio session")
+                    if target in ("map2","map3","map4","map5","map6","map7","map8","map9"):self.extended=True
                     elif self.extended:raise Invalid("cannot downgrade native session")
-                    if target in ("map3","map4","map5","map6","map7","map8"):self.audio=True
-                    if target in ("map4","map5","map6","map7","map8"):self.dialogues=True
-                    if target in ("map5","map6","map7","map8"):self.multiple=True
-                    if target in ("map6","map7","map8"):self.overlay=True
-                    if target in ("map7","map8"):self.carrying=True
-                    if target=="map8":self.manipulation=True
+                    if target in ("map3","map4","map5","map6","map7","map8","map9"):self.audio=True
+                    if target in ("map4","map5","map6","map7","map8","map9"):self.dialogues=True
+                    if target in ("map5","map6","map7","map8","map9"):self.multiple=True
+                    if target in ("map6","map7","map8","map9"):self.overlay=True
+                    if target in ("map7","map8","map9"):self.carrying=True
+                    if target in ("map8","map9"):self.manipulation=True
+                    if target=="map9":
+                        from imago_engine.simulation import Simulation
+                        if not self.live:
+                            if not Simulation(self.w).enabled():
+                                self.w.commit("live."+self.runtime,"operator",self.w.revision,[{"op":"simulation.enable"}],role="operator")
+                            self.live=True;self.last_tick=self.clock()
+                elif verb=="pulse":
+                    if target!="map9":raise Invalid("invalid live pulse")
+                    now=self.clock()
+                    if now-self.last_tick>=self.minute_seconds:
+                        from imago_engine.simulation import Simulation
+                        minute=Simulation(self.w).minute()+1
+                        self.w.commit("tick."+self.runtime+"."+str(seq),"operator",self.w.revision,[{"op":"simulation.step","minute":minute}],role="operator")
+                        self.last_tick=now
                 elif verb=="drop_held":
                     if target!="self":raise Invalid("invalid hand release")
                     from imago_engine.carrying import held,nearby_drop
@@ -80,7 +98,7 @@ class Bridge:
                 else:
                     intent=move_intent(self.game,self.actor,self.context,target)
                     self.game.execute(self.runtime+"."+str(seq),self.actor,base,intent,context=self.context,role="adapter")
-                s=snapshot(self.game,self.actor,self.context,extended=self.extended,carrying=self.carrying,manipulation=self.manipulation);revision=s["revision"];kind="map";lines=[wire(s)]
+                s=snapshot(self.game,self.actor,self.context,extended=self.extended,carrying=self.carrying,manipulation=self.manipulation,live=self.live);revision=s["revision"];kind="map";lines=[wire(s)]
             elif verb=="under":
                 from imago_engine.postures import Postures
                 result=Postures(self.game).look_under(self.actor,target,context=self.context,role="adapter")
@@ -170,7 +188,7 @@ class Bridge:
                 lines=[hx(text)]
                 if self.native_map:
                     from probes.genesis.map_contract import snapshot,wire
-                    s=snapshot(self.game,self.actor,self.context,extended=self.extended,carrying=self.carrying,manipulation=self.manipulation)
+                    s=snapshot(self.game,self.actor,self.context,extended=self.extended,carrying=self.carrying,manipulation=self.manipulation,live=self.live)
                     if s["revision"]!=revision:raise Invalid("native projection changed")
                     lines.append(wire(s))
                 if self.dialogues and verb=="talk" and target=="neighbor.body":
@@ -185,7 +203,7 @@ class Bridge:
             if self.native_map:
                 from probes.genesis.map_contract import snapshot,wire
                 try:
-                    s=snapshot(self.game,self.actor,self.context,extended=self.extended,carrying=self.carrying,manipulation=self.manipulation)
+                    s=snapshot(self.game,self.actor,self.context,extended=self.extended,carrying=self.carrying,manipulation=self.manipulation,live=self.live)
                     revision=s["revision"];lines.append(wire(s))
                 except Invalid:pass
         if self.audio:

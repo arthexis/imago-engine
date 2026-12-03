@@ -1,8 +1,9 @@
 # RGSS3 contextual protocol. No eval, Marshal.load or executable wire data.
 class ImagoContextClient
   VERBS=%w[open close traverse take read talk operate sit lie stand crouch under place_book posture inventory drop_auto]
-  attr_reader :state,:title,:message,:commands,:revision,:sequence,:target,:map_state,:word,:words,:focus,:overlay_dialogue,:resumed_dialogue,:carrying,:manipulation
-  def initialize(root,extended=false,audio=false,dialogues=false,multiple=false,overlay=false,carrying=false,manipulation=false)
+  attr_reader :state,:title,:message,:commands,:revision,:sequence,:target,:map_state,:word,:words,:focus,:overlay_dialogue,:resumed_dialogue,:carrying,:manipulation,:live
+  def initialize(root,extended=false,audio=false,dialogues=false,multiple=false,overlay=false,carrying=false,manipulation=false,live=false)
+    @live=live;manipulation=manipulation || live
     @manipulation=manipulation;carrying=carrying || manipulation
     @carrying=carrying;overlay=overlay || carrying
     @overlay_dialogue=overlay;@resumed_dialogue=false;@return_focus=nil;@resume_pending=false
@@ -26,7 +27,11 @@ class ImagoContextClient
   end
   def sync_map
     return false unless @state=="idle"
-    @target=@manipulation ? "map8" : @carrying ? "map7" : @overlay_dialogue ? "map6" : @multiple ? "map5" : @dialogues ? "map4" : @audio ? "map3" : @extended ? "map2" : "map";send_request("sync",0)
+    @target=@live ? "map9" : @manipulation ? "map8" : @carrying ? "map7" : @overlay_dialogue ? "map6" : @multiple ? "map5" : @dialogues ? "map4" : @audio ? "map3" : @extended ? "map2" : "map";send_request("sync",0)
+  end
+  def pulse
+    return false unless @live && @state=="idle"
+    @target="map9";send_request("pulse",@revision)
   end
   def move_map(direction)
     return false unless @state=="idle" && %w[up down left right].include?(direction)
@@ -125,6 +130,14 @@ class ImagoContextClient
     if %w[map message error].include?(kind) && lines.last && lines.last.start_with?("MAP ")
       raw=lines.pop
       pattern=@extended ? /\AMAP ([1-3]) ([0-9]{1,2}) ([0-9]{1,2}) ([01]) ([01]) ([01]) ([0-3]) ([0-3]) ([0-9]{1,2}) ([0-9]{1,2}) ([01])\z/ : /\AMAP ([1-3]) ([0-9]{1,2}) ([0-9]{1,2}) ([01]) ([01]) ([01])\z/
+      if @live
+        live_fields=/ ([0-9]{1,13}) ([0-3]) ([0-9]{1,5}) ([0-9]{1,5}) ([0-3])\z/.match(raw)
+        raise "bad live state" unless live_fields
+        live_values=live_fields.captures.map{|v|v.to_i}
+        minute,nm,nx,ny,ns=live_values
+        raise "bad NPC state" unless minute<=1000000000000 && (nm==0 ? [nx,ny,ns]==[0,0,0] : (nx>=5000 && nx<10000 && ny>=3000 && ny<8000))
+        raw=raw[0...live_fields.begin(0)]
+      end
       if @manipulation
         chair=/ ([0-9]{1,2}) ([0-9]{1,2})\z/.match(raw)
         raise "bad chair state" unless chair
@@ -148,6 +161,10 @@ class ImagoContextClient
       end
       map.concat(extra_values) if @carrying
       map.concat(chair_values) if @manipulation
+      if @live
+        raise "foreign room NPC" unless live_values[1]==0 || live_values[1]==map[0]
+        map.concat(live_values)
+      end
     end
     case kind
     when "map"

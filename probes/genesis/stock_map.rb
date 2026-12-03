@@ -10,7 +10,9 @@ module ImagoApartment
     end
     def extended?;@confirmed && @confirmed.size>=11;end
     def carrying?;@confirmed && @confirmed.size>=15;end
-    def manipulation?;@confirmed && @confirmed.size==17;end
+    def manipulation?;@confirmed && @confirmed.size>=17;end
+    def live?;@confirmed && @confirmed.size==22;end
+    def minute;live? ? @confirmed[17] : nil;end
     def grip_active?;!!@grip;end
     def grip_input(player,d)
       return false unless manipulation? && !hand_loaded?
@@ -40,7 +42,26 @@ module ImagoApartment
       $game_player.set_graphic(graphic,0) unless $game_player.character_name==graphic
       $game_map.events.each_value do |event|
         id=IMAGO_EVENTS[[$game_map.map_id,event.id]]
-        if id=="book"
+        if id=="neighbor.body" && live?
+          shown=@confirmed[18]==$game_map.map_id
+          event.instance_variable_set(:@imago_hidden,!shown)
+          if shown
+            nx,ny=@confirmed[19]/1000.0,@confirmed[20]/1000.0
+            tx,ty=nx.floor,ny.floor
+            event.moveto(tx,ty) if [event.x,event.y]!=[tx,ty]
+            previous=event.instance_variable_get(:@imago_display_position) || [nx,ny]
+            dx=nx-previous[0];dy=ny-previous[1]
+            display=[previous[0]+[[dx,0.10].min,-0.10].max,previous[1]+[[dy,0.10].min,-0.10].max]
+            event.instance_variable_set(:@imago_display_position,display)
+            event.instance_variable_set(:@imago_render_offset,[(display[0]-tx)*32,(display[1]-ty)*32])
+            graphic="$Imago"+%w[Person PersonCrouched PersonSeated PersonLying][@confirmed[21]]
+            event.set_graphic(graphic,0) unless event.character_name==graphic
+          else
+            event.set_graphic("",0) unless event.character_name.empty?
+            event.instance_variable_set(:@imago_display_position,nil)
+            event.instance_variable_set(:@imago_render_offset,nil)
+          end
+        elsif id=="book"
           shown=@confirmed[7]==$game_map.map_id && @confirmed[5]==1
           event.instance_variable_set(:@imago_hidden,!shown)
           if shown
@@ -68,7 +89,7 @@ module ImagoApartment
       end
     end
     def install(client)
-      @client=client;@blocked=false;@pending=nil;@confirmed=nil;@interrupted=false;@quick_drop=false;@grip=nil
+      @client=client;@blocked=false;@pending=nil;@confirmed=nil;@interrupted=false;@quick_drop=false;@grip=nil;@pulse_frames=0
       ImagoContext.client=client
       ImagoContext.event_targets=IMAGO_EVENTS
       ImagoContext.on_result=lambda{|target,revision|project(client.map_state)}
@@ -82,7 +103,7 @@ module ImagoApartment
       mid,x,y,a,b,book=state
       # Native transfer and event state are projected from confirmed host state.
       IMAGO_EVENTS.each do |key,id|
-        value=id=="door.bedroom" ? a==1 : id=="door.entrance" ? b==1 : id=="book" ? (extended? ? state[7]!=key[0] || book==0 : book==0 || key[0]!=1) : id=="crate" ? (!carrying? || state[12]!=key[0]) : nil
+        value=id=="door.bedroom" ? a==1 : id=="door.entrance" ? b==1 : id=="book" ? (extended? ? state[7]!=key[0] || book==0 : book==0 || key[0]!=1) : id=="crate" ? (!carrying? || state[12]!=key[0]) : id=="neighbor.body" ? (live? ? state[18]!=key[0] : key[0]!=2) : nil
         $game_self_switches[[key[0],key[1],"A"]]=value unless value.nil?
       end
       $game_map.need_refresh=true
@@ -99,11 +120,12 @@ module ImagoApartment
       return if resting?
       return unless DIRECTIONS[d]
       player.set_direction(d)
-      return unless crouched? || player.passable?(player.x,player.y,d)
+      return unless live? || crouched? || player.passable?(player.x,player.y,d)
       @pending=[$game_map.map_id,player.x,player.y,d] if @client.move_map(DIRECTIONS[d])
     end
     def update(player)
       return unless @client
+      @pulse_frames+=1 if live?
       @client.poll
       return if %w[waiting uncertain].include?(@client.state)
       if @quick_drop
@@ -113,12 +135,12 @@ module ImagoApartment
         mid,x,y,d,sliding=@pending;@pending=nil
         s=@client.map_state
         if @client.state=="map" && s && s[0]==mid && $game_map.map_id==mid &&
-          player.x==x && player.y==y && (sliding || crouched? || player.passable?(x,y,d))
+          player.x==x && player.y==y && (sliding || live? || crouched? || player.passable?(x,y,d))
           nx=$game_map.round_x_with_direction(x,d);ny=$game_map.round_y_with_direction(y,d)
           if [s[1],s[2]]==[nx,ny]
             # Stock Game_Player#move_straight owns followers, animation, facing,
             # native events and step counters. No simulated parallel movement.
-            if sliding || (crouched? && !player.passable?(x,y,d))
+            if sliding || ((live? || crouched?) && !player.passable?(x,y,d))
               # Only a matching canonical receipt may override the standing tile mask.
               previous=player.through
               begin
@@ -146,6 +168,10 @@ module ImagoApartment
         @client.cancel
       elsif @client.state=="map"
         project(@client.map_state);@client.cancel
+      elsif live? && @client.state=="error"
+        project(@client.map_state);@client.cancel
+      elsif live? && @client.state=="idle" && @pulse_frames>=30 && !player.moving? && !player.transfer? && !$game_map.interpreter.running? && !@blocked
+        @pulse_frames=0 if @client.pulse
       end
     end
   end
@@ -175,5 +201,16 @@ class Scene_Map
     return if ImagoApartment.client && (ImagoApartment.blocked || ImagoApartment.pending || ImagoApartment.grip_active? ||
       %w[waiting uncertain].include?(ImagoApartment.client.state))
     imago_apartment_update_scene
+  end
+end
+
+# Keep integer event cells for stock targeting; render the confirmed metric
+# NPC position with a fractional visual offset. No client-side physical AI.
+if defined?(Game_Event)
+  class Game_Event
+    alias imago_live_screen_x screen_x
+    alias imago_live_screen_y screen_y
+    def screen_x;imago_live_screen_x+(@imago_render_offset ? @imago_render_offset[0].round : 0);end
+    def screen_y;imago_live_screen_y+(@imago_render_offset ? @imago_render_offset[1].round : 0);end
   end
 end

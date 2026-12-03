@@ -17,10 +17,11 @@ EVENTS={
 }
 for room in ROOMS:
     EVENTS[room].append(("crate",1,3,"Crate",True))
+    if room!="living":EVENTS[room].append(("neighbor.body",1,3,"Person",True))
 DOORS=("door.bedroom","door.entrance")
 MOVES={"up":(0,-1),"down":(0,1),"left":(-1,0),"right":(1,0)}
 STANCES=("standing","crouched","seated","lying")
-def snapshot(game,actor,context,*,extended=False,carrying=False,manipulation=False):
+def snapshot(game,actor,context,*,extended=False,carrying=False,manipulation=False,live=False):
     with game.w.tx():
         p=game._body(actor,context);room=p["frame"]
         posture=stance(game.db,p["entity"])
@@ -80,6 +81,14 @@ def snapshot(game,actor,context,*,extended=False,carrying=False,manipulation=Fal
             cx,cy,cz=vector(chair["position"]);cx=(cx+500)//1000;cy=(cy+500)//1000
             if not 0<=cx<ROOMS["living"][1] or not 0<=cy<ROOMS["living"][2] or cz!=0:raise Invalid("unsupported native chair location")
             result["extension"].extend([cx+OX,cy+OY])
+        if live:
+            from imago_engine.simulation import Simulation
+            npc=game.g.placement("neighbor.body")
+            local=[0,0,0,0]
+            if npc and npc["frame"]==room and npc["plane"]=="physical":
+                nx,ny,_=vector(npc["position"])
+                local=[mid,nx+OX*1000,ny+OY*1000,STANCES.index(stance(game.db,npc["entity"]))]
+            result["extension"].extend([Simulation(game.w).minute(),*local])
         return result
 def move_intent(game,actor,context,direction):
     if direction not in MOVES:raise Invalid("invalid native direction")

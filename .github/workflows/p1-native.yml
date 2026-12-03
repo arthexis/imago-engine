@@ -146,6 +146,8 @@ jobs:
           ruby -c probes/genesis/context_client.rb
           ruby -c probes/genesis/stock_context.rb
           ruby -c probes/genesis/fixture_scene.rb
+          ruby -c probes/genesis/stock_map.rb
+          ruby probes/genesis/test_stock_hook.rb
           xvfb-run -a -s '-screen 0 1024x768x24' /usr/bin/python3 probes/genesis/run_context.py --frontend "$(command -v retroarch)" --core .native-runtime/mkxp-z_libretro.so --output context-evidence
       - name: Publish bounded private runtime evidence
         if: always()

@@ -33,8 +33,7 @@ module ImagoApartment
       return unless DIRECTIONS[d]
       player.set_direction(d)
       return unless player.passable?(player.x,player.y,d)
-      @pending=[$game_map.map_id,player.x,player.y,d]
-      @client.move_map(DIRECTIONS[d])
+      @pending=[$game_map.map_id,player.x,player.y,d] if @client.move_map(DIRECTIONS[d])
     end
     def update(player)
       return unless @client
@@ -50,12 +49,17 @@ module ImagoApartment
             # Stock Game_Player#move_straight owns followers, animation, facing,
             # native events and step counters. No simulated parallel movement.
             player.move_straight(d)
-            @blocked=true unless [player.x,player.y]==[nx,ny]
+            if [player.x,player.y]==[nx,ny]
+              project(s)
+            else
+              @blocked=true
+            end
           else
             @blocked=true
           end
         elsif @client.state=="error" && s && s[0,3]==[mid,x,y]
-          # Rejected step: keep native position.
+          # Rejected step: keep native position, refresh confirmed event state.
+          project(s)
         else
           @blocked=true
         end

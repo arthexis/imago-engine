@@ -115,7 +115,8 @@ class Scene_Map
   alias imago_context_update_scene update_scene
   def update_scene
     imago_context_update_scene
-    return if SceneManager.scene_changing?
+    return if scene_changing?
+    return unless ImagoContext.client && ImagoContext.client.state=="idle"
     mode=Input.trigger?(ImagoContext::LOOK_KEY) ? "look" : Input.trigger?(ImagoContext::INTERACT_KEY) ? "menu" : nil
     return unless mode
     target=ImagoContext.facing_target

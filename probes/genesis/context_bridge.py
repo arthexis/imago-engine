@@ -1,4 +1,5 @@
 """Private, single-session RGSS contextual bridge; no network or guest authority."""
+import os
 import re
 import secrets
 from pathlib import Path
@@ -15,7 +16,7 @@ class Bridge:
     def __init__(self,world,root,actor,context,*,native_map=False):
         self.w=world;self.game=Gameplay(world);self.interactions=Interactions(self.game)
         self.root=Path(root).resolve(strict=True)
-        if not self.root.is_dir() or self.root.stat().st_mode&0o077:raise Invalid("private mailbox required")
+        if not self.root.is_dir() or self.root.stat().st_uid!=os.getuid() or self.root.stat().st_mode&0o077:raise Invalid("private mailbox required")
         self.actor=actor;self.context=dict(context);self.runtime=secrets.token_hex(16);self.native_map=native_map
         self.sequence=0;self.last=None;self.response=None
         atomic_write(self.root/"runtime",(self.runtime+"\n").encode())

@@ -11,7 +11,7 @@ class ImagoContextClient
     @state="idle";@commands=[];@title="";@message="";@map_state=nil
   end
   def start(mode,target)
-    return false if @state=="waiting"
+    return false unless @state=="idle"
     raise "invalid context target" unless /\A[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}\z/.match(target)
     raise "invalid context mode" unless %w[look menu].include?(mode)
     @target=target;@title="";@commands=[];@message=""

@@ -255,7 +255,7 @@ module ImagoApartment
         project(@client.map_state);@client.cancel
       elsif live? && @client.state=="error"
         project(@client.map_state);@client.cancel
-      elsif live? && @client.state=="idle" && @pulse_frames>=30 && !player.moving? && !player.transfer? && !$game_map.interpreter.running? && !@blocked
+      elsif live? && @client.state=="idle" && @pulse_frames>=30 && !player.moving? && !player.transfer? && !$game_map.interpreter.running? && !@blocked && Input.dir4==0 && !ImagoControls.decision
         @pulse_frames=0 if @client.pulse
       end
     end

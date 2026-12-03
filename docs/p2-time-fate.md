@@ -29,3 +29,7 @@ sympathy, reach, Paradox and actual casting permissions remain separate work.
 The projection stores physical location, posture and modeled routine state,
 not hidden Mind facts. It is trusted engine data; no player-facing spell
 query or UI is exposed yet.
+
+## Postcognition: canonical past (schema 18)
+
+A trusted query looks up exact occurrence-minute ledger changes first, then immutable reconstructed slices. Only if neither exists does it try the bounded historical gap model. The current ledger revision is the recording time, not the occurrence time. Clock jumps capture a bounded starting state and an endpoint fingerprint; the first authored world state can anchor a fixed 60-minute pre-origin interval. The isolated clone runs the same reviewed NPC routines forward, requires the endpoint's physical and Mind state to match, then materializes the whole interval once, not just the queried minute. Real events in the interval prevent speculative filling. An incompatible or unsupported gap remains indeterminate. No rollback of the canonical present, no future player input, no forced retcon of established history. Old untimed ledger changes cannot be assigned invented dates; explicit times are indexed on migration. Forecasts and postcognition are still trusted operator primitives, not actual spell authorization. This is a bounded first model, not a general inverse solver for all Arcana.

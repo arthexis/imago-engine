@@ -104,13 +104,22 @@ class World:
         if not isinstance(op,dict):
             raise Invalid("invalid operation")
         action = op.get("op")
+        if action=="time.postcognition":
+            from .postcognition import Postcognition
+            return Postcognition(self).apply(op,revision)
         if action in ("fate.premonition","fate.compare"):
             from .premonitions import Premonitions
             return Premonitions(self).apply(op,revision)
         if action in ("time.advance","life.tick"):
             from .physiology import Physiology
             service=Physiology(self)
-            return service.advance(op,revision) if action=="time.advance" else service.tick(op,revision)
+            if action=="time.advance":
+                from .postcognition import before_advance,after_advance
+                anchor=before_advance(self.db,op.get("minute"))
+                change=service.advance(op,revision)
+                after_advance(self.db,anchor,op["minute"],revision)
+                return change
+            return service.tick(op,revision)
         if action in ("mind.knowledge","mind.think","mind.influence","mind.release"):
             from .thoughts import Thoughts
             return Thoughts(self).apply(op,revision)
@@ -214,13 +223,20 @@ class World:
         if self.revision != expected_revision:
             raise Conflict("stale world revision")
         revision = expected_revision+1
-        changes = []
+        changes = []; occurrence_minutes=[]
+        from .postcognition import explicit_minute,index_change,bootstrap
         for op in operations:
             change = self._apply(op,revision)
             if change is not None:
                 changes.append(change)
+                minute=explicit_minute(change)
+                if minute is None:minute=self.db.execute("SELECT minute FROM simulation_clock").fetchone()[0]
+                occurrence_minutes.append(minute)
         # Record even a no-op request for durable idempotency; no entities touched.
         self.db.execute("INSERT INTO events VALUES(?,?,?,?,?)",(revision,request_id,actor,fingerprint,encode(changes)))
         index_subjects(self.db,revision,changes)
         self.db.execute("UPDATE world_meta SET revision=?",(revision,))
+        for ordinal,(change,minute) in enumerate(zip(changes,occurrence_minutes)):
+            index_change(self.db,revision,ordinal,change,minute)
+        bootstrap(self.db,revision)
         return {"revision":revision,"duplicate":False,"changes":changes}

@@ -26,7 +26,9 @@ from .physiology import install as install_physiology
 
 from .premonitions import install as install_premonitions
 
-CURRENT=17
+from .postcognition import install as install_postcognition
+
+CURRENT=18
 V1=(
     "CREATE TABLE world_meta(singleton INTEGER PRIMARY KEY CHECK(singleton=1), schema_version INTEGER NOT NULL, revision INTEGER NOT NULL)",
     "INSERT INTO world_meta VALUES(1,1,0)",
@@ -70,7 +72,7 @@ def migrate(db):
                 raise Invalid("not a recognized world database")
             for sql in V1:db.execute(sql)
         version=db.execute("SELECT schema_version FROM world_meta WHERE singleton=1").fetchone()
-        if version is None or version[0] not in (1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,CURRENT):
+        if version is None or version[0] not in (1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,CURRENT):
             raise Invalid("unsupported world schema")
         if version[0]==1:
             db.execute("CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, name TEXT NOT NULL)")
@@ -149,6 +151,10 @@ def migrate(db):
             install_premonitions(db)
             db.execute("INSERT INTO schema_migrations VALUES(17,'contingent Fate premonitions')")
             db.execute("UPDATE world_meta SET schema_version=17 WHERE singleton=1")
+        if current<=17:
+            install_postcognition(db)
+            db.execute("INSERT INTO schema_migrations VALUES(18,'canonical historical occurrence and bounded gap reconstruction')")
+            db.execute("UPDATE world_meta SET schema_version=18 WHERE singleton=1")
         verify(db)
         db.commit()
     except BaseException:

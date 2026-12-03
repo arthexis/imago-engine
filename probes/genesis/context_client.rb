@@ -1,0 +1,78 @@
+# RGSS3 contextual protocol. No eval, Marshal.load or executable wire data.
+class ImagoContextClient
+  VERBS=%w[open close traverse take read talk operate]
+  attr_reader :state,:title,:message,:commands,:revision,:sequence,:target
+  def initialize(root)
+    @root=root
+    @runtime=File.open(File.join(root,"runtime"),"rb"){|f|f.read(34)}
+    raise "invalid context runtime" unless /\A[0-9a-f]{32}\n\z/.match(@runtime)
+    @runtime=@runtime.strip
+    @sequence,@revision=0,0
+    @state="idle";@commands=[];@title="";@message=""
+  end
+  def start(mode,target)
+    return false if @state=="waiting"
+    raise "invalid context target" unless /\A[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}\z/.match(target)
+    raise "invalid context mode" unless %w[look menu].include?(mode)
+    @target=target;@title="";@commands=[];@message=""
+    send_request(mode,0)
+  end
+  def choose(index)
+    return false unless @state=="menu" && index.is_a?(Integer) && index>=0 && index<@commands.size
+    send_request(@commands[index][0],@revision)
+  end
+  def cancel
+    # An uncertain mutating action cannot be cancelled or repeated with a
+    # different sequence. Closing an ordinary result/menu is local only.
+    return false if @state=="waiting" || @state=="uncertain"
+    @state="idle";@commands=[];@message="";@title="";true
+  end
+  def send_request(verb,base)
+    return false if @state=="uncertain" || @sequence>=999999
+    @sequence+=1
+    @request="IMAGOC1 #{@runtime} #{@sequence} #{base} #{verb} #{@target}\n"
+    @state="waiting";@wait_frames=0
+    File.open(File.join(@root,"request"),"wb"){|f|f.write(@request)}
+    true
+  end
+  def decode(hex,limit)
+    raise "invalid text" unless hex && hex.size<=limit*2 && /\A(?:[0-9a-f]{2})+\z/.match(hex)
+    text=[hex].pack("H*").force_encoding("UTF-8")
+    raise "invalid UTF-8" unless text.valid_encoding?
+    text
+  end
+  def poll
+    return unless @state=="waiting" || @state=="uncertain"
+    @wait_frames+=1
+    @state="uncertain" if @wait_frames>600
+    data=File.open(File.join(@root,"response"),"rb"){|f|f.read(8193)}
+    return unless data && data.bytesize<=8192 && data.end_with?("\n")
+    lines=data.split("\n")
+    m=/\AIMAGOC1 ([0-9a-f]{32}) ([1-9][0-9]{0,5}) ([0-9]{1,9}) (look|menu|message|error)\z/.match(lines.shift || "")
+    return unless m && m[1]==@runtime && m[2].to_i==@sequence
+    rev=m[3].to_i;kind=m[4];return if rev<@revision
+    title="";message="";commands=[]
+    case kind
+    when "look"
+      raise "bad look" unless lines.size==2
+      title=decode(lines[0],320);message=decode(lines[1],2304)
+    when "menu"
+      raise "bad menu" unless lines.size>=1 && lines.size<=8
+      title=decode(lines.shift,320)
+      lines.each do |line|
+        verb,hex=line.split(" ",2)
+        raise "bad command" unless VERBS.include?(verb) && !commands.any?{|c|c[0]==verb}
+        commands << [verb,decode(hex,80)]
+      end
+    else
+      raise "bad message" unless lines.size==1
+      message=decode(lines[0],2304)
+    end
+    @revision,@title,@message,@commands,@state=rev,title,message,commands,kind
+  rescue Errno::ENOENT
+    # Wait for the matching host response.
+  rescue StandardError
+    # Fail closed on invalid response, retain original request and sequence.
+    @state="uncertain"
+  end
+end

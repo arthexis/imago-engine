@@ -1,0 +1,126 @@
+# Load after stock VX Ace scripts and context_client.rb, before Main.
+# Project-specific opt-in event mapping and mailbox binding are explicit.
+module ImagoContext
+  LOOK_KEY=Input::X
+  INTERACT_KEY=Input::Y
+  class << self
+    attr_accessor :client,:event_targets,:pending_mode,:pending_target,:on_result
+    def facing_target
+      return nil unless @client && @event_targets
+      return nil if $game_player.moving? || $game_map.interpreter.running? || $game_message.busy?
+      x=$game_map.round_x_with_direction($game_player.x,$game_player.direction)
+      y=$game_map.round_y_with_direction($game_player.y,$game_player.direction)
+      targets=$game_map.events_xy(x,y).select{|e| e.normal_priority? && !e.erased? rescue e.normal_priority?}
+      ids=targets.map{|e|@event_targets[[$game_map.map_id,e.id]]}.compact.uniq
+      ids.size==1 ? ids.first : nil
+    end
+  end
+end
+
+class Window_ImagoContextCommands < Window_Command
+  def initialize(entries)
+    @entries=entries
+    super(0,0)
+  end
+  def window_width; 200; end
+  def make_command_list
+    @entries.each{|entry|add_command(entry[1],entry[0].to_sym)}
+    add_command("Cancel",:cancel)
+  end
+end
+
+class Window_ImagoContextText < Window_Base
+  def initialize(title,message)
+    super(0,Graphics.height-144,Graphics.width,144)
+    # Literal text; do not invoke draw_text_ex escape processing.
+    lines=[]
+    message.split("\n").each do |paragraph|
+      line=""
+      paragraph.split(/\s+/).each do |word|
+        test=line.empty? ? word : line+" "+word
+        if !line.empty? && text_size(test).width>contents.width
+          lines << line;line=word
+        else
+          line=test
+        end
+      end
+      lines << line
+    end
+    draw_text(0,0,contents.width,line_height,title) unless title.empty?
+    @lines=lines;@offset=0;@title=title;draw_page
+  end
+  def draw_page
+    contents.clear
+    y=0
+    unless @title.empty?
+      draw_text(0,y,contents.width,line_height,@title);y+=line_height
+    end
+    count=[(contents.height-y)/line_height,1].max
+    (@lines[@offset,count] || []).each{|line|draw_text(0,y,contents.width,line_height,line);y+=line_height}
+  end
+  def advance
+    count=[(contents.height-(@title.empty? ? 0 : line_height))/line_height,1].max
+    return false if @offset+count>=@lines.size
+    @offset+=count;draw_page;true
+  end
+end
+
+class Scene_ImagoContext < Scene_MenuBase
+  def start
+    super
+    @client=ImagoContext.client
+    @client.start(ImagoContext.pending_mode,ImagoContext.pending_target)
+    @last=nil;refresh
+  end
+  def refresh
+    @commands.dispose if @commands && !@commands.disposed?
+    @details.dispose if @details && !@details.disposed?
+    @commands=@details=nil
+    case @client.state
+    when "menu"
+      @commands=Window_ImagoContextCommands.new(@client.commands)
+      @client.commands.each_with_index{|entry,i|@commands.set_handler(entry[0].to_sym,lambda{choose(i)})}
+      @commands.set_handler(:cancel,method(:finish))
+      @commands.activate
+    when "look","message","error"
+      @details=Window_ImagoContextText.new(@client.title,@client.message)
+      if @client.state=="message" && ImagoContext.on_result
+        ImagoContext.on_result.call(@client.target,@client.revision)
+      end
+    else
+      @details=Window_ImagoContextText.new("",@client.state=="uncertain" ? "Waiting for confirmation..." : "...")
+    end
+    @last=@client.state
+  end
+  def choose(i)
+    @client.choose(i);refresh
+  end
+  def finish
+    return_scene if @client.cancel
+  end
+  def update
+    super
+    @client.poll
+    refresh if @client.state!=@last
+    if %w[look message error].include?(@client.state)
+      finish if Input.trigger?(Input::B)
+      if Input.trigger?(Input::C)
+        finish unless @details.advance
+      end
+    end
+  end
+end
+
+class Scene_Map
+  alias imago_context_update_scene update_scene
+  def update_scene
+    imago_context_update_scene
+    return if SceneManager.scene_changing?
+    mode=Input.trigger?(ImagoContext::LOOK_KEY) ? "look" : Input.trigger?(ImagoContext::INTERACT_KEY) ? "menu" : nil
+    return unless mode
+    target=ImagoContext.facing_target
+    return unless target
+    ImagoContext.pending_mode=mode;ImagoContext.pending_target=target
+    SceneManager.call(Scene_ImagoContext)
+  end
+end

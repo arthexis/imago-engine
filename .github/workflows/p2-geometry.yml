@@ -11,6 +11,8 @@ on:
       - 'imago_engine/gameplay.py'
       - 'imago_engine/interactions.py'
       - 'tests/test_interactions.py'
+      - 'tests/test_context_bridge.py'
+      - 'probes/genesis/**'
       - 'imago_engine/routines.py'
       - 'tests/test_routines.py'
       - 'tests/test_gameplay.py'

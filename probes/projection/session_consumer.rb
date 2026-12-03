@@ -33,6 +33,8 @@ class ImagoSessionProjection
     @error="waiting"
   rescue StandardError => e
     @error=e.class.to_s
+    # Bounded diagnostic, never used as a successful acknowledgement.
+    File.open(File.join(@root,"error"),"wb"){|f|f.write((e.class.to_s+": "+e.message.to_s)[0,300]+"\n")}
   end
   def write_receipt
     File.open(File.join(@root,"receipt"),"wb"){|f|f.write(@receipt)}

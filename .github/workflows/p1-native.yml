@@ -157,4 +157,5 @@ jobs:
             session-evidence/fresh-launch.png
             session-evidence/frontend-*.log
             session-evidence/launcher.log
+            session-evidence/guest-*.txt
           if-no-files-found: ignore

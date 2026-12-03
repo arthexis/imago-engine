@@ -135,6 +135,7 @@ static int transport(pid_t child,int *status,const char *app,const char *mailbox
         }
         if(s.pending&&t>=s.pending_until){
             /* Unknown outcome: no further connection/replay until explicit retirement. */
+            fprintf(stderr,"IMAGOP2 receipt timeout at sequence %u revision %u\n",s.next_sequence,s.next_revision);
             s.blocked=1;s.pending=0;if(s.conn)reject(s.conn);
         }
         if(s.conn&&((!s.online&&t>=s.deadline)||(s.online&&t-s.activity>=30000)))reject(s.conn);

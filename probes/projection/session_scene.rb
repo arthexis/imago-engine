@@ -17,10 +17,10 @@ count=0
 renderer=lambda do |condition|
   bitmap=Bitmap.new("Graphics/Pictures/"+condition+".png")
   c=bitmap.get_pixel(15,5)
-  expected=condition=="cracked" ? [43,30,26,255] : [107,66,42,255]
+  expected=IMAGO_SENTINELS.fetch(condition)
   unless bitmap.width==32 && bitmap.height==32 && [c.red.to_i,c.green.to_i,c.blue.to_i,c.alpha.to_i]==expected
     bitmap.dispose
-    raise "decoded sprite mismatch"
+    raise "decoded sprite mismatch #{condition}: #{[c.red.to_i,c.green.to_i,c.blue.to_i,c.alpha.to_i].inspect} expected #{expected.inspect}"
   end
   old=door.bitmap;door.bitmap=bitmap;old.dispose;Graphics.update;count+=1
 end

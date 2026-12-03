@@ -85,7 +85,9 @@ class Transport(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await broker.pump())["status"],"offline")
                 broker.approve(launch)
                 await until(lambda:broker.active is not None)
-                self.assertEqual((await broker.pump())["frame"]["kind"],"snapshot")
+                result=await broker.pump()
+                self.assertEqual(result["status"],"applied",result)
+                self.assertEqual(result["frame"]["kind"],"snapshot")
                 if real:
                     await until(lambda:(mail/"observation").read_text()=="1 1 intact ok 1\n")
                     def intact_frame():
@@ -145,6 +147,7 @@ class Transport(unittest.IsolatedAsyncioTestCase):
                 broker.approve(fresh,retire=launch)
                 await until(lambda:broker.active is not None)
                 result=await broker.pump()
+                self.assertEqual(result["status"],"applied",result)
                 self.assertEqual((result["frame"]["kind"],result["frame"]["sequence"],result["frame"]["condition"]),("snapshot",1,"cracked"))
                 self.assertEqual(w.revision,2)
                 self.assertEqual((await broker.pump())["status"],"idle")
@@ -163,6 +166,13 @@ class Transport(unittest.IsolatedAsyncioTestCase):
                     try:os.kill(paused_child,signal.SIGCONT)
                     except ProcessLookupError:pass
                 if real:
+                    # Snapshot bounded guest records before temporary directory removal.
+                    for i,mailbox in enumerate(sorted(home.glob(".imago-p1-session/run-*/saves/mkxp-z/Saves/Imago Session Projection-/ImagoSession"))):
+                        for name in ("ready","projection","receipt","observation","error"):
+                            p=mailbox/name
+                            if p.is_file():
+                                with p.open("rb") as src:
+                                    (evidence/("guest-"+str(i)+"-"+name+".txt")).write_bytes(src.read(1024))
                     (evidence/"receipt.json").write_text(json.dumps({"status":result_status,"fixture_sha256":fixture_hash,"world":s.world_id,"revision":w.revision,"observations":observations},indent=2)+"\n")
                 if proc is not None and proc.returncode is None:
                     proc.terminate();await asyncio.wait_for(proc.wait(),5)

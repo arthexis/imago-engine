@@ -126,20 +126,24 @@ class World:
             raise Invalid("transaction too large")
         fingerprint = hashlib.sha256(payload.encode()).hexdigest()
         with self.tx():
-            previous = self.db.execute("SELECT revision,fingerprint FROM events WHERE request_id=?",(request_id,)).fetchone()
-            if previous:
-                if previous["fingerprint"] != fingerprint:
-                    raise Conflict("request ID reused with different intent")
-                return {"revision":previous["revision"],"duplicate":True}
-            if self.revision != expected_revision:
-                raise Conflict("stale world revision")
-            revision = expected_revision+1
-            changes = []
-            for op in operations:
-                change = self._apply(op,revision)
-                if change is not None:
-                    changes.append(change)
-            # Record even a no-op request for durable idempotency; no entities touched.
-            self.db.execute("INSERT INTO events VALUES(?,?,?,?,?)",(revision,request_id,actor,fingerprint,encode(changes)))
-            self.db.execute("UPDATE world_meta SET revision=?",(revision,))
-            return {"revision":revision,"duplicate":False,"changes":changes}
+            return self._commit_locked(request_id, actor, expected_revision, operations, fingerprint)
+
+    def _commit_locked(self, request_id, actor, expected_revision, operations, fingerprint):
+        """Internal primitive; caller owns the write transaction and authority check."""
+        previous = self.db.execute("SELECT revision,fingerprint FROM events WHERE request_id=?",(request_id,)).fetchone()
+        if previous:
+            if previous["fingerprint"] != fingerprint:
+                raise Conflict("request ID reused with different intent")
+            return {"revision":previous["revision"],"duplicate":True}
+        if self.revision != expected_revision:
+            raise Conflict("stale world revision")
+        revision = expected_revision+1
+        changes = []
+        for op in operations:
+            change = self._apply(op,revision)
+            if change is not None:
+                changes.append(change)
+        # Record even a no-op request for durable idempotency; no entities touched.
+        self.db.execute("INSERT INTO events VALUES(?,?,?,?,?)",(revision,request_id,actor,fingerprint,encode(changes)))
+        self.db.execute("UPDATE world_meta SET revision=?",(revision,))
+        return {"revision":revision,"duplicate":False,"changes":changes}

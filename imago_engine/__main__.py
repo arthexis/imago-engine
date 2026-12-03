@@ -3,6 +3,7 @@ import argparse
 import json
 from pathlib import Path
 from .compiler import propose
+from .casting import Casting
 from .library import Library
 from .world import World
 from .ontology import ARCANA,PRACTICES,property_value
@@ -16,11 +17,13 @@ def main():
     inspect=sub.add_parser("inspect"); inspect.add_argument("id",nargs="?")
     history=sub.add_parser("history");history.add_argument("id",nargs="?")
     preview=sub.add_parser("propose");preview.add_argument("intent");preview.add_argument("--library")
+    save=sub.add_parser("preview");save.add_argument("intent");save.add_argument("--library")
+    cast=sub.add_parser("cast");cast.add_argument("preview_id");cast.add_argument("--library")
     a=p.parse_args()
     if a.op=="vocabulary":
         print(json.dumps({"arcana":ARCANA,"practices":PRACTICES},indent=2))
         return
-    if a.op=="propose" and (not Path(a.world).is_file() or (a.library and not Path(a.library).is_file())):
+    if a.op in ("propose","preview","cast") and (not Path(a.world).is_file() or (a.library and not Path(a.library).is_file())):
         p.error("propose requires existing world and optional library databases")
     w=World(a.world)
     try:
@@ -37,10 +40,17 @@ def main():
                 {"op":"link","source":"lock","kind":"part_of","target":"door.north"},
                 {"op":"link","source":"key","kind":"operates","target":"lock"},
             ],role="operator")
-        elif a.op=="propose":
+        elif a.op in ("propose","preview","cast"):
             library=Library(a.library) if a.library else None
             try:
-                result=propose(w,a.intent,library)
+                if a.op=="propose":
+                    result=propose(w,a.intent,library)
+                else:
+                    casting=Casting(w,library)
+                    if a.op=="preview":
+                        result=casting.preview(a.intent,actor="local.operator",role="operator")
+                    else:
+                        result=casting.cast(a.preview_id,actor="local.operator",role="operator")
             finally:
                 if library: library.close()
         elif a.op=="inspect":

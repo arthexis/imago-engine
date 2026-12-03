@@ -7,6 +7,8 @@ on:
       - 'tests/test_compiler.py'
       - 'tests/test_casting.py'
       - 'tests/test_representation.py'
+      - 'tests/test_projection.py'
+      - 'probes/projection/**'
       - '.github/workflows/p1-semantic.yml'
 permissions:
   contents: read
@@ -31,3 +33,6 @@ jobs:
           preview=$(python3 -m imago_engine --world "$d/damage.db" preview "crack door" --library "$d/library.db" | python3 -c 'import json,sys; print(json.load(sys.stdin)["preview_id"])')
           python3 -m imago_engine --world "$d/damage.db" cast "$preview" --library "$d/library.db"
           python3 -m imago_engine --world "$d/damage.db" projections
+          ruby -c probes/projection/consumer.rb
+          ruby -c probes/projection/scene.rb
+          python3 probes/projection/build_fixture.py "$d/Imago-Semantic-Projection.mkxpz"

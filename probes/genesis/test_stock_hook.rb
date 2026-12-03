@@ -93,6 +93,22 @@ class StockHookTest < Minitest::Test
   def respond(seq,rev,kind,*lines)
     File.write(File.join(@dir,"response"),"IMAGOC1 #{@runtime} #{seq} #{rev} #{kind}\n"+lines.join("\n")+"\n")
   end
+  def test_map13_period_projection
+    @client=ImagoContextClient.new(@dir,true,true,true,true,true,true,true,true,true,true,true,true)
+    @client.sync_map
+    assert_match(/sync map13/,File.read(File.join(@dir,"request")))
+    respond(1,3,"map","MAP 2 8 5 0 0 1 0 1 7 5 0 0 1 7 6 8 4 540 0 0 0 0 0 0 0 2 8 6 2 8 7 2 7 6 0 2 8 6 0 0 0 0","AUDIO domestic none")
+    @client.poll
+    assert_equal 42,@client.map_state.size
+    assert_equal [2,8,6,0,0,0,0],@client.map_state[35,7]
+    @client.cancel;@client.start("menu","door.entrance")
+    respond(2,3,"menu","446f6f72","visit_request 416e73776572","AUDIO domestic menu")
+    @client.poll;assert @client.choose(0)
+    assert_match(/visit_request door.entrance/,File.read(File.join(@dir,"request")))
+    respond(3,3,"menu","57617465723f","visit_invite 436f6d6520696e","visit_fetch 4665746368","visit_refuse 4e6f","AUDIO domestic menu")
+    @client.poll;assert @client.choose(1)
+    assert_match(/visit_fetch door.entrance/,File.read(File.join(@dir,"request")))
+  end
   def test_map12_memory_navigation
     @client=ImagoContextClient.new(@dir,true,true,true,true,true,true,true,true,true,true,true)
     @client.start("menu","inner")

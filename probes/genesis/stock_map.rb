@@ -13,7 +13,11 @@ module ImagoApartment
     def manipulation?;@confirmed && @confirmed.size>=17;end
     def live?;@confirmed && @confirmed.size>=22;end
     def supplies?;@confirmed && @confirmed.size>=31;end
-    def refills?;@confirmed && @confirmed.size==35;end
+    def refills?;@confirmed && @confirmed.size>=35;end
+    def period?;@confirmed && @confirmed.size==42;end
+    PERIOD_IDS=%w[water.glass neighbor.jug]
+    PERIOD_SPRITES=%w[Glass GallonJug]
+    PERIOD_FIXED=%w[apartment.door.1 apartment.door.2 apartment.door.3 apartment.door.4 stairs.exit lift.broken]
     USE_NAMES=%w[None Eating Drinking Refilling]
     def using_item?;(@player_use_frames || 0)>0;end
     def player_use_pattern;using_item? ? [0,1,2,1][(@player_use_frames/5)%4] : nil;end
@@ -53,13 +57,28 @@ module ImagoApartment
       $game_player.set_graphic(graphic,0) unless $game_player.character_name==graphic
       $game_map.events.each_value do |event|
         id=IMAGO_EVENTS[[$game_map.map_id,event.id]]
-        if id=="water.dispenser"
+        if PERIOD_IDS.include?(id)
+          i=PERIOD_IDS.index(id);shown=period? && @confirmed[35+i*3]==$game_map.map_id
+          event.instance_variable_set(:@imago_hidden,!shown)
+          if shown
+            nx,ny=@confirmed[36+i*3,2];event.moveto(nx,ny) if [event.x,event.y]!=[nx,ny]
+            graphic="$Imago"+PERIOD_SPRITES[i]
+            event.set_graphic(graphic,0) unless event.character_name==graphic
+          else
+            event.set_graphic("",0) unless event.character_name.empty?
+          end
+        elsif PERIOD_FIXED.include?(id)
+          event.instance_variable_set(:@imago_hidden,!period?)
+        elsif id=="terminal" && period?
+          event.set_graphic("$ImagoTypewriter",0) unless event.character_name=="$ImagoTypewriter"
+        elsif id=="water.dispenser"
           shown=refills? && @confirmed[31]==$game_map.map_id
           event.instance_variable_set(:@imago_hidden,!shown)
           if shown
             nx,ny=@confirmed[32,2]
             event.moveto(nx,ny) if [event.x,event.y]!=[nx,ny]
-            event.set_graphic("$ImagoWaterDispenser",0) unless event.character_name=="$ImagoWaterDispenser"
+            graphic=period? ? "$ImagoGlassJug" : "$ImagoWaterDispenser"
+            event.set_graphic(graphic,0) unless event.character_name==graphic
           else
             event.set_graphic("",0) unless event.character_name.empty?
           end
@@ -70,7 +89,7 @@ module ImagoApartment
           if shown
             nx,ny=@confirmed[23+index*3,2]
             event.moveto(nx,ny) if [event.x,event.y]!=[nx,ny]
-            graphic="$Imago"+SUPPLY_SPRITES[index]
+            graphic=period? && id=="water.bottle" ? "$ImagoThermos" : "$Imago"+SUPPLY_SPRITES[index]
             event.set_graphic(graphic,0) unless event.character_name==graphic
           else
             event.set_graphic("",0) unless event.character_name.empty?
@@ -97,6 +116,7 @@ module ImagoApartment
             event.instance_variable_set(:@imago_display_position,display)
             event.instance_variable_set(:@imago_render_offset,[(display[0]-tx)*32,(display[1]-ty)*32])
             graphic="$Imago"+%w[Person PersonCrouched PersonSeated PersonLying][@confirmed[21]]
+            graphic="$ImagoPersonJug" if period? && @confirmed[41]==1 && @confirmed[21]==0
             if refills? && @confirmed[34]>0 && @npc_use_minute!=minute
               @npc_use_minute=minute;@npc_use=@confirmed[34];@npc_use_frames=40
             end
@@ -166,6 +186,8 @@ module ImagoApartment
           value=!supplies? || state[22+SUPPLY_IDS.index(id)*3]!=key[0]
         end
         value=!refills? || state[31]!=key[0] if id=="water.dispenser"
+        value=!period? || state[35+PERIOD_IDS.index(id)*3]!=key[0] if PERIOD_IDS.include?(id)
+        value=!period? if PERIOD_FIXED.include?(id)
         $game_self_switches[[key[0],key[1],"A"]]=value unless value.nil?
       end
       $game_map.need_refresh=true

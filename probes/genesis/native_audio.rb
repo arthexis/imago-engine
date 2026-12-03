@@ -1,7 +1,7 @@
 # Only reviewed IDs can select local original assets. No remote file paths.
 module ImagoAudio
   TRACKS=%w[silence restful domestic transit]
-  CUES=%w[none door_open door_close transition pickup place paper talk computer fabric step look menu cursor confirm cancel error]
+  CUES=%w[none knock door_open door_close transition pickup place paper talk computer fabric step look menu cursor confirm cancel error]
   class << self
     def valid?(track,cue)
       TRACKS.include?(track) && CUES.include?(cue)

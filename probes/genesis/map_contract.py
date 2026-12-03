@@ -23,10 +23,17 @@ for room in ROOMS:
     for id,sprite in zip(SUPPLIES,("Wristwatch","WaterBottle","FoodPacket")):
         EVENTS[room].append((id,1,3,sprite,True))
 EVENTS["landing"].append(("water.dispenser",1,1,"WaterDispenser",True))
+PERIOD_ITEMS=("water.glass","neighbor.jug")
+PERIOD_FIXED=("apartment.door.1","apartment.door.2","apartment.door.3","apartment.door.4","stairs.exit","lift.broken")
+EVENTS["living"].append(("water.dispenser",2,3,"GlassJug",True))
+for room in ROOMS:
+    EVENTS[room].extend([(id,1,3,sprite,True) for id,sprite in zip(PERIOD_ITEMS,("Glass","GallonJug"))])
+EVENTS["landing"].extend([(id,2,i,"Door",True) for i,id in enumerate(PERIOD_FIXED[:4])])
+EVENTS["landing"].extend([("stairs.exit",1,4,"Stairs",True),("lift.broken",0,4,"Elevator",True)])
 DOORS=("door.bedroom","door.entrance")
 MOVES={"up":(0,-1),"down":(0,1),"left":(-1,0),"right":(1,0)}
 STANCES=("standing","crouched","seated","lying")
-def snapshot(game,actor,context,*,extended=False,carrying=False,manipulation=False,live=False,supplies=False,refills=False):
+def snapshot(game,actor,context,*,extended=False,carrying=False,manipulation=False,live=False,supplies=False,refills=False,period=False):
     with game.w.tx():
         p=game._body(actor,context);room=p["frame"]
         posture=stance(game.db,p["entity"])
@@ -111,6 +118,16 @@ def snapshot(game,actor,context,*,extended=False,carrying=False,manipulation=Fal
                 row=game.db.execute("SELECT state FROM npc_routines WHERE actor='neighbor.actor'").fetchone()
                 if row:action={"eat":1,"drink":2,"refill":3}.get(row[0],0)
             result["extension"].extend([*loc,action])
+        if period:
+            for id in PERIOD_ITEMS:
+                q=game.g.placement(id);loc=[0,0,0]
+                if q and q["frame"]==room and q["plane"]=="physical":
+                    sx,sy,_=vector(q["position"]);sx=(sx+500)//1000;sy=(sy+500)//1000
+                    if not 0<=sx<w or not 0<=sy<h:raise Invalid("unsupported period object cell")
+                    loc=[mid,sx+OX,sy+OY]
+                result["extension"].extend(loc)
+            carrying_jug=result["extension"][12]==mid and game.db.execute("SELECT 1 FROM ordinary_carried WHERE item='neighbor.jug' AND actor='neighbor.actor'").fetchone()
+            result["extension"].append(int(bool(carrying_jug)))
         return result
 def move_intent(game,actor,context,direction):
     if direction not in MOVES:raise Invalid("invalid native direction")

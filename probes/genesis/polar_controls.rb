@@ -7,11 +7,16 @@ module ImagoControls
   DAGGER=Input::C     # physical A: interrupt / cancel
   CUP=Input::B        # physical B: internal / continue
 
-  NAVIGATION=%w[posture inventory memories].freeze
+  NAVIGATION=%w[posture inventory memories visit_request].freeze
   DETAILS={
     "posture"=>"Choose how to position your body.",
     "inventory"=>"Review the objects you are carrying.",
     "memories"=>"Review your memories.",
+    "visit_invite"=>"Invite the neighbor inside.",
+    "visit_fetch"=>"Borrow the jug and fill it yourself.",
+    "visit_refuse"=>"Tell the neighbor you have no water.",
+    "visit_return"=>"Hand the jug back.",
+    "visit_dismiss"=>"End the visit politely.",
     "open"=>"Open this door if it is available.",
     "close"=>"Close this door if it is available.",
     "traverse"=>"Pass through the opening into the connected space.",

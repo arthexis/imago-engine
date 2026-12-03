@@ -27,13 +27,14 @@ DETAILS={
 INFERENCE="The hesitation may indicate unease; it does not establish whether the speaker is truthful."
 
 class Dialogue:
-    def __init__(self,game,actor,context,target,revision,greeting,*,multiple=False,overlay=False):
+    def __init__(self,game,actor,context,target,revision,greeting,*,multiple=False,overlay=False,period=False):
         self.game=game
         self.actor=actor
         self.context=dict(context)
         self.target=target
         self.revision=revision
         self.beats=((greeting,*BEATS[0][1:]),*BEATS[1:])
+        if period:self.beats=(*self.beats[:2],("It was probably nothing.",(),BEATS[2][2]))
         self.index=0
         self.stack=[]
         self.multiple=multiple

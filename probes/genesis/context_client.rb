@@ -1,8 +1,9 @@
 # RGSS3 contextual protocol. No eval, Marshal.load or executable wire data.
 class ImagoContextClient
-  VERBS=%w[open close traverse take read eat drink refill talk operate sit lie stand crouch under place_book posture inventory memories drop_auto]
-  attr_reader :state,:title,:message,:commands,:revision,:sequence,:target,:map_state,:word,:words,:focus,:overlay_dialogue,:resumed_dialogue,:carrying,:manipulation,:live,:supplies,:refills,:memories,:last_verb
-  def initialize(root,extended=false,audio=false,dialogues=false,multiple=false,overlay=false,carrying=false,manipulation=false,live=false,supplies=false,refills=false,memories=false)
+  VERBS=%w[open close traverse take read eat drink refill talk operate sit lie stand crouch under place_book posture inventory memories drop_auto visit_request visit_invite visit_fetch visit_refuse visit_return visit_dismiss]
+  attr_reader :state,:title,:message,:commands,:revision,:sequence,:target,:map_state,:word,:words,:focus,:overlay_dialogue,:resumed_dialogue,:carrying,:manipulation,:live,:supplies,:refills,:memories,:period,:last_verb
+  def initialize(root,extended=false,audio=false,dialogues=false,multiple=false,overlay=false,carrying=false,manipulation=false,live=false,supplies=false,refills=false,memories=false,period=false)
+    @period=period;memories=memories || period
     @memories=memories;refills=refills || memories
     @refills=refills;supplies=supplies || refills
     @supplies=supplies;live=live || supplies
@@ -30,11 +31,11 @@ class ImagoContextClient
   end
   def sync_map
     return false unless @state=="idle"
-    @target=@memories ? "map12" : @refills ? "map11" : @supplies ? "map10" : @live ? "map9" : @manipulation ? "map8" : @carrying ? "map7" : @overlay_dialogue ? "map6" : @multiple ? "map5" : @dialogues ? "map4" : @audio ? "map3" : @extended ? "map2" : "map";send_request("sync",0)
+    @target=@period ? "map13" : @memories ? "map12" : @refills ? "map11" : @supplies ? "map10" : @live ? "map9" : @manipulation ? "map8" : @carrying ? "map7" : @overlay_dialogue ? "map6" : @multiple ? "map5" : @dialogues ? "map4" : @audio ? "map3" : @extended ? "map2" : "map";send_request("sync",0)
   end
   def pulse
     return false unless @live && @state=="idle"
-    @target=@memories ? "map12" : @refills ? "map11" : @supplies ? "map10" : "map9";send_request("pulse",@revision)
+    @target=@period ? "map13" : @memories ? "map12" : @refills ? "map11" : @supplies ? "map10" : "map9";send_request("pulse",@revision)
   end
   def move_map(direction)
     return false unless @state=="idle" && %w[up down left right].include?(direction)
@@ -156,12 +157,21 @@ class ImagoContextClient
     if %w[map message error].include?(kind) && lines.last && lines.last.start_with?("MAP ")
       raw=lines.pop
       pattern=@extended ? /\AMAP ([1-3]) ([0-9]{1,2}) ([0-9]{1,2}) ([01]) ([01]) ([01]) ([0-3]) ([0-3]) ([0-9]{1,2}) ([0-9]{1,2}) ([01])\z/ : /\AMAP ([1-3]) ([0-9]{1,2}) ([0-9]{1,2}) ([01]) ([01]) ([01])\z/
+      if @period
+        period_fields=/ ((?:[0-3] [0-9]{1,2} [0-9]{1,2} ){2}[01])\z/.match(raw)
+        raise "bad period state" unless period_fields
+        period_values=period_fields[1].split.map{|v|v.to_i}
+        period_values[0,6].each_slice(3) do |mid,x,y|
+          raise "bad period item" unless mid==0 ? [x,y]==[0,0] : (x>=5 && x<10 && y>=3 && y<8)
+        end
+        raw=raw[0...period_fields.begin(0)]
+      end
       if @refills
         refill_fields=/ ([0-3]) ([0-9]{1,2}) ([0-9]{1,2}) ([0-3])\z/.match(raw)
         raise "bad refill state" unless refill_fields
         refill_values=refill_fields.captures.map{|v|v.to_i}
         mid,x,y,action=refill_values
-        raise "bad dispenser cell" unless mid==0 ? [x,y]==[0,0] : (mid==3 && x>=5 && x<8 && y>=3 && y<8)
+        raise "bad dispenser cell" unless mid==0 ? [x,y]==[0,0] : ((@period ? mid==2 && x>=5 && x<10 : mid==3 && x>=5 && x<8) && y>=3 && y<8)
         raw=raw[0...refill_fields.begin(0)]
       end
       if @supplies
@@ -216,6 +226,11 @@ class ImagoContextClient
         raise "foreign dispenser" unless refill_values[0]==0 || refill_values[0]==map[0]
         raise "hidden NPC action" if map[18]==0 && refill_values[3]!=0
         map.concat(refill_values)
+      end
+      if @period
+        period_values[0,6].each_slice(3){|mid,x,y|raise "foreign period item" unless mid==0 || mid==map[0]}
+        raise "hidden visitor load" if map[18]==0 && period_values[6]!=0
+        map.concat(period_values)
       end
     end
     case kind

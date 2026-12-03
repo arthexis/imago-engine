@@ -15,6 +15,7 @@ CHORDS={
 }
 # Separate short envelopes for distinct action and interface feedback.
 EFFECTS={
+    "knock": (.28,145,65),
     "door_open": (0.22,170,85), "door_close": (0.13,105,42),
     "transition": (0.24,330,550), "pickup": (0.13,450,760),
     "place": (0.12,210,130), "paper": (0.18,790,230),
@@ -54,4 +55,7 @@ def assets():
     for id,chords in CHORDS.items():
         yield "Audio/BGM/Imago_"+id+".wav",pcm(music(chords))
     for id,spec in EFFECTS.items():
-        yield "Audio/SE/Imago_"+id+".wav",pcm(effect(spec))
+        if id=="knock":
+            tap=list(effect((.08,145,65)));silence=[0]*round(.05*RATE)
+            yield "Audio/SE/Imago_knock.wav",pcm(tap+silence+tap+silence+tap)
+        else:yield "Audio/SE/Imago_"+id+".wav",pcm(effect(spec))

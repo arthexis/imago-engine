@@ -8,6 +8,35 @@ from probes.genesis.context_bridge import Bridge
 from probes.genesis.map_contract import floor_cells,OX,OY
 
 class StockMapTest(unittest.TestCase):
+    def test_map13_visit_request(self):
+        from imago_engine.genesis_fixture import place
+        from imago_engine.period1967 import state
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);mail=root/"mail";mail.mkdir(mode=0o700);w=World(root/"world")
+            try:
+                w.commit("seed","operator",0,playable_apartment_operations(),role="operator")
+                ctx={"controller":"sleeper.npc","principal":None,"generation":1};clock=[0.0]
+                b=Bridge(w,mail,"sleeper.actor",ctx,native_map=True,clock=lambda:clock[0])
+                n=0
+                def send(verb,target,base=None):
+                    nonlocal n
+                    n+=1
+                    return b.process(f"IMAGOC1 {b.runtime} {n} {w.revision if base is None else base} {verb} {target}\n".encode())
+                self.assertIn(b"map\n",send("sync","map13",0))
+                self.assertEqual(state(w.db)["year"],1967)
+                responses=[]
+                for _ in range(4):
+                    clock[0]+=2
+                    responses.append(send("pulse","map13"))
+                self.assertTrue(any(b"AUDIO restful knock" in q for q in responses))
+                w.commit("doorway","operator",w.revision,[place("sleeper.body","living",[4,2,0],[.6,.6,1.75],layer="inhabitants")],role="operator")
+                self.assertIn(b"visit_request ",send("menu","door.entrance",0))
+                self.assertIn(b"visit_refuse ",send("visit_request","door.entrance"))
+                self.assertIn(b"message\n",send("visit_fetch","door.entrance"))
+                self.assertIn(b"item:neighbor.jug ",send("menu","inventory",0))
+                self.assertIn(b"visit_return ",send("menu","door.entrance",0))
+                self.assertIn(b"message\n",send("visit_return","door.entrance"))
+            finally:w.close()
     def test_map12_memories_peek_recall_and_isolation(self):
         from imago_engine.thoughts import Thoughts
         with tempfile.TemporaryDirectory() as d:

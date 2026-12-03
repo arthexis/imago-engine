@@ -47,14 +47,10 @@ def resolve(world, phrase, kinds=None):
     term = phrase.strip().casefold()
     if term.startswith("the "):
         term = term[4:].strip()
-    entities = [e for e in world.entities() if kinds is None or e["kind"] in kinds]
-    exact = [e for e in entities if e["id"].casefold() == term]
-    if len(exact) == 1:
-        return exact[0]["id"]
-    candidates = exact or [e for e in entities if e["kind"].casefold() == term or e["id"].replace("."," ").casefold() == term]
-    if len(candidates) != 1:
-        raise Unresolved("ambiguous subject" if candidates else "unknown subject", [e["id"] for e in candidates])
-    return candidates[0]["id"]
+    candidates=world.candidates(term,kinds)
+    if len(candidates)!=1:
+        raise Unresolved("ambiguous subject" if candidates else "unknown subject",candidates[:64])
+    return candidates[0]
 
 def classify(world, text):
     if not isinstance(text,str) or not 1 <= len(text) <= 512 or any(ord(c)<32 for c in text):
@@ -106,12 +102,14 @@ def _result(imago,status,**kwargs):
             "postconditions":[],"preserve":[],"capability_gaps":[],**kwargs}
 
 def _plan(world, i, library=None):
+    if i.classification.rank>5:
+        return _result(i,"rejected",reason="Imperial authority required; ordinary planner cannot execute Imperial Imagos")
     e=world.entity(i.subject) if i.capability!="instantiate_pattern" else None
     def gap(*missing):
         return _result(i,"capability_gap",capability_gaps=list(missing))
     if i.capability=="query_property":
         a,p=i.arguments["arcanum"],i.arguments["property"]
-        return _result(i,"read_only",result=e["aspects"][a]["properties"][p])
+        return _result(i,"read_only",result=e["aspects"][a]["properties"].get(p,property_value("unknown")))
     if i.capability=="query_history":
         return _result(i,"read_only",result=world.history(i.subject))
     if i.capability=="brittleness_threshold":

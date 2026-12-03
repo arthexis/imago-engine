@@ -14,7 +14,7 @@ from .world import Conflict, encode
 from .representation import verify_crack, ProjectionQueue
 
 PREVIEW = re.compile(r"[0-9a-f]{64}")
-PLANNER_VERSION = 2
+PLANNER_VERSION = 3
 
 def digest(value):
     return hashlib.sha256(encode(value).encode()).hexdigest()
@@ -33,6 +33,8 @@ def expected_state(before, imago, plan, revision):
     arbitrary operations. Compare it with the actual result before SQL commit.
     """
     entities, relations = deepcopy(before)
+    if imago.classification.rank>5:
+        raise Invalid("Imperial Imago cannot enter ordinary execution")
     s = imago.subject
     ops = plan["operations"]
     if imago.capability == "directed_scalar":

@@ -5,13 +5,15 @@ import math
 import re
 
 ARCANA = ("death", "fate", "forces", "life", "matter", "mind", "prime", "space", "spirit", "time")
-PRACTICES = {
+LESSER_PRACTICES = {
     "compelling": 1, "knowing": 1, "unveiling": 1,
     "ruling": 2, "shielding": 2, "veiling": 2,
     "fraying": 3, "perfecting": 3, "weaving": 3,
     "patterning": 4, "unraveling": 4,
     "making": 5, "unmaking": 5,
 }
+IMPERIAL_PRACTICES = {"dynamics":6,"entities":7,"excision":7,"dominions":8,"transfiguration":9}
+PRACTICES = {**LESSER_PRACTICES,**IMPERIAL_PRACTICES}
 STATES = frozenset(("known", "unknown", "inactive", "not_applicable", "not_simulated"))
 ID = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}")
 

@@ -20,7 +20,7 @@ class Semantic(unittest.TestCase):
     def seed(self):
         return self.commit("seed",0,[{"op":"create","id":"door","kind":"door","properties":{"forces":{"velocity":known([0,0,0])}}},{"op":"create","id":"room","kind":"area"},{"op":"create","id":"room2","kind":"area"}])
     def test_vocabulary_and_defaults(self):
-        self.assertEqual(len(ARCANA),10);self.assertEqual(len(PRACTICES),13)
+        self.assertEqual(len(ARCANA),10);self.assertEqual(len(PRACTICES),18)
         self.assertEqual(Classification("weaving","matter").rank,3)
         self.seed()
         a=self.w.entity("door")["aspects"]

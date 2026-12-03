@@ -34,13 +34,31 @@ class PeriodTest(unittest.TestCase):
         self.assertEqual(self.game.g.frame("landing")["upper"],[3,10,3])
         self.assertEqual(self.game.g.frame("bedroom")["upper"],[4,8,3])
         self.assertEqual(self.game.g.frame("living")["upper"],[5,8,3])
-        self.assertEqual(self.game.g.placement("apartment.door.1")["position"],[2.8,2,0])
-        self.assertEqual(self.game.g.placement("apartment.door.2")["position"],[0,6,0])
-        self.assertEqual(self.game.g.placement("apartment.door.3")["position"],[2.8,6,0])
+        self.assertEqual(self.game.g.placement("apartment.door.1")["position"],[2.8,6,0])
+        self.assertEqual(self.game.g.placement("apartment.door.2")["position"],[0,2,0])
+        self.assertEqual(self.game.g.placement("apartment.door.3")["position"],[2.8,2,0])
         self.assertEqual(self.w.db.execute("SELECT COUNT(*) FROM entities WHERE id LIKE 'apartment.door.%'").fetchone()[0],3)
         self.assertEqual(self.game.g.placement("terminal")["frame"],"bedroom")
-        self.assertEqual(self.game.g.placement("neighbor.body")["position"],[2,2,0])
-        self.assertEqual(self.game.g.placement("stairs.exit")["position"][1],8.7)
+        self.assertEqual(self.game.g.placement("neighbor.body")["position"],[2,6,0])
+        self.assertEqual(self.game.g.placement("stairs.exit")["position"][1],.9)
+    def test_native_scale_passages(self):
+        from probes.genesis.map_contract import floor_cells,OX,OY
+        # All three internal openings must admit the actual standing body,
+        # not only be visible decorative tiles.
+        def move(x,y):
+            self.n+=1
+            return self.game.execute("a."+str(self.n),"sleeper.actor",self.w.revision,
+                    {"action":"move","position":[x,y,0]},context=self.ctx,role="adapter")
+        for y in (3,4,5,6):move(1,y)
+        self.assertEqual(self.game.g.placement("sleeper.body")["position"],[1,6,0])
+        self.commit([place("sleeper.body","living",[1,2,0],[.6,.6,1.75],layer="inhabitants")])
+        for y in (3,4,5):move(1,y)
+        self.assertEqual(self.game.g.placement("sleeper.body")["position"],[1,5,0])
+        self.commit([place("sleeper.body","living",[3,3,0],[.6,.6,1.75],layer="inhabitants")])
+        for y in (4,5):move(3,y)
+        self.assertEqual(self.game.g.placement("sleeper.body")["position"],[3,5,0])
+        self.assertIn((OX+1,OY+8),floor_cells(self.w,"landing",period=True))
+        self.assertNotIn((OX+1,OY+8),floor_cells(self.w,"landing"))
     def test_period_props_and_refusal(self):
         self.assertEqual(state(self.w.db)["year"],1967)
         self.assertEqual(self.game._label("terminal")["label"],"Typewriter")

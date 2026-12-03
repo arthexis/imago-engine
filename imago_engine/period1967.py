@@ -33,12 +33,12 @@ def minute(db):return db.execute("SELECT minute FROM simulation_clock").fetchone
 LAYOUT_HEIGHTS={"building":10,"bedroom":8,"living":8,"landing":10}
 BASE_BOUNDS={"building":[12,6,3],"bedroom":[4,5,3],"living":[5,5,3],"landing":[3,5,3]}
 # Door coordinates are metric lower corners; event anchors follow these.
-DOOR_POSITIONS=((2.8,2),(0,6),(2.8,6))
+DOOR_POSITIONS=((2.8,6),(0,2),(2.8,2))
 # Furnishings are canonical objects, not decorative collision mismatches.
 FURNISHINGS=(
     ("study.desk","bedroom",[2,6,0],[1.6,.7,.75],"Desk","A modest wooden writing desk."),
     ("study.shelf","bedroom",[.3,6,0],[.5,1.4,1.7],"Bookshelf","Academic books and paper folders."),
-    ("living.sofa","living",[.5,3.5,0],[1.4,.8,.8],"Sofa","A small upholstered sofa."),
+    ("living.sofa","living",[.25,3.4,0],[.65,1.1,.8],"Sofa","A small upholstered sofa."),
     ("living.radio","living",[3.7,3.5,0],[.4,.3,.4],"Radio","A wooden-cased tabletop radio."),
     ("kitchen.counter","living",[.3,6.4,0],[2.1,.6,.85],"Kitchen counter","An enamel sink and a worktop. The tap is dry."),
     ("kitchen.stove","living",[.3,5.4,0],[.7,.65,.85],"Stove","A simple gas stove."),
@@ -85,6 +85,7 @@ def layout_operations():
         ops.extend([create(id,"object"),place(id,room,pos,dim,solid=id!="living.radio"),
                     {"op":"ordinary.present","id":id,"label":label,"portable":False},
                     {"op":"ordinary.describe","id":id,"description":description,"profile":"none","response":None}])
+    ops.append(portal("door.entrance","living","landing",[4,2,0],[5,3,2.2],[0,6,0],[1,7,2.2]))
     ops.append(place("terminal","bedroom",[2.8,6.1,0],[.3,.3,.25],solid=False,size=100))
     # Typewriter sits on desk at the true surface height.
     ops[-1]["position"][2]=.75
@@ -113,7 +114,7 @@ def setup(w,op,revision):
     # Neighbor is a guest; no authoring of unrestricted access to the resident's supplies.
     ops.extend(v for v in extra if v["op"]!="mind.knowledge")
     ops.extend([
-        place("neighbor.body","landing",[2,2,0],[.6,.6,1.75],layer="inhabitants"),
+        place("neighbor.body","landing",[2,6,0],[.6,.6,1.75],layer="inhabitants"),
         place("crate","bedroom",[2,3,0],[.65,.5,.6],size=300),
         {"op":"ordinary.describe","id":"terminal","description":"A manual typewriter with a sheet of paper in its carriage.","profile":"none","response":None},
         {"op":"ordinary.describe","id":"neighbor.body","description":"A neighbor from one of the apartments along the corridor.","profile":"person.greeting.v1","response":"Did you hear anything unusual last night?"},
@@ -123,12 +124,12 @@ def setup(w,op,revision):
          "facts":[{"property":"water","value":"The building pipes have been failing. I keep drinking water in a glass jug."}]},
         {"op":"unlink","source":"neighbor.actor","kind":"home","target":"bedroom"},
         create("stairs.lower","area"),frame("stairs.lower",None,[0,0,0],[3,2,3]),
-        gate(STAIRS,True),place(STAIRS,"landing",[1,8.7,0],[.5,.1,2.2],layer="architecture",solid=False),
+        gate(STAIRS,True),place(STAIRS,"landing",[1,.9,0],[.5,.1,2.2],layer="architecture",solid=False),
         {"op":"link","source":STAIRS,"kind":"destination","target":"stairs.lower"},
-        portal(STAIRS,"landing","stairs.lower",[1,8,0],[2,9.8,2.2],[1,0,0],[2,1.8,2.2],bidirectional=False),
+        portal(STAIRS,"landing","stairs.lower",[1,.2,0],[2,2,2.2],[1,0,0],[2,1.8,2.2],bidirectional=False),
         {"op":"ordinary.present","id":STAIRS,"label":"Stairs","portable":False},
         {"op":"ordinary.describe","id":STAIRS,"description":"A flight of concrete stairs descends to the floor below.","profile":"none","response":None},
-        create("lift.broken","object"),place("lift.broken","landing",[0,9.4,0],[.8,.2,2],solid=False),
+        create("lift.broken","object"),place("lift.broken","landing",[0,.4,0],[.8,.2,2],solid=False),
         {"op":"ordinary.present","id":"lift.broken","label":"Elevator","portable":False},
         {"op":"ordinary.describe","id":"lift.broken","description":"An out-of-service elevator. A paper notice is taped to its metal doors.","profile":"none","response":None},
     ])
@@ -139,7 +140,7 @@ def setup(w,op,revision):
             {"op":"ordinary.describe","id":id,"description":"The neighbor's apartment." if i==1 else "A closed apartment door.","profile":"none","response":None}])
     for id,label,mass,pos,dim,capacity,room in (
         ("water.glass","Drinking glass",.15,[2.5,3,0],[.08,.08,.12],1,"living"),
-        (JUG,"Gallon jug",.25,[2,2,0],[.2,.2,.3],15,"landing")):
+        (JUG,"Gallon jug",.25,[2,6,0],[.2,.2,.3],15,"landing")):
         ops.extend([create(id,"object",properties={"matter":{"mass":property_value("known",mass,"fixture")}}),
             place(id,room,pos,dim,solid=False,size=200 if id==JUG else 50),
             {"op":"ordinary.present","id":id,"label":label,"portable":True},
@@ -243,9 +244,9 @@ def tick(routines,actor,p,context,at,revision):
     if actor!=VISITOR or st is None:return None
     phase=st["phase"];effect=None;outcome={"state":phase}
     if phase=="approaching":
-        if p["frame"]=="landing" and vector(p["position"])[:2]==(0,2000):
+        if p["frame"]=="landing" and vector(p["position"])[:2]==(0,6000):
             set_phase(routines.db,"knocking",at);outcome={"state":"knocking"}
-        else:effect=routines._approach(actor,p,context,(0,2000,0),revision)
+        else:effect=routines._approach(actor,p,context,(0,6000,0),revision)
     elif phase=="knocking" and at-st["changed_minute"]>=WAIT_MINUTES:
         set_phase(routines.db,"leaving",at)
     elif phase=="entering":

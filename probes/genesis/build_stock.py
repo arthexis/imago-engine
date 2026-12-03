@@ -33,7 +33,7 @@ def assets():
         if n==7:return (36,41,39,255)
         if n==8:
             return (117,115,105,255) if v>=25 else (198,193,174,255) if v>2 else (220,216,197,255)
-        zone={9:2,10:3,11:4}.get(n,n)
+        zone={9:2,10:3,11:4,12:5}.get(n,n)
         grain=((u*17+v*29+u*v*3)%9)-4
         if zone in (2,5):
             base=(158,137,109) if zone==2 else (181,167,137)
@@ -240,7 +240,7 @@ SceneManager.scene.main while SceneManager.scene
     t=copy.deepcopy(tilesets[3]);t.update({"@id":1,"@name":b"Imago","@tileset_names":[b"",b"",b"",b"",b"ImagoFloor",b"",b"",b"",b""]})
     flags=[15]*8192;flags[0]=16;flags[1536]=0;flags[1537]=15
     for n in (2,3,4,5,6):flags[1536+n]=0
-    for n in (7,8,9,10,11):flags[1536+n]=15
+    for n in (7,8,9,10,11,12):flags[1536+n]=15
     t["@flags"]={"__class__":"Table","__dump__":struct.pack("<5I",1,8192,1,1,8192)+struct.pack("<8192H",*flags)}
     def event(i,id,x,y,sprite,through):
         def page(name,sw=None,hidden=False):
@@ -272,7 +272,7 @@ SceneManager.scene.main while SceneManager.scene
                         elif (x,y) not in architecture:tile=8
                         else:
                             zone=3 if room=="landing" else 4 if room=="living" and y>=OY+5 else 2 if room=="bedroom" else 5
-                            tile=zone if (x,y) in floor else {2:9,3:10,4:11,5:9}[zone]
+                            tile=zone if (x,y) in floor else {2:9,3:10,4:11,5:12}[zone]
                         values[x+y*WIDTH]=1536+tile
                 m.update({"@width":WIDTH,"@height":height,"@tileset_id":1,"@display_name":room.title().encode(),
                     "@autoplay_bgm":False,"@autoplay_bgs":False,"@parallax_name":b"","@parallax_show":False,

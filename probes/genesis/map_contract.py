@@ -35,12 +35,13 @@ PERIOD_HEIGHT=16
 PERIOD_EVENTS={room:list(events) for room,events in EVENTS.items()}
 # Preserve legacy event IDs only in the technical build. Production map13
 # binds IDs generated from this catalog, never guesses targets by sprite.
-PERIOD_EVENTS["landing"]=[e for e in PERIOD_EVENTS["landing"] if e[0] not in PERIOD_FIXED]
+PERIOD_EVENTS["landing"]=[e if e[0]!="door.entrance" else ("door.entrance",-1,6,"Door",True)
+                          for e in PERIOD_EVENTS["landing"] if e[0] not in PERIOD_FIXED]
 PERIOD_EVENTS["landing"].extend([
-    ("apartment.door.1",3,2,"Door",True),
-    ("apartment.door.2",-1,6,"Door",True),
-    ("apartment.door.3",3,6,"Door",True),
-    ("stairs.exit",1,9,"Stairs",True),("lift.broken",0,9,"Elevator",True)])
+    ("apartment.door.1",3,6,"Door",True),
+    ("apartment.door.2",-1,2,"Door",True),
+    ("apartment.door.3",3,2,"Door",True),
+    ("stairs.exit",1,1,"Stairs",True),("lift.broken",0,1,"Elevator",True)])
 PERIOD_EVENTS["living"]=[e for e in PERIOD_EVENTS["living"] if e[0]!="terminal"]
 PERIOD_EVENTS["bedroom"].append(("terminal",3,6,"Typewriter",True))
 from imago_engine.period1967 import FURNISHINGS

@@ -112,9 +112,15 @@ if defined?(Sprite_Character)
     def update_src_rect
       if @character.equal?($game_player) && @character_name=="$ImagoResident"
         diagonal=ImagoAim::CARDINAL.has_key?(ImagoAim.direction(@character))
+        pose=ImagoApartment.posture.to_i
         name=diagonal ? "$ImagoResidentDiagonal" : "$ImagoResident"
+        name+={1=>"Crouch",2=>"Sit"}[pose] if [1,2].include?(pose)
+        name="$ImagoResidentLie" if pose==3
         b=Cache.character(name)
         self.bitmap=b unless self.bitmap.equal?(b)
+        @cw=b.width/3;@ch=b.height/4
+        self.ox=pose==3 ? 16 : @cw/2
+        self.oy=@ch
       end
       imago_aim_src_rect
     end

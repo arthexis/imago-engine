@@ -73,7 +73,10 @@ def resolve(game,actor,context,selection,*,touch=False):
         standing=(x,y)==(ax,ay)
         if labels:description+="\nOver it: "+", ".join(labels[:5])+("." if len(labels)<=5 else ", and others.")
         else:description+="\nNothing obvious rests on it."
-        if standing:description+="\nYou are standing over it."
+        from imago_engine.posture import state,Postures
+        pose=state(game.w,p["entity"])
+        if standing:description+="\n"+{"standing":"You are standing over it.","crouching":"You are crouching over it.","sitting":"You are sitting on it.","lying":"You are lying on it."}[pose]
+        poses=Postures(game).available(p) if standing else []
         return {"revision":s["revision"],"id":id,"patch":"ground.%s.%d.%d"%(room,x,y),
                 "cell":[x,y],"title":title,"description":description,"feel":feel,
-                "reachable":reachable,"standing":standing}
+                "reachable":reachable,"standing":standing,"poses":poses}

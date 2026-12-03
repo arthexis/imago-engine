@@ -36,7 +36,8 @@ def snapshot(game,actor,context):
         # Fixed book event only supports original bedroom position or carried.
         if book is not None and (book["frame"],book["position"])!=("bedroom",[1.7,2,0]):
             raise Invalid("native fixture book relocation unsupported")
-        return {"revision":game.w.revision,"map":mid,"x":x+OX,"y":y+OY,"doors":flags,"book":int(book is not None)}
+        from imago_engine.posture import state
+        return {"posture":state(game.w,p["entity"]),"revision":game.w.revision,"map":mid,"x":x+OX,"y":y+OY,"doors":flags,"book":int(book is not None)}
 def move_intent(game,actor,context,direction):
     if direction not in MOVES:raise Invalid("invalid native direction")
     with game.w.tx():
@@ -45,7 +46,9 @@ def move_intent(game,actor,context,direction):
         dx,dy=MOVES[direction]
         return {"action":"move","position":[p["position"][0]+dx,p["position"][1]+dy,p["position"][2]]}
 def wire(s):
-    return "MAP {map} {x} {y} {a} {b} {book}".format(a=s["doors"][0],b=s["doors"][1],**s)
+    from imago_engine.posture import POSES
+    result="MAP {map} {x} {y} {a} {b} {book}".format(a=s["doors"][0],b=s["doors"][1],**s)
+    return result if s.get("posture","standing")=="standing" else result+" "+str(POSES.index(s["posture"]))
 def floor_cells(world,room):
     g=Geometry(world);t=Traversal(world);_,w,h=ROOMS[room];result=set()
     d=vector([.6,.6,1.75])

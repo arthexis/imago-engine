@@ -8,7 +8,7 @@ from imago_engine.interactions import Interactions
 from imago_engine.ontology import Invalid
 from imago_engine.projection import atomic_write,bounded_read
 
-REQUEST=re.compile(rb"IMAGOC1 ([0-9a-f]{32}) ([1-9][0-9]{0,5}) ([0-9]{1,9}) (look|menu|open|close|traverse|take|read|talk|operate|sync|move|survey|tilemenu|groundlook|groundmenu|groundtouch) ([A-Za-z0-9][A-Za-z0-9_.:-]{0,127})\n")
+REQUEST=re.compile(rb"IMAGOC1 ([0-9a-f]{32}) ([1-9][0-9]{0,5}) ([0-9]{1,9}) (look|menu|open|close|traverse|take|read|talk|operate|sync|move|survey|tilemenu|groundlook|groundmenu|groundtouch|standing|crouching|sitting|lying) ([A-Za-z0-9][A-Za-z0-9_.:-]{0,127})\n")
 MAX_RESPONSE=8192
 def hx(s):return s.encode("utf-8").hex()
 
@@ -27,7 +27,7 @@ class Bridge:
         seq,base=int(m[2]),int(m[3]);verb,target=m[4].decode(),m[5].decode()
         if seq==self.sequence:return self.response if data==self.last else None
         if seq!=self.sequence+1:return None
-        if verb in ("sync","move","survey","tilemenu","groundlook","groundmenu","groundtouch") and not self.native_map:return None
+        if verb in ("sync","move","survey","tilemenu","groundlook","groundmenu","groundtouch","standing","crouching","sitting","lying") and not self.native_map:return None
         kind="message";lines=[]
         try:
             if verb in ("sync","move"):
@@ -38,6 +38,15 @@ class Bridge:
                     intent=move_intent(self.game,self.actor,self.context,target)
                     self.game.execute(self.runtime+"."+str(seq),self.actor,base,intent,context=self.context,role="adapter")
                 s=snapshot(self.game,self.actor,self.context);revision=s["revision"];kind="map";lines=[wire(s)]
+            elif verb in ("standing","crouching","sitting","lying"):
+                from probes.genesis.ground import resolve
+                from probes.genesis.map_contract import snapshot,wire
+                g=resolve(self.game,self.actor,self.context,target,touch=True)
+                if not g["standing"] or g["revision"]!=base:raise Invalid("posture requires current floor patch")
+                result=self.game.execute(self.runtime+"."+str(seq),self.actor,base,{"action":"posture","pose":verb},context=self.context,role="adapter")
+                revision=result["revision"];s=snapshot(self.game,self.actor,self.context)
+                if s["revision"]!=revision:raise Invalid("native projection changed")
+                lines=[hx({"standing":"You stand up.","crouching":"You crouch.","sitting":"You sit down.","lying":"You lie down."}[verb]),wire(s)]
             elif verb in ("groundlook","groundmenu","groundtouch"):
                 from probes.genesis.ground import resolve
                 g=resolve(self.game,self.actor,self.context,target,touch=verb=="groundtouch")
@@ -52,6 +61,8 @@ class Bridge:
                 else:
                     kind="menu";lines=[hx(g["title"])]
                     if g["reachable"]:lines.append("groundtouch "+hx("Touch"))
+                    from imago_engine.posture import LABELS
+                    for pose in g["poses"]:lines.append(pose+" "+hx(LABELS[pose]))
                     lines.append("TARGET "+g["patch"])
             elif verb in ("survey","tilemenu"):
                 from probes.genesis.map_contract import select_tile

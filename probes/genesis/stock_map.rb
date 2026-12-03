@@ -3,8 +3,9 @@ module ImagoApartment
   DIRECTIONS={2=>"down",4=>"left",6=>"right",8=>"up"}
   class << self
     attr_accessor :client,:pending,:blocked
+    attr_reader :posture
     def install(client)
-      @client=client;@blocked=false;@pending=nil
+      @client=client;@blocked=false;@pending=nil;@posture=0
       ImagoContext.client=client
       ImagoContext.event_targets=IMAGO_EVENTS
       ImagoContext.on_result=lambda{|target,revision|project(client.map_state)}
@@ -14,7 +15,8 @@ module ImagoApartment
       unless state
         @blocked=true;return false
       end
-      mid,x,y,a,b,book=state
+      mid,x,y,a,b,book,pose=state
+      @posture=pose||0
       # Native transfer and event state are projected from confirmed host state.
       IMAGO_EVENTS.each do |key,id|
         value=id=="door.bedroom" ? a==1 : id=="door.entrance" ? b==1 : id=="book" ? book==0 : nil
@@ -30,6 +32,7 @@ module ImagoApartment
     end
     def step(player,d)
       return if @blocked || !@client || @client.state!="idle" || @pending
+      return if [2,3].include?(@posture)
       return unless DIRECTIONS[d]
       player.set_direction(d)
       return unless player.passable?(player.x,player.y,d)

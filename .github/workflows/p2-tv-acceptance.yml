@@ -31,6 +31,8 @@ jobs:
           ruby probes/genesis/test_aim_controls.rb
           ruby probes/genesis/test_ground_controls.rb
           python3 -m unittest discover -s tests -p test_ground.py -v
+          python3 -m unittest discover -s tests -p test_posture.py -v
+          ruby probes/genesis/test_stock_posture.rb
           ruby probes/genesis/test_controller_lifecycle.rb
           ruby probes/genesis/test_stock_hook.rb
           python3 -m unittest discover -s tests -p test_directional_selection.py -v

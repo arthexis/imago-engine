@@ -178,6 +178,10 @@ class Gameplay:
             effect=Routines(self).step(actor,p,op["context"],intent["minute"],revision)
             outcome["routine"]=effect["after"]
             if effect["action_effect"]:subjects.update(effect["action_effect"]["subjects"])
+        elif action=="posture" and set(intent)=={"action","pose"}:
+            from .posture import Postures
+            effect=Postures(self).apply(p,intent["pose"],revision)
+            outcome["posture"]=effect["after"]
         elif action=="move" and set(intent)=={"action","position"}:
             effect=self.t.apply({"op":"geometry.move","id":p["entity"],"position":intent["position"]},revision)
         elif action in ("open","close","traverse") and set(intent)=={"action","target"}:

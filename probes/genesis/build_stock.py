@@ -50,13 +50,22 @@ def assets():
     colors={"Resident":(95,165,193),"Person":(167,108,172),"Door":(158,103,59),"DoorOpen":(96,66,43),
             "Book":(174,67,52),"Bed":(113,158,190),"Table":(143,105,70),"Computer":(86,144,112)}
     colors["ResidentDiagonal"]=colors["Resident"]
+    for suffix in ("Crouch","Sit"):
+        for prefix in ("Resident","ResidentDiagonal"):colors[prefix+suffix]=colors["Resident"]
     for name,rgb in colors.items():
         def pix(x,y):
             u,v=x%32,y%32
-            if name in ("Resident","Person","ResidentDiagonal"):
+            if name.startswith("Resident") or name=="Person":
                 # RGSS rows are down, left, right, up; columns are walking phases.
                 row=y//32;phase=x//32
-                diagonal=name=="ResidentDiagonal"
+                diagonal="Diagonal" in name
+                # Shortened silhouettes anchored at the same feet position.
+                pose="crouch" if name.endswith("Crouch") else "sit" if name.endswith("Sit") else None
+                if pose:
+                    height=22 if pose=="crouch" else 18
+                    if v<32-height:return (0,0,0,0)
+                    v=int((v-(32-height))*32/height)
+                    if pose=="sit" and v>=25 and 6<=u<26:return (42,51,72,255)
                 if diagonal:
                     # Four rows: SW, SE, NW, NE; offset face and shoulder.
                     u+=2 if row in (0,2) else -2
@@ -92,6 +101,14 @@ def assets():
             elif 4<=u<28 and 10<=v<29:return (*rgb,255)
             return (0,0,0,0)
         yield "Graphics/Characters/$Imago"+name+".png",png(96,128,pix)
+    def lying(x,y):
+        # 64px frame covers the fixed +x horizontal occupancy (two tiles).
+        u,v=x%64,y%32
+        if 3<=u<17 and 12<=v<25:return (42,51,72,255)
+        if 17<=u<40 and 9<=v<26:return (95,165,193,255)
+        if 40<=u<52 and 10<=v<25:return (224,181,137,255) if u<49 else (62,43,37,255)
+        return (0,0,0,0)
+    yield "Graphics/Characters/$ImagoResidentLie.png",png(192,128,lying)
 
 def load_helper(project):
     path=project/"tools/planet_aeon_vxace.py"

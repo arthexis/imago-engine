@@ -1,6 +1,6 @@
 # RGSS3 contextual protocol. No eval, Marshal.load or executable wire data.
 class ImagoContextClient
-  VERBS=%w[open close traverse take read talk operate groundtouch]
+  VERBS=%w[open close traverse take read talk operate groundtouch standing crouching sitting lying]
   attr_reader :state,:title,:message,:commands,:revision,:sequence,:target,:map_state,:last_observation
   def initialize(root)
     @root=root
@@ -78,7 +78,7 @@ class ImagoContextClient
       selected=m[1]
     end
     if %w[map message error].include?(kind) && lines.last && lines.last.start_with?("MAP ")
-      p=/\AMAP ([1-3]) ([0-9]{1,2}) ([0-9]{1,2}) ([01]) ([01]) ([01])\z/.match(lines.pop)
+      p=/\AMAP ([1-3]) ([0-9]{1,2}) ([0-9]{1,2}) ([01]) ([01]) ([01])(?: ([123]))?\z/.match(lines.pop)
       raise "bad map state" unless p && p[2].to_i<17 && p[3].to_i<13
       map=p.captures.map{|v|v.to_i}
     end

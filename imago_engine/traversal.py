@@ -105,6 +105,8 @@ class Traversal:
         for eid,obstacle in self._obstacles(frame,plane,envelope(bounds,moved),entity):
             if swept_overlap(bounds,delta,obstacle):raise Invalid("movement obstructed by "+eid)
     def _mover(self,id):
+        from .posture import state,IMMOBILE
+        if state(self.w,id) in IMMOBILE:raise Invalid("stand or crouch before moving")
         p=self.g.placement(id)
         if not p or p["layer"]!="inhabitants" or not p["solid"] or self.w.entity(id)["kind"] not in ("body","character"):
             raise Invalid("ordinary traversal requires a placed solid inhabitant body")

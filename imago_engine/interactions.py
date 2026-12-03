@@ -18,6 +18,7 @@ COMMANDS={
     "read":{"label":"Read","parameters":[]},
     "eat":{"label":"Eat","parameters":[]},
     "drink":{"label":"Drink","parameters":[]},
+    "refill":{"label":"Refill","parameters":[]},
     "talk":{"label":"Talk","parameters":[]},
     "operate":{"label":"Use","parameters":[]},
     "drop":{"label":"Drop","parameters":["position"]},
@@ -104,6 +105,8 @@ class Interactions:
                     except Invalid:pass
                     else:result["description"]+=" It reads "+watch_text(self.w)+"."
             supply=self.db.execute("SELECT portions FROM ordinary_consumables WHERE item=?",(id,)).fetchone()
+            source=self.db.execute("SELECT units FROM ordinary_water_sources WHERE item=?",(id,)).fetchone()
+            if source:result["description"]+=" It has water." if source[0] else " It is empty."
             if supply:result["description"]+=" Empty." if not supply[0] else " Portions remaining: "+str(supply[0])+"."
             profile=Surfaces(self.game).profile(id)
             if profile is not None:result["surface"]=profile
@@ -215,6 +218,10 @@ class Interactions:
                 try:consumable_available(self.game,actor,p,id,action)
                 except Invalid:pass
                 else:available.insert(0,action)
+            from .consumption import refill_check
+            try:refill_check(self.game,actor,p,id)
+            except Invalid:pass
+            else:available.insert(0,"refill")
             d=self.details(id)
             if d:
                 _,action=PROFILES.get(d["profile"],(None,None))

@@ -91,6 +91,64 @@ class Routines:
             if effect:return effect
         return None
 
+    def _travel(self,actor,p,context,room,revision):
+        from .gameplay import bounds,center
+        route=self._route(p["frame"],room)
+        if route is None:return {"state":"no_route"},None
+        id,side=route;gate=self.t.portal(id)
+        aperture=(vector(gate[side+"_lower"]),vector(gate[side+"_upper"]))
+        if not contains(aperture,bounds(p)):
+            c=center(aperture);bc=center(bounds(p));old=vector(p["position"])
+            target=tuple(old[i]+c[i]-bc[i] for i in range(3))
+            effect=self._approach(actor,p,context,target,revision)
+            return {"state":"approach_portal" if effect else "blocked","target":id},effect
+        action="traverse" if self.w.entity(id)["aspects"]["space"]["properties"]["traversable"]["value"] else "open"
+        effect=self._act(actor,context,{"action":action,"target":id},revision)
+        return {"state":action if effect else "blocked","target":id},effect
+
+    def _resource_rooms(self,mind,key,current):
+        import json
+        # Use remembered rooms from Mind, never global positions of unseen items.
+        rows=self.db.execute("""SELECT s.subject,s.facts FROM mind_stack s JOIN spatial_frames f
+            ON f.entity=s.subject WHERE s.mind=? ORDER BY s.position DESC LIMIT 129""",(mind,)).fetchall()
+        if len(rows)>128:raise Invalid("resource memory budget")
+        return [r["subject"] for r in rows if r["subject"]!=current and
+                any(f["property"]==key for f in json.loads(r["facts"]))]
+
+    def _refill_goal(self,actor,p,context,mind,revision):
+        from .gameplay import bounds,center
+        if not self.db.execute("SELECT 1 FROM sqlite_master WHERE name='ordinary_refillable'").fetchone():
+            return None,None
+        rows=self.db.execute("""SELECT r.item,i.actor AS owner,q.frame FROM ordinary_refillable r
+            JOIN ordinary_consumables c ON c.item=r.item LEFT JOIN ordinary_carried i ON i.item=r.item
+            LEFT JOIN spatial_placements q ON q.entity=r.item
+            WHERE c.portions=0 AND (i.actor=? OR (q.frame=? AND q.plane=?))
+            ORDER BY i.actor IS NULL,r.item LIMIT 129""",(actor,p["frame"],p["plane"])).fetchall()
+        if len(rows)>128:raise Invalid("container search budget")
+        for row in rows:
+            id=row["item"]
+            if row["owner"]!=actor:
+                try:q,_=self.game._view_target(p,id)
+                except Invalid:continue
+                effect=self._act(actor,context,{"action":"take","target":id},revision)
+                if not effect:effect=self._approach(actor,p,context,center(bounds(q)),revision)
+                if effect:return {"state":"collect_container","target":id},effect
+                continue
+            effect=self._act(actor,context,{"action":"refill","target":id},revision)
+            if effect:return {"state":"refill","target":id},effect
+            sources=self.db.execute("""SELECT s.item FROM ordinary_water_sources s JOIN spatial_placements q
+                ON q.entity=s.item WHERE q.frame=? AND q.plane=? AND s.units>0 ORDER BY s.item LIMIT 129""",(p["frame"],p["plane"])).fetchall()
+            if len(sources)>128:raise Invalid("source search budget")
+            for source in sources:
+                try:q,_=self.game._view_target(p,source[0])
+                except Invalid:continue
+                effect=self._approach(actor,p,context,center(bounds(q)),revision)
+                if effect:return {"state":"approach_water_source","target":source[0]},effect
+            for room in self._resource_rooms(mind,"water_source",p["frame"]):
+                outcome,effect=self._travel(actor,p,context,room,revision)
+                if effect:return outcome,effect
+        return None,None
+
     def step(self,actor,p,context,minute,revision):
         if type(minute) is not int or not 0<=minute<=10**12:raise Invalid("invalid simulation minute")
         if self.e.control(actor)["mode"]!="npc":raise Invalid("routine cannot control a player")
@@ -144,6 +202,13 @@ class Routines:
                     if q:
                         effect=self._approach(actor,p,context,center(bounds(q)),revision)
                         if effect:outcome={"state":"approach_"+need,"target":id};break
+                if effect is None and need=="thirst":
+                    refill_outcome,effect=self._refill_goal(actor,p,context,mind,revision)
+                    if refill_outcome:outcome=refill_outcome
+                if effect is None:
+                    for room in self._resource_rooms(mind,"food" if need=="hunger" else "water",p["frame"]):
+                        travel,effect=self._travel(actor,p,context,room,revision)
+                        if effect:outcome=travel;break
         if sleeping:
             home=relation(self.db,actor,"home")
             if home is None:outcome={"state":"no_home"}
@@ -202,5 +267,6 @@ class Routines:
         self.w._touch(self.w.entity(actor),revision)
         subjects={actor}
         if thought_effect:subjects.update(thought_effect["subjects"])
+        if effect:subjects.update(effect["subjects"])
         return {"op":"ordinary.routine","subjects":sorted(subjects),"before":{"minute":row["last_minute"],"state":row["state"]},
                 "after":{"minute":minute,**outcome},"action_effect":effect,"thought_effect":thought_effect}

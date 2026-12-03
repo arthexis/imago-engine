@@ -127,7 +127,7 @@ class World:
         if action in ("mind.knowledge","mind.think","mind.influence","mind.release"):
             from .thoughts import Thoughts
             return Thoughts(self).apply(op,revision)
-        if action in ("ordinary.consumable","ordinary.mobility","ordinary.present","ordinary.action","ordinary.schedule","ordinary.describe","ordinary.surface","ordinary.clearance"):
+        if action in ("ordinary.refillable","ordinary.water_source","ordinary.consumable","ordinary.mobility","ordinary.present","ordinary.action","ordinary.schedule","ordinary.describe","ordinary.surface","ordinary.clearance"):
             return Gameplay(self).apply(op,revision)
         if action=="genesis.sheet":
             return Genesis(self).apply(op,revision)

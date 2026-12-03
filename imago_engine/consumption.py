@@ -74,3 +74,78 @@ def live_items(game,actor,context):
         {"op":"ordinary.consumable","id":"food.packet","need":"hunger","portions":2,"relief":40},
         {"op":"ordinary.action","actor":actor,"context":context,"intent":{"action":"take","target":"wristwatch"},"version":1}])
     return ops
+
+
+def install_refills(db):
+    db.execute("""CREATE TABLE ordinary_refillable(
+        item TEXT PRIMARY KEY REFERENCES ordinary_consumables(item),
+        capacity INTEGER NOT NULL CHECK(capacity BETWEEN 1 AND 100))""")
+    db.execute("""CREATE TABLE ordinary_water_sources(
+        item TEXT PRIMARY KEY REFERENCES ordinary_visible(entity),
+        units INTEGER NOT NULL CHECK(units>=0))""")
+
+def configure_refill(game,op,revision):
+    id=identifier(op.get("id"))
+    if op["op"]=="ordinary.refillable":
+        if set(op)!={"op","id","capacity"}:raise Invalid("invalid refillable")
+        capacity=op["capacity"]
+        row=game.db.execute("SELECT need,portions FROM ordinary_consumables WHERE item=?",(id,)).fetchone()
+        if row is None or row["need"]!="thirst" or type(capacity) is not int or not max(1,row["portions"])<=capacity<=100:
+            raise Invalid("invalid water container capacity")
+        game.db.execute("INSERT INTO ordinary_refillable VALUES(?,?)",(id,capacity))
+        after={"capacity":capacity}
+    else:
+        if set(op)!={"op","id","units"}:raise Invalid("invalid water source")
+        units=op["units"];label=game._label(id)
+        if not label or label["portable"] or not game.g.placement(id) or type(units) is not int or not 1<=units<=10000:
+            raise Invalid("invalid fixed water source")
+        game.db.execute("INSERT INTO ordinary_water_sources VALUES(?,?)",(id,units))
+        after={"units":units}
+    game.w._touch(game.w.entity(id),revision)
+    return {"op":op["op"],"subjects":[id],"before":None,"after":after}
+
+def refill_check(game,actor,p,id):
+    from .interactions import Interactions
+    from .carrying import held
+    Interactions(game).target(actor,p,id)
+    if not game.db.execute("SELECT 1 FROM ordinary_carried WHERE item=? AND actor=?",(id,actor)).fetchone():
+        game._near(p,id)
+    if held(game.db,actor):raise Invalid("hands occupied")
+    row=game.db.execute("""SELECT r.capacity,c.portions FROM ordinary_refillable r
+        JOIN ordinary_consumables c ON c.item=r.item WHERE r.item=?""",(id,)).fetchone()
+    if row is None or row["portions"]>=row["capacity"]:raise Invalid("container cannot be refilled")
+    sources=game.db.execute("""SELECT s.item,s.units FROM ordinary_water_sources s
+        JOIN spatial_placements q ON q.entity=s.item WHERE q.frame=? AND q.plane=? AND s.units>0
+        ORDER BY s.item LIMIT 129""",(p["frame"],p["plane"])).fetchall()
+    if len(sources)>128:raise Invalid("water source search budget")
+    for source in sources:
+        try:game._near(p,source["item"])
+        except Invalid:continue
+        return row,source
+    raise Invalid("no accessible water source")
+
+def refill(game,actor,p,id,revision):
+    row,source=refill_check(game,actor,p,id)
+    units=min(row["capacity"]-row["portions"],source["units"])
+    game.db.execute("UPDATE ordinary_consumables SET portions=portions+? WHERE item=?",(units,id))
+    game.db.execute("UPDATE ordinary_water_sources SET units=units-? WHERE item=?",(units,source["item"]))
+    for subject in (id,source["item"]):game.w._touch(game.w.entity(subject),revision)
+    return {"op":"ordinary.refill","subjects":[actor,id,source["item"]],
+            "before":{"portions":row["portions"],"source_units":source["units"]},
+            "after":{"portions":row["portions"]+units,"source_units":source["units"]-units},"source":source["item"]}
+
+def live_refills(game):
+    """One-time authored resource knowledge and a finite landing water dispenser."""
+    from .genesis_fixture import create,place
+    return [
+        create("water.dispenser","object"),
+        place("water.dispenser","landing",[1,1,0],[.35,.35,.8],solid=False,size=400),
+        {"op":"ordinary.present","id":"water.dispenser","label":"Water dispenser","portable":False},
+        {"op":"ordinary.describe","id":"water.dispenser","description":"A dispenser for filling water bottles.","profile":"none","response":None},
+        {"op":"ordinary.water_source","id":"water.dispenser","units":24},
+        {"op":"ordinary.refillable","id":"water.bottle","capacity":3},
+        {"op":"mind.knowledge","mind":"neighbor.mind","subject":"living","label":"Living room",
+         "facts":[{"property":"food","value":"Food may be found in the living room."},{"property":"water","value":"A water bottle is usually in the living room."}]},
+        {"op":"mind.knowledge","mind":"neighbor.mind","subject":"landing","label":"Landing",
+         "facts":[{"property":"water_source","value":"The landing has a water dispenser."}]},
+    ]

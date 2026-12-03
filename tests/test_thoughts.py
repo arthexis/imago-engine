@@ -73,6 +73,8 @@ class ThoughtTest(unittest.TestCase):
                     install(w.db)
                     w.db.execute("INSERT INTO mind_known_subjects SELECT mind,subject,label,facts FROM mind_stack WHERE subject<>mind")
                     w.db.execute("INSERT INTO mind_thoughts VALUES('sleeper.mind','concept.night',1)")
+                    w.db.execute("DROP TABLE ordinary_refillable")
+                    w.db.execute("DROP TABLE ordinary_water_sources")
                     w.db.execute("DROP TABLE ordinary_consumables")
                     w.db.execute("DROP TABLE simulation_profile")
                     w.db.execute("DROP TABLE ordinary_item_slots")

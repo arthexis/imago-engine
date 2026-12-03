@@ -155,6 +155,9 @@ class Gameplay:
     def apply(self,op,revision):
         """Called only inside a World ledger transaction."""
         if not self.db.in_transaction:raise Invalid("gameplay requires world transaction")
+        if op.get("op") in ("ordinary.refillable","ordinary.water_source"):
+            from .consumption import configure_refill
+            return configure_refill(self,op,revision)
         if op.get("op")=="ordinary.consumable":
             from .consumption import configure
             return configure(self,op,revision)
@@ -221,6 +224,10 @@ class Gameplay:
             id=identifier(intent["target"]);q,label=self._near(p,id);subjects.add(id)
             outcome["object"]={"id":id,"label":label["label"],"kind":self.w.entity(id)["kind"]}
             if self.w.entity(id)["kind"]=="door":outcome["object"]["open"]=known(self.w.entity(id),"space","traversable") is True
+        elif action=="refill" and set(intent)=={"action","target"}:
+            from .consumption import refill
+            id=identifier(intent["target"]);effect=refill(self,actor,p,id,revision)
+            outcome.update({"item":id,"message":"You refill the bottle.","portions":effect["after"]["portions"]})
         elif action in ("eat","drink") and set(intent)=={"action","target"}:
             from .consumption import consume
             id=identifier(intent["target"]);effect=consume(self,actor,p,id,action,revision)

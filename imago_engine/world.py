@@ -104,6 +104,9 @@ class World:
         if not isinstance(op,dict):
             raise Invalid("invalid operation")
         action = op.get("op")
+        if action in ("fate.premonition","fate.compare"):
+            from .premonitions import Premonitions
+            return Premonitions(self).apply(op,revision)
         if action in ("time.advance","life.tick"):
             from .physiology import Physiology
             service=Physiology(self)

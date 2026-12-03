@@ -11,6 +11,8 @@ on:
       - 'imago_engine/dialogue.py'
       - 'imago_engine/thoughts.py'
       - 'imago_engine/physiology.py'
+      - 'imago_engine/premonitions.py'
+      - 'tests/test_premonitions.py'
       - 'tests/test_physiology.py'
       - 'tests/test_thoughts.py'
       - 'tests/test_dialogue.py'

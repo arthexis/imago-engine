@@ -4,6 +4,7 @@ on:
     paths:
       - 'imago_engine/**'
       - 'tests/test_semantic.py'
+      - 'tests/test_compiler.py'
       - '.github/workflows/p1-semantic.yml'
 permissions:
   contents: read
@@ -13,9 +14,11 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - run: python3 -m unittest discover -s tests -p test_semantic.py -v
+      - run: python3 -m unittest discover -s tests -p 'test_*.py' -v
       - run: |
           d=$(mktemp -d)
           python3 -m imago_engine --world "$d/world.db" seed
           python3 -m imago_engine --world "$d/world.db" inspect door.north
           python3 -m imago_engine --world "$d/world.db" history door.north
+          python3 -m imago_engine --world "$d/world.db" propose "reduce integrity of door to 0.7"
+          python3 -m imago_engine --world "$d/world.db" propose "make lock brittle enough to break by hand"

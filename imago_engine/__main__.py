@@ -1,6 +1,9 @@
-"""Local authoring prototype; not a natural-language compiler or remote endpoint."""
+"""Local authoring prototype with a bounded controlled-language preview."""
 import argparse
 import json
+from pathlib import Path
+from .compiler import propose
+from .library import Library
 from .world import World
 from .ontology import ARCANA,PRACTICES,property_value
 
@@ -12,10 +15,13 @@ def main():
     sub.add_parser("seed")
     inspect=sub.add_parser("inspect"); inspect.add_argument("id",nargs="?")
     history=sub.add_parser("history");history.add_argument("id",nargs="?")
+    preview=sub.add_parser("propose");preview.add_argument("intent");preview.add_argument("--library")
     a=p.parse_args()
     if a.op=="vocabulary":
         print(json.dumps({"arcana":ARCANA,"practices":PRACTICES},indent=2))
         return
+    if a.op=="propose" and (not Path(a.world).is_file() or (a.library and not Path(a.library).is_file())):
+        p.error("propose requires existing world and optional library databases")
     w=World(a.world)
     try:
         if a.op=="seed":
@@ -31,6 +37,12 @@ def main():
                 {"op":"link","source":"lock","kind":"part_of","target":"door.north"},
                 {"op":"link","source":"key","kind":"operates","target":"lock"},
             ],role="operator")
+        elif a.op=="propose":
+            library=Library(a.library) if a.library else None
+            try:
+                result=propose(w,a.intent,library)
+            finally:
+                if library: library.close()
         elif a.op=="inspect":
             result={"revision":w.revision,"entity":w.entity(a.id),"relations":w.relations(a.id)} if a.id else {"revision":w.revision,"entities":w.entities()}
         else:

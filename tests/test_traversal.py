@@ -84,7 +84,7 @@ class TraversalTest(unittest.TestCase):
         with self.assertRaisesRegex(Invalid,"source aperture"):self.travel("remote")
         self.move("approach",[3,2,0])
         self.commit("wide",[place("sleeper.body","bedroom",[3,1.9,0],[.6,1.1,1.75],layer="inhabitants")])
-        with self.assertRaisesRegex(Invalid,"source aperture"):self.travel("wide")
+        with self.assertRaisesRegex(Invalid,"source aperture"):self.travel("wide.denied")
         with self.assertRaises(Invalid):self.w.commit("player","player",self.w.revision,[{"op":"geometry.move","id":"sleeper.body","position":[2,2,0]}],role="player")
     def test_exact_sweep(self):
         a=((0,0,0),(10,10,10))

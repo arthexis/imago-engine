@@ -1,7 +1,7 @@
 """Reviewed Genesis 1967 scenario, not a general social AI or historical claim."""
 import json
 from .ontology import Invalid,property_value
-from .geometry import vector,contains
+from .geometry import vector,contains,dump
 from .genesis_fixture import create,place,frame,gate,portal
 from .carrying import slot_for,held
 from .gameplay import Gameplay,bounds,known,MAX_ITEMS
@@ -28,6 +28,68 @@ def state(db):
 
 def minute(db):return db.execute("SELECT minute FROM simulation_clock").fetchone()[0]
 
+# The technical seed is immutable after play begins. This one-time authoring
+# expansion is deliberately restricted to the exact fresh seed dimensions.
+LAYOUT_HEIGHTS={"building":10,"bedroom":8,"living":8,"landing":10}
+BASE_BOUNDS={"building":[12,6,3],"bedroom":[4,5,3],"living":[5,5,3],"landing":[3,5,3]}
+# Door coordinates are metric lower corners; event anchors follow these.
+DOOR_POSITIONS=((2.8,2),(0,6),(2.8,6))
+# Furnishings are canonical objects, not decorative collision mismatches.
+FURNISHINGS=(
+    ("study.desk","bedroom",[2,6,0],[1.6,.7,.75],"Desk","A modest wooden writing desk."),
+    ("study.shelf","bedroom",[.3,6,0],[.5,1.4,1.7],"Bookshelf","Academic books and paper folders."),
+    ("living.sofa","living",[.5,3.5,0],[1.4,.8,.8],"Sofa","A small upholstered sofa."),
+    ("living.radio","living",[3.7,3.5,0],[.4,.3,.4],"Radio","A wooden-cased tabletop radio."),
+    ("kitchen.counter","living",[.3,6.4,0],[2.1,.6,.85],"Kitchen counter","An enamel sink and a worktop. The tap is dry."),
+    ("kitchen.stove","living",[.3,5.4,0],[.7,.65,.85],"Stove","A simple gas stove."),
+    ("bath.toilet","living",[3.8,6,0],[.65,.75,.75],"Toilet","A white porcelain toilet; the cistern is empty."),
+    ("bath.sink","living",[3.2,6.8,0],[.55,.5,.85],"Washbasin","A porcelain basin with a dry tap."),
+)
+
+def expand_layout(w,revision):
+    from .geometry import Geometry
+    g=Geometry(w)
+    if w.revision!=1 or any(g.frame(id)["upper"]!=upper for id,upper in BASE_BOUNDS.items()):
+        raise Invalid("1967 layout requires the exact fresh apartment seed")
+    effects=[]
+    for id,h in LAYOUT_HEIGHTS.items():
+        before=g.frame(id);upper=[before["upper"][0],h,3]
+        w.db.execute("UPDATE spatial_frames SET upper_mm=?,provenance=? WHERE id=?",
+                     (dump(vector(upper)),"genesis.1967.layout.v2",id))
+        g._sync(w.entity(id),{"dimensions":upper},revision,adopt=False)
+        effects.append({"op":"geometry.frame.expand","subjects":[id],"before":before,"after":g.frame(id)})
+    return effects
+
+def layout_operations():
+    ops=[]
+    for room,width,h in (("bedroom",4,8),("living",5,8),("landing",3,10)):
+        ops.extend([place(room+".wall.north",room,[0,h-.2,0],[width,.2,2.8],layer="architecture"),
+                    place(room+".ceiling",room,[0,0,2.8],[width,h,.2],layer="overhead")])
+    for room,x in (("bedroom",0),("bedroom",3.8),("living",4.8)):
+        ops.append(place(f"{room}.wall.{int(x*10)}.b",room,[x,3,0],[.2,4.8,2.8],layer="architecture"))
+    def wall(id,room,pos,dim):
+        ops.extend([create(id,"wall"),place(id,room,pos,dim,layer="architecture")])
+    # Interior partitions: openings one tile wide, no fictitious door portals.
+    wall("study.partition.left","bedroom",[.2,4.8,0],[.8,.2,2.8])
+    wall("study.partition.right","bedroom",[2,4.8,0],[1.8,.2,2.8])
+    wall("kitchen.partition.left","living",[0,4.8,0],[1,.2,2.8])
+    wall("kitchen.partition.middle","living",[2,4.8,0],[1,.2,2.8])
+    wall("bath.partition.right","living",[4,4.8,0],[.8,.2,2.8])
+    wall("bath.partition.side","living",[2.8,5,0],[.2,2.8,2.8])
+    wall("living.shared.wall","living",[0,5,0],[.2,2.8,2.8])
+    # Corridor sides have paired recesses at y=2 and y=6.
+    for x,side in ((0,"west"),(2.8,"east")):
+        for i,(y,h) in enumerate(((.2,1.8),(3,3),(7,2.8))):
+            wall("landing."+side+"."+str(i),"landing",[x,y,0],[.2,h,2.8])
+    for id,room,pos,dim,label,description in FURNISHINGS:
+        ops.extend([create(id,"object"),place(id,room,pos,dim,solid=id!="living.radio"),
+                    {"op":"ordinary.present","id":id,"label":label,"portable":False},
+                    {"op":"ordinary.describe","id":id,"description":description,"profile":"none","response":None}])
+    ops.append(place("terminal","bedroom",[2.8,6.1,0],[.3,.3,.25],solid=False,size=100))
+    # Typewriter sits on desk at the true surface height.
+    ops[-1]["position"][2]=.75
+    return ops
+
 def setup(w,op,revision):
     if set(op)!={"op","actor","context"} or op["actor"]!=RESIDENT or state(w.db):
         raise Invalid("invalid period setup")
@@ -36,7 +98,8 @@ def setup(w,op,revision):
     if minute(w.db)!=0 or w.db.execute("SELECT 1 FROM entities WHERE id='wristwatch'").fetchone():
         raise Invalid("1967 demo requires a fresh world")
     game=Gameplay(w);game._body(RESIDENT,op["context"])
-    ops=live_items(game,RESIDENT,op["context"])
+    effects=expand_layout(w,revision)
+    ops=layout_operations()+live_items(game,RESIDENT,op["context"])
     for v in ops:
         if v.get("id")=="water.bottle" and v["op"]=="ordinary.present":v["label"]="Thermos"
         if v.get("id")=="water.bottle" and v["op"]=="ordinary.describe":v["description"]="An old plastic thermos, with a screw cap."
@@ -50,7 +113,7 @@ def setup(w,op,revision):
     # Neighbor is a guest; no authoring of unrestricted access to the resident's supplies.
     ops.extend(v for v in extra if v["op"]!="mind.knowledge")
     ops.extend([
-        place("neighbor.body","landing",[1,2,0],[.6,.6,1.75],layer="inhabitants"),
+        place("neighbor.body","landing",[2,2,0],[.6,.6,1.75],layer="inhabitants"),
         place("crate","bedroom",[2,3,0],[.65,.5,.6],size=300),
         {"op":"ordinary.describe","id":"terminal","description":"A manual typewriter with a sheet of paper in its carriage.","profile":"none","response":None},
         {"op":"ordinary.describe","id":"neighbor.body","description":"A neighbor from one of the apartments along the corridor.","profile":"person.greeting.v1","response":"Did you hear anything unusual last night?"},
@@ -60,23 +123,23 @@ def setup(w,op,revision):
          "facts":[{"property":"water","value":"The building pipes have been failing. I keep drinking water in a glass jug."}]},
         {"op":"unlink","source":"neighbor.actor","kind":"home","target":"bedroom"},
         create("stairs.lower","area"),frame("stairs.lower",None,[0,0,0],[3,2,3]),
-        gate(STAIRS,True),place(STAIRS,"landing",[1,3.7,0],[.5,.1,2.2],layer="architecture",solid=False),
+        gate(STAIRS,True),place(STAIRS,"landing",[1,8.7,0],[.5,.1,2.2],layer="architecture",solid=False),
         {"op":"link","source":STAIRS,"kind":"destination","target":"stairs.lower"},
-        portal(STAIRS,"landing","stairs.lower",[1,3,0],[2,4.8,2.2],[1,0,0],[2,1.8,2.2],bidirectional=False),
+        portal(STAIRS,"landing","stairs.lower",[1,8,0],[2,9.8,2.2],[1,0,0],[2,1.8,2.2],bidirectional=False),
         {"op":"ordinary.present","id":STAIRS,"label":"Stairs","portable":False},
         {"op":"ordinary.describe","id":STAIRS,"description":"A flight of concrete stairs descends to the floor below.","profile":"none","response":None},
-        create("lift.broken","object"),place("lift.broken","landing",[0,4.4,0],[.8,.2,2],solid=False),
+        create("lift.broken","object"),place("lift.broken","landing",[0,9.4,0],[.8,.2,2],solid=False),
         {"op":"ordinary.present","id":"lift.broken","label":"Elevator","portable":False},
         {"op":"ordinary.describe","id":"lift.broken","description":"An out-of-service elevator. A paper notice is taped to its metal doors.","profile":"none","response":None},
     ])
-    for i in range(1,5):
+    for i,(x,y) in enumerate(DOOR_POSITIONS,1):
         id="apartment.door."+str(i)
-        ops.extend([gate(id),place(id,"landing",[2.8,.3+(i-1),0],[.2,.8,2.2],layer="architecture",solid=False),
+        ops.extend([gate(id),place(id,"landing",[x,y,0],[.2,1,2.2],layer="architecture",solid=True),
             {"op":"ordinary.present","id":id,"label":"Apartment door","portable":False},
             {"op":"ordinary.describe","id":id,"description":"The neighbor's apartment." if i==1 else "A closed apartment door.","profile":"none","response":None}])
     for id,label,mass,pos,dim,capacity,room in (
         ("water.glass","Drinking glass",.15,[2.5,3,0],[.08,.08,.12],1,"living"),
-        (JUG,"Gallon jug",.25,[1,2,0],[.2,.2,.3],15,"landing")):
+        (JUG,"Gallon jug",.25,[2,2,0],[.2,.2,.3],15,"landing")):
         ops.extend([create(id,"object",properties={"matter":{"mass":property_value("known",mass,"fixture")}}),
             place(id,room,pos,dim,solid=False,size=200 if id==JUG else 50),
             {"op":"ordinary.present","id":id,"label":label,"portable":True},
@@ -86,7 +149,6 @@ def setup(w,op,revision):
     ops.extend([{"op":"mind.knowledge","mind":"neighbor.mind","subject":"apartment.door.1","label":"Home",
                  "facts":[{"property":"identity","value":"My apartment is across the corridor."}]},
                 {"op":"ordinary.action","actor":VISITOR,"context":npc_context(game),"intent":{"action":"take","target":JUG},"version":1}])
-    effects=[]
     for v in ops:
         c=w._apply(v,revision)
         if c:effects.append(c)

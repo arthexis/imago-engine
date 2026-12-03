@@ -162,7 +162,7 @@ class ImagoContextClient
         raise "bad period state" unless period_fields
         period_values=period_fields[1].split.map{|v|v.to_i}
         period_values[0,6].each_slice(3) do |mid,x,y|
-          raise "bad period item" unless mid==0 ? [x,y]==[0,0] : (x>=5 && x<10 && y>=3 && y<8)
+          raise "bad period item" unless mid==0 ? [x,y]==[0,0] : (x>=5 && x<10 && y>=3 && y<(@period ? 13 : 8))
         end
         raw=raw[0...period_fields.begin(0)]
       end
@@ -171,7 +171,7 @@ class ImagoContextClient
         raise "bad refill state" unless refill_fields
         refill_values=refill_fields.captures.map{|v|v.to_i}
         mid,x,y,action=refill_values
-        raise "bad dispenser cell" unless mid==0 ? [x,y]==[0,0] : ((@period ? mid==2 && x>=5 && x<10 : mid==3 && x>=5 && x<8) && y>=3 && y<8)
+        raise "bad dispenser cell" unless mid==0 ? [x,y]==[0,0] : ((@period ? mid==2 && x>=5 && x<10 : mid==3 && x>=5 && x<8) && y>=3 && y<(@period ? 13 : 8))
         raw=raw[0...refill_fields.begin(0)]
       end
       if @supplies
@@ -179,7 +179,7 @@ class ImagoContextClient
         raise "bad supply state" unless supply_fields
         supply_values=supply_fields[1].split.map{|v|v.to_i}
         supply_values.each_slice(3) do |mid,x,y|
-          raise "bad supply cell" unless mid==0 ? [x,y]==[0,0] : (x>=5 && x<10 && y>=3 && y<8)
+          raise "bad supply cell" unless mid==0 ? [x,y]==[0,0] : (x>=5 && x<10 && y>=3 && y<(@period ? 13 : 8))
         end
         raw=raw[0...supply_fields.begin(0)]
       end
@@ -188,7 +188,7 @@ class ImagoContextClient
         raise "bad live state" unless live_fields
         live_values=live_fields.captures.map{|v|v.to_i}
         minute,nm,nx,ny,ns=live_values
-        raise "bad NPC state" unless minute<=1000000000000 && (nm==0 ? [nx,ny,ns]==[0,0,0] : (nx>=5000 && nx<10000 && ny>=3000 && ny<8000))
+        raise "bad NPC state" unless minute<=1000000000000 && (nm==0 ? [nx,ny,ns]==[0,0,0] : (nx>=5000 && nx<10000 && ny>=3000 && ny<(@period ? 13000 : 8000)))
         raw=raw[0...live_fields.begin(0)]
       end
       if @manipulation
@@ -203,14 +203,14 @@ class ImagoContextClient
         raise "bad carrying state" unless extra
         extra_values=extra.captures.map{|v|v.to_i}
         raw=raw[0...extra.begin(0)]
-        raise "bad crate state" unless extra_values[2]<17 && extra_values[3]<13 &&
+        raise "bad crate state" unless extra_values[2]<17 && extra_values[3]<(@period ? 16 : 13) &&
           (extra_values[1]>0 || extra_values[2,2]==[0,0]) && !(extra_values[0]==1 && extra_values[1]>0)
       end
       p=pattern.match(raw)
-      raise "bad map state" unless p && p[2].to_i<17 && p[3].to_i<13
+      raise "bad map state" unless p && p[2].to_i<17 && p[3].to_i<(@period ? 16 : 13)
       map=p.captures.map{|v|v.to_i}
       if @extended
-        raise "bad book state" unless map[8]<17 && map[9]<13 && ((map[5]==0 && map[7,4]==[0,0,0,0]) || (map[5]==1 && map[7]>0))
+        raise "bad book state" unless map[8]<17 && map[9]<(@period ? 16 : 13) && ((map[5]==0 && map[7,4]==[0,0,0,0]) || (map[5]==1 && map[7]>0))
       end
       map.concat(extra_values) if @carrying
       map.concat(chair_values) if @manipulation

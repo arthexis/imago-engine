@@ -43,3 +43,25 @@ deferred. Physical controller/TV validation remains separate.
 The glass jug also offers Fill a glass when both vessels are physically accessible. A confirmed pour uses the same refill resolver and plays a short inclined-jug sprite animation. This is a discrete water transfer, not rigid-body fluid dynamics.
 
 Until a period-specific prehistory authoring pass, Postcognition before the 09:00 bootstrap is indeterminate rather than exposing the old technical seed's placeholder history.
+
+## Layout v2 — four apartments and modest modernist interior
+
+The new production geometry is a 3 x 10 m corridor with two opposed pairs:
+resident entrance and neighbor at y=2, two closed doors at y=6. Elevator
+and descending stairs are at the far end (y=9). Exactly three additional
+apartment doors. The player still cannot access them or the lower floor.
+The neighbor starts on the opposite side and crosses the corridor to knock.
+The two native interior maps now span 4 x 8 and 5 x 8 m: bedroom/study and
+living-dining/kitchen/bath. Internal partitions have physical openings;
+service is represented by the kitchen worktop, not a separate accessible
+patio. A desk, bookshelves, sofa, radio, gas stove, dry sink and toilet are
+inspectable period props; no new radio/cooking/plumbing behavior. The
+original portal locations and water-visit behavior are retained. The
+one-time expansion is guarded to the exact fresh technical seed revision;
+no live frame-resize API or migration of an existing played period save.
+Production maps use original terrazzo, wood and checkerboard tiles, plaster
+walls, dark exterior, and shaded furniture sprites. Legacy acceptance
+maps retain their dimensions and event catalog. Reference: UNAM thesis,
+figures 12 and 14, https://tesiunamdocumentos.dgb.unam.mx/ptd2025/ene_mar/0866107/0866107_A7.pdf
+and Jácome Moreno, Anales IIE (2009), doi:10.22201/iie.18703062e.2009.95.2398.
+The floor plan is an original compact game adaptation, not a reproduction.

@@ -30,6 +30,17 @@ class PeriodTest(unittest.TestCase):
         self.n+=1;return self.game.execute("a."+str(self.n),"sleeper.actor",self.w.revision,{"action":action,"target":target},context=self.ctx,role="adapter")
     def doorway(self):
         self.commit([place("sleeper.body","living",[4,2,0],[.6,.6,1.75],layer="inhabitants")])
+    def test_long_corridor_and_interior(self):
+        self.assertEqual(self.game.g.frame("landing")["upper"],[3,10,3])
+        self.assertEqual(self.game.g.frame("bedroom")["upper"],[4,8,3])
+        self.assertEqual(self.game.g.frame("living")["upper"],[5,8,3])
+        self.assertEqual(self.game.g.placement("apartment.door.1")["position"],[2.8,2,0])
+        self.assertEqual(self.game.g.placement("apartment.door.2")["position"],[0,6,0])
+        self.assertEqual(self.game.g.placement("apartment.door.3")["position"],[2.8,6,0])
+        self.assertEqual(self.w.db.execute("SELECT COUNT(*) FROM entities WHERE id LIKE 'apartment.door.%'").fetchone()[0],3)
+        self.assertEqual(self.game.g.placement("terminal")["frame"],"bedroom")
+        self.assertEqual(self.game.g.placement("neighbor.body")["position"],[2,2,0])
+        self.assertEqual(self.game.g.placement("stairs.exit")["position"][1],8.7)
     def test_period_props_and_refusal(self):
         self.assertEqual(state(self.w.db)["year"],1967)
         self.assertEqual(self.game._label("terminal")["label"],"Typewriter")

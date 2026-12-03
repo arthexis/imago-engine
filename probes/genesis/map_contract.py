@@ -30,22 +30,43 @@ for room in ROOMS:
     EVENTS[room].extend([(id,1,3,sprite,True) for id,sprite in zip(PERIOD_ITEMS,("Glass","GallonJug"))])
 EVENTS["landing"].extend([(id,2,i,"Door",True) for i,id in enumerate(PERIOD_FIXED[:4])])
 EVENTS["landing"].extend([("stairs.exit",1,4,"Stairs",True),("lift.broken",0,4,"Elevator",True)])
+PERIOD_ROOMS={"bedroom":(1,4,8),"living":(2,5,8),"landing":(3,3,10)}
+PERIOD_HEIGHT=16
+PERIOD_EVENTS={room:list(events) for room,events in EVENTS.items()}
+# Preserve legacy event IDs only in the technical build. Production map13
+# binds IDs generated from this catalog, never guesses targets by sprite.
+PERIOD_EVENTS["landing"]=[e for e in PERIOD_EVENTS["landing"] if e[0] not in PERIOD_FIXED]
+PERIOD_EVENTS["landing"].extend([
+    ("apartment.door.1",3,2,"Door",True),
+    ("apartment.door.2",-1,6,"Door",True),
+    ("apartment.door.3",3,6,"Door",True),
+    ("stairs.exit",1,9,"Stairs",True),("lift.broken",0,9,"Elevator",True)])
+PERIOD_EVENTS["living"]=[e for e in PERIOD_EVENTS["living"] if e[0]!="terminal"]
+PERIOD_EVENTS["bedroom"].append(("terminal",3,6,"Typewriter",True))
+from imago_engine.period1967 import FURNISHINGS
+for id,room,pos,dim,label,description in FURNISHINGS:
+    # Use the lower corner for the interaction anchor; avoid shared event
+    # tiles with the typewriter, other small objects and the doorway.
+    sprite={"study.desk":"Desk","study.shelf":"Bookshelf","living.sofa":"Sofa","living.radio":"Radio",
+            "kitchen.counter":"Counter","kitchen.stove":"Stove","bath.toilet":"Toilet","bath.sink":"Sink"}[id]
+    PERIOD_EVENTS[room].append((id,int(pos[0]+.5),int(pos[1]+.5),sprite,True))
 DOORS=("door.bedroom","door.entrance")
 MOVES={"up":(0,-1),"down":(0,1),"left":(-1,0),"right":(1,0)}
 STANCES=("standing","crouched","seated","lying")
 def snapshot(game,actor,context,*,extended=False,carrying=False,manipulation=False,live=False,supplies=False,refills=False,period=False):
+    rooms=PERIOD_ROOMS if period else ROOMS;events=PERIOD_EVENTS if period else EVENTS
     with game.w.tx():
         p=game._body(actor,context);room=p["frame"]
         posture=stance(game.db,p["entity"])
         if not extended and posture!="standing":raise Invalid("native fixture posture unsupported")
-        if room not in ROOMS or (posture in ("standing","crouched") and p["position"][2]!=0):raise Invalid("unsupported native map placement")
+        if room not in rooms or (posture in ("standing","crouched") and p["position"][2]!=0):raise Invalid("unsupported native map placement")
         x,y,z=vector(p["position"])
         if posture in ("standing","crouched") and (x%1000 or y%1000):raise Invalid("native fixture requires grid-aligned actor")
-        mid,w,h=ROOMS[room]
+        mid,w,h=rooms[room]
         if posture in ("seated","lying"):
             from imago_engine.postures import Postures
             support=Postures(game).state(p)["support"]
-            anchors=[(ex,ey) for eid,ex,ey,_,_ in EVENTS[room] if eid==support]
+            anchors=[(ex,ey) for eid,ex,ey,_,_ in events[room] if eid==support]
             if manipulation and support=="chair":
                 q=game.g.placement("chair");sx,sy,_=vector(q["position"]);anchors=[((sx+500)//1000,(sy+500)//1000)]
             if len(anchors)!=1:raise Invalid("unsupported native posture anchor")
@@ -66,8 +87,8 @@ def snapshot(game,actor,context,*,extended=False,carrying=False,manipulation=Fal
             from imago_engine.surfaces import Surfaces
             location=[0,0,0,0]
             if book is not None:
-                if book["frame"] not in ROOMS:raise Invalid("unsupported native book frame")
-                bm,bw,bh=ROOMS[book["frame"]];bx,by,bz=vector(book["position"])
+                if book["frame"] not in rooms:raise Invalid("unsupported native book frame")
+                bm,bw,bh=rooms[book["frame"]];bx,by,bz=vector(book["position"])
                 bx=(bx+500)//1000;by=(by+500)//1000
                 if not 0<=bx<bw or not 0<=by<bh:raise Invalid("unsupported native book cell")
                 support=Surfaces(game).support("book")
@@ -81,8 +102,8 @@ def snapshot(game,actor,context,*,extended=False,carrying=False,manipulation=Fal
             crate=game.g.placement("crate") if game._label("crate") else None
             loc=[0,0,0]
             if crate is not None:
-                if crate["frame"] not in ROOMS:raise Invalid("unsupported native crate frame")
-                cm,cw,ch=ROOMS[crate["frame"]];cx,cy,cz=vector(crate["position"])
+                if crate["frame"] not in rooms:raise Invalid("unsupported native crate frame")
+                cm,cw,ch=rooms[crate["frame"]];cx,cy,cz=vector(crate["position"])
                 cx=(cx+500)//1000;cy=(cy+500)//1000
                 if not 0<=cx<cw or not 0<=cy<ch or cz!=0:raise Invalid("unsupported native crate location")
                 loc=[cm,cx+OX,cy+OY]
@@ -91,7 +112,7 @@ def snapshot(game,actor,context,*,extended=False,carrying=False,manipulation=Fal
             chair=game.g.placement("chair")
             if chair is None or chair["frame"]!="living":raise Invalid("unsupported native chair frame")
             cx,cy,cz=vector(chair["position"]);cx=(cx+500)//1000;cy=(cy+500)//1000
-            if not 0<=cx<ROOMS["living"][1] or not 0<=cy<ROOMS["living"][2] or cz!=0:raise Invalid("unsupported native chair location")
+            if not 0<=cx<rooms["living"][1] or not 0<=cy<rooms["living"][2] or cz!=0:raise Invalid("unsupported native chair location")
             result["extension"].extend([cx+OX,cy+OY])
         if live:
             from imago_engine.simulation import Simulation
@@ -139,8 +160,8 @@ def move_intent(game,actor,context,direction):
 def wire(s):
     base="MAP {map} {x} {y} {a} {b} {book}".format(a=s["doors"][0],b=s["doors"][1],**s)
     return base+(" "+" ".join(map(str,s["extension"])) if "extension" in s else "")
-def floor_cells(world,room):
-    g=Geometry(world);t=Traversal(world);_,w,h=ROOMS[room];result=set()
+def floor_cells(world,room,*,period=False,architecture_only=False):
+    g=Geometry(world);t=Traversal(world);_,w,h=(PERIOD_ROOMS if period else ROOMS)[room];result=set()
     d=vector([.6,.6,1.75])
     for y in range(h):
         for x in range(w):
@@ -152,6 +173,7 @@ def floor_cells(world,room):
             blocked=False
             for id,obstacle in t._obstacles(room,"physical",b,"sleeper.body"):
                 if world.entity(id)["kind"] in ("body","door","iris"):continue
+                if architecture_only and g.placement(id)["layer"]!="architecture":continue
                 if world.db.execute("SELECT 1 FROM ordinary_visible WHERE entity=? AND portable=1",(id,)).fetchone() or world.db.execute("SELECT 1 FROM ordinary_mobility WHERE item=?",(id,)).fetchone():continue
                 if overlaps(b,obstacle):blocked=True;break
             if not blocked:result.add((x+OX,y+OY))

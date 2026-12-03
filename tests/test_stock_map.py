@@ -25,7 +25,7 @@ class StockMapTest(unittest.TestCase):
                 self.assertIn(b"map\n",send("sync","map13",0))
                 self.assertEqual(state(w.db)["year"],1967)
                 responses=[]
-                for _ in range(4):
+                for _ in range(5):
                     clock[0]+=2
                     responses.append(send("pulse","map13"))
                 self.assertTrue(any(b"AUDIO restful knock" in q for q in responses))

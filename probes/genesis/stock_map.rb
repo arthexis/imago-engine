@@ -12,7 +12,11 @@ module ImagoApartment
     def carrying?;@confirmed && @confirmed.size>=15;end
     def manipulation?;@confirmed && @confirmed.size>=17;end
     def live?;@confirmed && @confirmed.size>=22;end
-    def supplies?;@confirmed && @confirmed.size==31;end
+    def supplies?;@confirmed && @confirmed.size>=31;end
+    def refills?;@confirmed && @confirmed.size==35;end
+    USE_NAMES=%w[None Eating Drinking Refilling]
+    def using_item?;(@player_use_frames || 0)>0;end
+    def player_use_pattern;using_item? ? [0,1,2,1][(@player_use_frames/5)%4] : nil;end
     SUPPLY_IDS=%w[wristwatch water.bottle food.packet]
     SUPPLY_SPRITES=%w[Wristwatch WaterBottle FoodPacket]
     def minute;live? ? @confirmed[17] : nil;end
@@ -42,10 +46,24 @@ module ImagoApartment
       return unless extended? && $game_map.map_id==@confirmed[0]
       names=%w[Resident ResidentCrouched ResidentSeated ResidentLying]
       graphic=hand_loaded? ? "$ImagoResidentCarrying" : "$Imago"+names[@confirmed[6]]
+      if using_item?
+        graphic="$ImagoResident"+USE_NAMES[@player_use]
+        @player_use_frames-=1
+      end
       $game_player.set_graphic(graphic,0) unless $game_player.character_name==graphic
       $game_map.events.each_value do |event|
         id=IMAGO_EVENTS[[$game_map.map_id,event.id]]
-        if SUPPLY_IDS.include?(id)
+        if id=="water.dispenser"
+          shown=refills? && @confirmed[31]==$game_map.map_id
+          event.instance_variable_set(:@imago_hidden,!shown)
+          if shown
+            nx,ny=@confirmed[32,2]
+            event.moveto(nx,ny) if [event.x,event.y]!=[nx,ny]
+            event.set_graphic("$ImagoWaterDispenser",0) unless event.character_name=="$ImagoWaterDispenser"
+          else
+            event.set_graphic("",0) unless event.character_name.empty?
+          end
+        elsif SUPPLY_IDS.include?(id)
           index=SUPPLY_IDS.index(id)
           shown=supplies? && @confirmed[22+index*3]==$game_map.map_id
           event.instance_variable_set(:@imago_hidden,!shown)
@@ -79,6 +97,16 @@ module ImagoApartment
             event.instance_variable_set(:@imago_display_position,display)
             event.instance_variable_set(:@imago_render_offset,[(display[0]-tx)*32,(display[1]-ty)*32])
             graphic="$Imago"+%w[Person PersonCrouched PersonSeated PersonLying][@confirmed[21]]
+            if refills? && @confirmed[34]>0 && @npc_use_minute!=minute
+              @npc_use_minute=minute;@npc_use=@confirmed[34];@npc_use_frames=40
+            end
+            if (@npc_use_frames || 0)>0 && @confirmed[34]==@npc_use
+              graphic="$ImagoPerson"+USE_NAMES[@npc_use]
+              event.instance_variable_set(:@imago_walk_pattern,[0,1,2,1][(@npc_use_frames/5)%4])
+              @npc_use_frames-=1
+            else
+              @npc_use_frames=0
+            end
             event.set_graphic(graphic,0) unless event.character_name==graphic
           else
             event.set_graphic("",0) unless event.character_name.empty?
@@ -114,10 +142,15 @@ module ImagoApartment
       end
     end
     def install(client)
-      @client=client;@blocked=false;@pending=nil;@confirmed=nil;@interrupted=false;@quick_drop=false;@grip=nil;@pulse_frames=0
+      @client=client;@blocked=false;@pending=nil;@confirmed=nil;@interrupted=false;@quick_drop=false;@grip=nil;@pulse_frames=0;@player_use_frames=0;@npc_use_frames=0;@npc_use_minute=nil
       ImagoContext.client=client
       ImagoContext.event_targets=IMAGO_EVENTS
-      ImagoContext.on_result=lambda{|target,revision|project(client.map_state)}
+      ImagoContext.on_result=lambda do |target,revision|
+        ok=project(client.map_state)
+        if ok && refills? && client.state=="message" && %w[eat drink refill].include?(client.last_verb) && @player_use_revision!=revision
+          @player_use_revision=revision;@player_use=%w[eat drink refill].index(client.last_verb)+1;@player_use_frames=40
+        end
+      end
       @client.sync_map
     end
     def project(state)
@@ -132,6 +165,7 @@ module ImagoApartment
         if SUPPLY_IDS.include?(id)
           value=!supplies? || state[22+SUPPLY_IDS.index(id)*3]!=key[0]
         end
+        value=!refills? || state[31]!=key[0] if id=="water.dispenser"
         $game_self_switches[[key[0],key[1],"A"]]=value unless value.nil?
       end
       $game_map.need_refresh=true
@@ -208,6 +242,7 @@ class Game_Player
   alias imago_apartment_move_by_input move_by_input
   def move_by_input
     return imago_apartment_move_by_input unless ImagoApartment.client
+    return if ImagoApartment.using_item?
     d=Input.dir4
     return if ImagoApartment.grip_input(self,d)
     ImagoApartment.interrupt_movement if Input.trigger?(ImagoControls::DAGGER)
@@ -226,7 +261,7 @@ class Scene_Map
   alias imago_apartment_update_scene update_scene
   def update_scene
     # No new contextual request or normal menu while a step is uncertain.
-    return if ImagoApartment.client && (ImagoApartment.blocked || ImagoApartment.pending || ImagoApartment.grip_active? ||
+    return if ImagoApartment.client && (ImagoApartment.blocked || ImagoApartment.pending || ImagoApartment.grip_active? || ImagoApartment.using_item? ||
       %w[waiting uncertain].include?(ImagoApartment.client.state))
     imago_apartment_update_scene
   end
@@ -242,5 +277,12 @@ if defined?(Game_Event)
     alias imago_live_screen_y screen_y
     def screen_x;imago_live_screen_x+(@imago_render_offset ? @imago_render_offset[0].round : 0);end
     def screen_y;imago_live_screen_y+(@imago_render_offset ? @imago_render_offset[1].round : 0);end
+  end
+end
+
+if Game_Player.method_defined?(:pattern)
+  class Game_Player
+    alias imago_use_pattern pattern
+    def pattern;ImagoApartment.player_use_pattern || imago_use_pattern;end
   end
 end

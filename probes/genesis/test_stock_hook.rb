@@ -93,6 +93,18 @@ class StockHookTest < Minitest::Test
   def respond(seq,rev,kind,*lines)
     File.write(File.join(@dir,"response"),"IMAGOC1 #{@runtime} #{seq} #{rev} #{kind}\n"+lines.join("\n")+"\n")
   end
+  def test_map11_refill_projection
+    @client=ImagoContextClient.new(@dir,true,true,true,true,true,true,true,true,true,true)
+    @client.sync_map
+    assert_match(/sync map11/,File.read(File.join(@dir,"request")))
+    respond(1,3,"map","MAP 3 6 5 0 0 1 0 1 7 5 0 0 3 6 6 8 4 1319 0 0 0 0 0 0 0 0 0 0 0 0 0 3 6 4 0","AUDIO transit none")
+    @client.poll
+    assert_equal 35,@client.map_state.size
+    assert_equal [3,6,4,0],@client.map_state[31,4]
+    @client.cancel
+    assert @client.pulse
+    assert_match(/pulse map11/,File.read(File.join(@dir,"request")))
+  end
   def test_map10_supplies_projection
     @client=ImagoContextClient.new(@dir,true,true,true,true,true,true,true,true,true)
     @client.sync_map

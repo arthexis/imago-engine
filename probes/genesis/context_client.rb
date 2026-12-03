@@ -1,8 +1,9 @@
 # RGSS3 contextual protocol. No eval, Marshal.load or executable wire data.
 class ImagoContextClient
-  VERBS=%w[open close traverse take read eat drink talk operate sit lie stand crouch under place_book posture inventory drop_auto]
-  attr_reader :state,:title,:message,:commands,:revision,:sequence,:target,:map_state,:word,:words,:focus,:overlay_dialogue,:resumed_dialogue,:carrying,:manipulation,:live,:supplies
-  def initialize(root,extended=false,audio=false,dialogues=false,multiple=false,overlay=false,carrying=false,manipulation=false,live=false,supplies=false)
+  VERBS=%w[open close traverse take read eat drink refill talk operate sit lie stand crouch under place_book posture inventory drop_auto]
+  attr_reader :state,:title,:message,:commands,:revision,:sequence,:target,:map_state,:word,:words,:focus,:overlay_dialogue,:resumed_dialogue,:carrying,:manipulation,:live,:supplies,:refills,:last_verb
+  def initialize(root,extended=false,audio=false,dialogues=false,multiple=false,overlay=false,carrying=false,manipulation=false,live=false,supplies=false,refills=false)
+    @refills=refills;supplies=supplies || refills
     @supplies=supplies;live=live || supplies
     @live=live;manipulation=manipulation || live
     @manipulation=manipulation;carrying=carrying || manipulation
@@ -28,11 +29,11 @@ class ImagoContextClient
   end
   def sync_map
     return false unless @state=="idle"
-    @target=@supplies ? "map10" : @live ? "map9" : @manipulation ? "map8" : @carrying ? "map7" : @overlay_dialogue ? "map6" : @multiple ? "map5" : @dialogues ? "map4" : @audio ? "map3" : @extended ? "map2" : "map";send_request("sync",0)
+    @target=@refills ? "map11" : @supplies ? "map10" : @live ? "map9" : @manipulation ? "map8" : @carrying ? "map7" : @overlay_dialogue ? "map6" : @multiple ? "map5" : @dialogues ? "map4" : @audio ? "map3" : @extended ? "map2" : "map";send_request("sync",0)
   end
   def pulse
     return false unless @live && @state=="idle"
-    @target=@supplies ? "map10" : "map9";send_request("pulse",@revision)
+    @target=@refills ? "map11" : @supplies ? "map10" : "map9";send_request("pulse",@revision)
   end
   def move_map(direction)
     return false unless @state=="idle" && %w[up down left right].include?(direction)
@@ -100,7 +101,7 @@ class ImagoContextClient
   end
   def send_request(verb,base)
     return false if @state=="uncertain" || @sequence>=999999
-    @sequence+=1
+    @sequence+=1;@last_verb=verb
     @request="IMAGOC1 #{@runtime} #{@sequence} #{base} #{verb} #{@target}\n"
     @state="waiting";@wait_frames=0;@map_state=nil
     File.open(File.join(@root,"request"),"wb"){|f|f.write(@request)}
@@ -131,6 +132,14 @@ class ImagoContextClient
     if %w[map message error].include?(kind) && lines.last && lines.last.start_with?("MAP ")
       raw=lines.pop
       pattern=@extended ? /\AMAP ([1-3]) ([0-9]{1,2}) ([0-9]{1,2}) ([01]) ([01]) ([01]) ([0-3]) ([0-3]) ([0-9]{1,2}) ([0-9]{1,2}) ([01])\z/ : /\AMAP ([1-3]) ([0-9]{1,2}) ([0-9]{1,2}) ([01]) ([01]) ([01])\z/
+      if @refills
+        refill_fields=/ ([0-3]) ([0-9]{1,2}) ([0-9]{1,2}) ([0-3])\z/.match(raw)
+        raise "bad refill state" unless refill_fields
+        refill_values=refill_fields.captures.map{|v|v.to_i}
+        mid,x,y,action=refill_values
+        raise "bad dispenser cell" unless mid==0 ? [x,y]==[0,0] : (mid==3 && x>=5 && x<8 && y>=3 && y<8)
+        raw=raw[0...refill_fields.begin(0)]
+      end
       if @supplies
         supply_fields=/ ((?:[0-3] [0-9]{1,2} [0-9]{1,2} ){2}[0-3] [0-9]{1,2} [0-9]{1,2})\z/.match(raw)
         raise "bad supply state" unless supply_fields
@@ -178,6 +187,11 @@ class ImagoContextClient
       if @supplies
         supply_values.each_slice(3){|mid,x,y|raise "foreign supply" unless mid==0 || mid==map[0]}
         map.concat(supply_values)
+      end
+      if @refills
+        raise "foreign dispenser" unless refill_values[0]==0 || refill_values[0]==map[0]
+        raise "hidden NPC action" if map[18]==0 && refill_values[3]!=0
+        map.concat(refill_values)
       end
     end
     case kind

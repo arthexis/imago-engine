@@ -8,6 +8,32 @@ from probes.genesis.context_bridge import Bridge
 from probes.genesis.map_contract import floor_cells,OX,OY
 
 class StockMapTest(unittest.TestCase):
+    def test_map11_refill_projection(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);mail=root/"mail";mail.mkdir(mode=0o700);w=World(root/"world")
+            try:
+                w.commit("seed","operator",0,playable_apartment_operations(),role="operator")
+                ctx={"controller":"sleeper.npc","principal":None,"generation":1}
+                b=Bridge(w,mail,"sleeper.actor",ctx,native_map=True,clock=lambda:0.0)
+                n=0
+                def send(verb,target,base=None):
+                    nonlocal n
+                    n+=1
+                    return b.process(f"IMAGOC1 {b.runtime} {n} {w.revision if base is None else base} {verb} {target}\n".encode())
+                self.assertIn(b"0 0 0 0\n",send("sync","map11",0))
+                from imago_engine.genesis_fixture import place
+                w.commit("near","operator",w.revision,[place("sleeper.body","living",[3,2,0],[.6,.6,1.75],layer="inhabitants")],role="operator")
+                self.assertIn(b"message\n",send("take","water.bottle"))
+                self.assertIn(b"message\n",send("drink","water.bottle"))
+                self.assertNotIn(b"refill ",send("menu","water.bottle",0))
+                w.commit("landing","operator",w.revision,[place("sleeper.body","landing",[1,2,0],[.6,.6,1.75],layer="inhabitants")],role="operator")
+                self.assertIn(b"3 6 4 0\n",send("sync","map11",0))
+                self.assertIn(b"refill ",send("menu","water.bottle",0))
+                self.assertIn(b"message\n",send("refill","water.bottle"))
+                self.assertEqual(w.db.execute("SELECT units FROM ordinary_water_sources").fetchone()[0],23)
+                send("sync","map11",0)
+                self.assertEqual(w.db.execute("SELECT units FROM ordinary_water_sources").fetchone()[0],23)
+            finally:w.close()
     def test_map10_wristwatch_inventory_and_supplies(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);mail=root/"mail";mail.mkdir(mode=0o700);w=World(root/"world")

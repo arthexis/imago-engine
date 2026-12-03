@@ -42,12 +42,21 @@ def assets():
     yield "Graphics/System/Shadow.png",png(32,32,lambda x,y:(0,0,0,0))
     yield "Graphics/System/Balloon.png",png(256,320,lambda x,y:(0,0,0,0))
     yield "Graphics/System/IconSet.png",png(384,384,lambda x,y:(0,0,0,0))
-    colors={"Wristwatch":(145,151,156),"WaterBottle":(88,168,201),"FoodPacket":(204,172,95),"PersonCrouched":(167,108,172),"PersonSeated":(167,108,172),"PersonLying":(167,108,172),"ResidentCarrying":(95,165,193),"Crate":(153,105,61),"ResidentCrouched":(95,165,193),"ResidentSeated":(95,165,193),"ResidentLying":(95,165,193),"BookRaised":(174,67,52),"Chair":(133,95,65),"Resident":(95,165,193),"Person":(167,108,172),"Door":(158,103,59),"DoorOpen":(96,66,43),
+    colors={"WaterDispenser":(120,158,181),**{a+b:c for a,c in (("Resident",(95,165,193)),("Person",(167,108,172))) for b in ("Eating","Drinking","Refilling")},"Wristwatch":(145,151,156),"WaterBottle":(88,168,201),"FoodPacket":(204,172,95),"PersonCrouched":(167,108,172),"PersonSeated":(167,108,172),"PersonLying":(167,108,172),"ResidentCarrying":(95,165,193),"Crate":(153,105,61),"ResidentCrouched":(95,165,193),"ResidentSeated":(95,165,193),"ResidentLying":(95,165,193),"BookRaised":(174,67,52),"Chair":(133,95,65),"Resident":(95,165,193),"Person":(167,108,172),"Door":(158,103,59),"DoorOpen":(96,66,43),
             "Book":(174,67,52),"Bed":(113,158,190),"Table":(143,105,70),"Computer":(86,144,112)}
     for name,rgb in colors.items():
         def pix(x,y):
             u,v=x%32,y%32
-            if name=="Wristwatch":
+            if name.endswith(("Eating","Drinking","Refilling")):
+                phase=x//32
+                if 9<=u<23 and 3<=v<15:return (224,181,137,255)
+                item_y=14+phase*3
+                if 18<=u<25 and item_y<=v<item_y+8:return (204,172,95,255) if name.endswith("Eating") else (88,168,201,255)
+                if 16<=u<24 and item_y+6<=v<item_y+9:return (224,181,137,255)
+                if 6<=u<26 and 15<=v<28:return (*rgb,255)
+            elif name=="WaterDispenser":
+                if 8<=u<24 and 3<=v<29:return (84,115,140,255) if 12<=u<20 and 15<=v<22 else (*rgb,255)
+            elif name=="Wristwatch":
                 if 14<=u<18 and 16<=v<30:return (*rgb,255)
                 if 11<=u<21 and 20<=v<26:return (224,227,232,255)
             elif name=="WaterBottle":
@@ -122,7 +131,7 @@ def build(project,output,*,acceptance=False):
 DataManager.init
 DataManager.setup_new_game
 root=File.directory?("/Save") ? "/Save/ImagoContext" : "ImagoContext"
-ImagoApartment.install(ImagoContextClient.new(root,true,true,true,true,true,true,true,LIVE_MODE,LIVE_MODE))
+ImagoApartment.install(ImagoContextClient.new(root,true,true,true,true,true,true,true,LIVE_MODE,LIVE_MODE,LIVE_MODE))
 SceneManager.goto(Scene_Map)
 SceneManager.scene.main while SceneManager.scene
 '''
@@ -156,7 +165,7 @@ SceneManager.scene.main while SceneManager.scene
             return p
         pages=[page(sprite)]
         if id.startswith("door."):pages.append(page("DoorOpen",b"A"))
-        elif id in ("book","crate","neighbor.body","wristwatch","water.bottle","food.packet"):pages.append(page(sprite,b"A",True))
+        elif id in ("book","crate","neighbor.body","wristwatch","water.bottle","food.packet","water.dispenser"):pages.append(page(sprite,b"A",True))
         return {"__class__":"RPG::Event","@id":i,"@name":id.encode(),"@x":x+OX,"@y":y+OY,"@pages":pages}
     with tempfile.TemporaryDirectory() as d:
         root=Path(d);world=World(root/"world")

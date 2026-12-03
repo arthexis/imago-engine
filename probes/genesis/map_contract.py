@@ -22,10 +22,11 @@ SUPPLIES=("wristwatch","water.bottle","food.packet")
 for room in ROOMS:
     for id,sprite in zip(SUPPLIES,("Wristwatch","WaterBottle","FoodPacket")):
         EVENTS[room].append((id,1,3,sprite,True))
+EVENTS["landing"].append(("water.dispenser",1,1,"WaterDispenser",True))
 DOORS=("door.bedroom","door.entrance")
 MOVES={"up":(0,-1),"down":(0,1),"left":(-1,0),"right":(1,0)}
 STANCES=("standing","crouched","seated","lying")
-def snapshot(game,actor,context,*,extended=False,carrying=False,manipulation=False,live=False,supplies=False):
+def snapshot(game,actor,context,*,extended=False,carrying=False,manipulation=False,live=False,supplies=False,refills=False):
     with game.w.tx():
         p=game._body(actor,context);room=p["frame"]
         posture=stance(game.db,p["entity"])
@@ -101,6 +102,15 @@ def snapshot(game,actor,context,*,extended=False,carrying=False,manipulation=Fal
                     if not 0<=sx<w or not 0<=sy<h:raise Invalid("unsupported supply position")
                     loc=[mid,sx+OX,sy+OY]
                 result["extension"].extend(loc)
+        if refills:
+            source=game.g.placement("water.dispenser");loc=[0,0,0]
+            if source and source["frame"]==room and source["plane"]=="physical":
+                sx,sy,_=vector(source["position"]);loc=[mid,(sx+500)//1000+OX,(sy+500)//1000+OY]
+            action=0
+            if result["extension"][12]==mid:
+                row=game.db.execute("SELECT state FROM npc_routines WHERE actor='neighbor.actor'").fetchone()
+                if row:action={"eat":1,"drink":2,"refill":3}.get(row[0],0)
+            result["extension"].extend([*loc,action])
         return result
 def move_intent(game,actor,context,direction):
     if direction not in MOVES:raise Invalid("invalid native direction")

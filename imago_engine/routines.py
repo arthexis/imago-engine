@@ -110,7 +110,7 @@ class Routines:
         import json
         # Use remembered rooms from Mind, never global positions of unseen items.
         rows=self.db.execute("""SELECT s.subject,s.facts FROM mind_stack s JOIN spatial_frames f
-            ON f.entity=s.subject WHERE s.mind=? ORDER BY s.position DESC LIMIT 129""",(mind,)).fetchall()
+            ON f.id=s.subject WHERE s.mind=? ORDER BY s.position DESC LIMIT 129""",(mind,)).fetchall()
         if len(rows)>128:raise Invalid("resource memory budget")
         return [r["subject"] for r in rows if r["subject"]!=current and
                 any(f["property"]==key for f in json.loads(r["facts"]))]

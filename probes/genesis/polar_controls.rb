@@ -20,6 +20,7 @@ module ImagoControls
     "read"=>"Read the available text.",
     "eat"=>"Eat one portion of food.",
     "drink"=>"Drink one portion of water.",
+    "refill"=>"Fill the bottle from a nearby water source.",
     "talk"=>"Speak to this person.",
     "operate"=>"Attempt to operate this object.",
     "sit"=>"Attempt to occupy this seat.",

@@ -126,7 +126,7 @@ class Routines:
             need="hunger" if active=="concept.food" else "thirst";action="eat" if need=="hunger" else "drink"
             from .gameplay import known,bounds,center
             pressure=known(self.w.entity(p["entity"]),"life",need)
-            if type(pressure) is int and pressure>40:
+            if type(pressure) is int and pressure>40 and self.db.execute("SELECT 1 FROM sqlite_master WHERE name='ordinary_consumables'").fetchone():
                 rows=self.db.execute("""SELECT c.item FROM ordinary_consumables c
                     LEFT JOIN ordinary_carried i ON i.item=c.item LEFT JOIN spatial_placements q ON q.entity=c.item
                     WHERE c.need=? AND c.portions>0 AND (i.actor=? OR (q.frame=? AND q.plane=?)) ORDER BY c.item LIMIT 129""",

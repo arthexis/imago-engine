@@ -8,6 +8,29 @@ from probes.genesis.context_bridge import Bridge
 from probes.genesis.map_contract import floor_cells,OX,OY
 
 class StockMapTest(unittest.TestCase):
+    def test_map10_wristwatch_inventory_and_supplies(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);mail=root/"mail";mail.mkdir(mode=0o700);w=World(root/"world")
+            try:
+                w.commit("seed","operator",0,playable_apartment_operations(),role="operator")
+                ctx={"controller":"sleeper.npc","principal":None,"generation":1}
+                b=Bridge(w,mail,"sleeper.actor",ctx,native_map=True,clock=lambda:0.0)
+                n=0
+                def send(verb,target,base=None):
+                    nonlocal n
+                    n+=1
+                    return b.process(f"IMAGOC1 {b.runtime} {n} {w.revision if base is None else base} {verb} {target}\n".encode())
+                self.assertIn(b"0 0 0 0 0 0 0 0 0\n",send("sync","map10",0))
+                self.assertIn(b"item:wristwatch ",send("menu","inventory",0))
+                self.assertIn(b"read ",send("menu","wristwatch",0))
+                self.assertIn(b"30303a3030\n",send("read","wristwatch"))
+                self.assertIn(b"drop_auto ",send("menu","wristwatch",0))
+                self.assertIn(b"message\n",send("drop_auto","wristwatch"))
+                self.assertIsNotNone(Gameplay(w).g.placement("wristwatch"))
+                self.assertNotIn(b"item:wristwatch ",send("menu","inventory",0))
+                send("sync","map10",0)
+                self.assertNotIn(b"item:wristwatch ",send("menu","inventory",0))
+            finally:w.close()
     def test_live_map9_pulse_and_npc_projection(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);mail=root/"mail";mail.mkdir(mode=0o700);w=World(root/"world")

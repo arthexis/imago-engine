@@ -18,10 +18,14 @@ EVENTS={
 for room in ROOMS:
     EVENTS[room].append(("crate",1,3,"Crate",True))
     if room!="living":EVENTS[room].append(("neighbor.body",1,3,"Person",True))
+SUPPLIES=("wristwatch","water.bottle","food.packet")
+for room in ROOMS:
+    for id,sprite in zip(SUPPLIES,("Wristwatch","WaterBottle","FoodPacket")):
+        EVENTS[room].append((id,1,3,sprite,True))
 DOORS=("door.bedroom","door.entrance")
 MOVES={"up":(0,-1),"down":(0,1),"left":(-1,0),"right":(1,0)}
 STANCES=("standing","crouched","seated","lying")
-def snapshot(game,actor,context,*,extended=False,carrying=False,manipulation=False,live=False):
+def snapshot(game,actor,context,*,extended=False,carrying=False,manipulation=False,live=False,supplies=False):
     with game.w.tx():
         p=game._body(actor,context);room=p["frame"]
         posture=stance(game.db,p["entity"])
@@ -89,6 +93,14 @@ def snapshot(game,actor,context,*,extended=False,carrying=False,manipulation=Fal
                 nx,ny,_=vector(npc["position"])
                 local=[mid,nx+OX*1000,ny+OY*1000,STANCES.index(stance(game.db,npc["entity"]))]
             result["extension"].extend([Simulation(game.w).minute(),*local])
+        if supplies:
+            for id in SUPPLIES:
+                q=game.g.placement(id);loc=[0,0,0]
+                if q and q["frame"]==room and q["plane"]=="physical":
+                    sx,sy,_=vector(q["position"]);sx=(sx+500)//1000;sy=(sy+500)//1000
+                    if not 0<=sx<w or not 0<=sy<h:raise Invalid("unsupported supply position")
+                    loc=[mid,sx+OX,sy+OY]
+                result["extension"].extend(loc)
         return result
 def move_intent(game,actor,context,direction):
     if direction not in MOVES:raise Invalid("invalid native direction")

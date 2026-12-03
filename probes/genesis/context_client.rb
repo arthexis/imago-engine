@@ -1,8 +1,9 @@
 # RGSS3 contextual protocol. No eval, Marshal.load or executable wire data.
 class ImagoContextClient
-  VERBS=%w[open close traverse take read talk operate sit lie stand crouch under place_book posture inventory drop_auto]
-  attr_reader :state,:title,:message,:commands,:revision,:sequence,:target,:map_state,:word,:words,:focus,:overlay_dialogue,:resumed_dialogue,:carrying,:manipulation,:live
-  def initialize(root,extended=false,audio=false,dialogues=false,multiple=false,overlay=false,carrying=false,manipulation=false,live=false)
+  VERBS=%w[open close traverse take read eat drink talk operate sit lie stand crouch under place_book posture inventory drop_auto]
+  attr_reader :state,:title,:message,:commands,:revision,:sequence,:target,:map_state,:word,:words,:focus,:overlay_dialogue,:resumed_dialogue,:carrying,:manipulation,:live,:supplies
+  def initialize(root,extended=false,audio=false,dialogues=false,multiple=false,overlay=false,carrying=false,manipulation=false,live=false,supplies=false)
+    @supplies=supplies;live=live || supplies
     @live=live;manipulation=manipulation || live
     @manipulation=manipulation;carrying=carrying || manipulation
     @carrying=carrying;overlay=overlay || carrying
@@ -27,11 +28,11 @@ class ImagoContextClient
   end
   def sync_map
     return false unless @state=="idle"
-    @target=@live ? "map9" : @manipulation ? "map8" : @carrying ? "map7" : @overlay_dialogue ? "map6" : @multiple ? "map5" : @dialogues ? "map4" : @audio ? "map3" : @extended ? "map2" : "map";send_request("sync",0)
+    @target=@supplies ? "map10" : @live ? "map9" : @manipulation ? "map8" : @carrying ? "map7" : @overlay_dialogue ? "map6" : @multiple ? "map5" : @dialogues ? "map4" : @audio ? "map3" : @extended ? "map2" : "map";send_request("sync",0)
   end
   def pulse
     return false unless @live && @state=="idle"
-    @target="map9";send_request("pulse",@revision)
+    @target=@supplies ? "map10" : "map9";send_request("pulse",@revision)
   end
   def move_map(direction)
     return false unless @state=="idle" && %w[up down left right].include?(direction)
@@ -130,6 +131,15 @@ class ImagoContextClient
     if %w[map message error].include?(kind) && lines.last && lines.last.start_with?("MAP ")
       raw=lines.pop
       pattern=@extended ? /\AMAP ([1-3]) ([0-9]{1,2}) ([0-9]{1,2}) ([01]) ([01]) ([01]) ([0-3]) ([0-3]) ([0-9]{1,2}) ([0-9]{1,2}) ([01])\z/ : /\AMAP ([1-3]) ([0-9]{1,2}) ([0-9]{1,2}) ([01]) ([01]) ([01])\z/
+      if @supplies
+        supply_fields=/ ((?:[0-3] [0-9]{1,2} [0-9]{1,2} ){2}[0-3] [0-9]{1,2} [0-9]{1,2})\z/.match(raw)
+        raise "bad supply state" unless supply_fields
+        supply_values=supply_fields[1].split.map{|v|v.to_i}
+        supply_values.each_slice(3) do |mid,x,y|
+          raise "bad supply cell" unless mid==0 ? [x,y]==[0,0] : (x>=5 && x<10 && y>=3 && y<8)
+        end
+        raw=raw[0...supply_fields.begin(0)]
+      end
       if @live
         live_fields=/ ([0-9]{1,13}) ([0-3]) ([0-9]{1,5}) ([0-9]{1,5}) ([0-3])\z/.match(raw)
         raise "bad live state" unless live_fields
@@ -164,6 +174,10 @@ class ImagoContextClient
       if @live
         raise "foreign room NPC" unless live_values[1]==0 || live_values[1]==map[0]
         map.concat(live_values)
+      end
+      if @supplies
+        supply_values.each_slice(3){|mid,x,y|raise "foreign supply" unless mid==0 || mid==map[0]}
+        map.concat(supply_values)
       end
     end
     case kind

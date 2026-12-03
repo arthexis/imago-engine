@@ -18,6 +18,8 @@ module ImagoControls
     "drop_auto"=>"Put this object down on a free nearby floor position.",
     "place_book"=>"Place the carried book on the selected surface.",
     "read"=>"Read the available text.",
+    "eat"=>"Eat one portion of food.",
+    "drink"=>"Drink one portion of water.",
     "talk"=>"Speak to this person.",
     "operate"=>"Attempt to operate this object.",
     "sit"=>"Attempt to occupy this seat.",

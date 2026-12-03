@@ -10,12 +10,12 @@ module ImagoContext
       return nil if $game_player.moving? || $game_map.interpreter.running? || $game_message.busy?
       x=$game_map.round_x_with_direction($game_player.x,$game_player.direction)
       y=$game_map.round_y_with_direction($game_player.y,$game_player.direction)
-      targets=$game_map.events_xy(x,y).select{|e| (e.normal_priority? || %w[book table crate].include?(@event_targets[[$game_map.map_id,e.id]])) && !e.instance_variable_get(:@erased) && !e.instance_variable_get(:@imago_hidden)}
+      targets=$game_map.events_xy(x,y).select{|e| (e.normal_priority? || %w[book table crate wristwatch water.bottle food.packet].include?(@event_targets[[$game_map.map_id,e.id]])) && !e.instance_variable_get(:@erased) && !e.instance_variable_get(:@imago_hidden)}
       ids=targets.map{|e|@event_targets[[$game_map.map_id,e.id]]}.compact.uniq
       # Small through-events (e.g. a book on the floor) may share the player tile.
       # Facing targets have priority; ambiguous targets are never guessed.
       if ids.empty?
-        local=$game_map.events_xy($game_player.x,$game_player.y).select{|e| (e.normal_priority? || %w[book table crate].include?(@event_targets[[$game_map.map_id,e.id]])) && e.through && !e.instance_variable_get(:@erased) && !e.instance_variable_get(:@imago_hidden)}
+        local=$game_map.events_xy($game_player.x,$game_player.y).select{|e| (e.normal_priority? || %w[book table crate wristwatch water.bottle food.packet].include?(@event_targets[[$game_map.map_id,e.id]])) && e.through && !e.instance_variable_get(:@erased) && !e.instance_variable_get(:@imago_hidden)}
         ids=local.map{|e|@event_targets[[$game_map.map_id,e.id]]}.compact.uniq
       end
       ids.size==1 ? ids.first : nil

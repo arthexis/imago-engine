@@ -11,7 +11,10 @@ module ImagoApartment
     def extended?;@confirmed && @confirmed.size>=11;end
     def carrying?;@confirmed && @confirmed.size>=15;end
     def manipulation?;@confirmed && @confirmed.size>=17;end
-    def live?;@confirmed && @confirmed.size==22;end
+    def live?;@confirmed && @confirmed.size>=22;end
+    def supplies?;@confirmed && @confirmed.size==31;end
+    SUPPLY_IDS=%w[wristwatch water.bottle food.packet]
+    SUPPLY_SPRITES=%w[Wristwatch WaterBottle FoodPacket]
     def minute;live? ? @confirmed[17] : nil;end
     def grip_active?;!!@grip;end
     def grip_input(player,d)
@@ -42,7 +45,19 @@ module ImagoApartment
       $game_player.set_graphic(graphic,0) unless $game_player.character_name==graphic
       $game_map.events.each_value do |event|
         id=IMAGO_EVENTS[[$game_map.map_id,event.id]]
-        if id=="neighbor.body" && live?
+        if SUPPLY_IDS.include?(id)
+          index=SUPPLY_IDS.index(id)
+          shown=supplies? && @confirmed[22+index*3]==$game_map.map_id
+          event.instance_variable_set(:@imago_hidden,!shown)
+          if shown
+            nx,ny=@confirmed[23+index*3,2]
+            event.moveto(nx,ny) if [event.x,event.y]!=[nx,ny]
+            graphic="$Imago"+SUPPLY_SPRITES[index]
+            event.set_graphic(graphic,0) unless event.character_name==graphic
+          else
+            event.set_graphic("",0) unless event.character_name.empty?
+          end
+        elsif id=="neighbor.body" && live?
           shown=@confirmed[18]==$game_map.map_id
           event.instance_variable_set(:@imago_hidden,!shown)
           if shown
@@ -51,6 +66,15 @@ module ImagoApartment
             event.moveto(tx,ty) if [event.x,event.y]!=[tx,ty]
             previous=event.instance_variable_get(:@imago_display_position) || [nx,ny]
             dx=nx-previous[0];dy=ny-previous[1]
+            walking=@confirmed[21]==0 && (dx.abs>0.001 || dy.abs>0.001)
+            if walking
+              event.set_direction(dx.abs>dy.abs ? (dx>0 ? 6 : 4) : (dy>0 ? 2 : 8))
+              phase=(event.instance_variable_get(:@imago_walk_phase) || 0)+1
+              event.instance_variable_set(:@imago_walk_phase,phase)
+              event.instance_variable_set(:@imago_walk_pattern,[0,1,2,1][(phase/3)%4])
+            else
+              event.instance_variable_set(:@imago_walk_pattern,1)
+            end
             display=[previous[0]+[[dx,0.10].min,-0.10].max,previous[1]+[[dy,0.10].min,-0.10].max]
             event.instance_variable_set(:@imago_display_position,display)
             event.instance_variable_set(:@imago_render_offset,[(display[0]-tx)*32,(display[1]-ty)*32])
@@ -60,6 +84,7 @@ module ImagoApartment
             event.set_graphic("",0) unless event.character_name.empty?
             event.instance_variable_set(:@imago_display_position,nil)
             event.instance_variable_set(:@imago_render_offset,nil)
+            event.instance_variable_set(:@imago_walk_pattern,nil)
           end
         elsif id=="book"
           shown=@confirmed[7]==$game_map.map_id && @confirmed[5]==1
@@ -104,6 +129,9 @@ module ImagoApartment
       # Native transfer and event state are projected from confirmed host state.
       IMAGO_EVENTS.each do |key,id|
         value=id=="door.bedroom" ? a==1 : id=="door.entrance" ? b==1 : id=="book" ? (extended? ? state[7]!=key[0] || book==0 : book==0 || key[0]!=1) : id=="crate" ? (!carrying? || state[12]!=key[0]) : id=="neighbor.body" ? (live? ? state[18]!=key[0] : key[0]!=2) : nil
+        if SUPPLY_IDS.include?(id)
+          value=!supplies? || state[22+SUPPLY_IDS.index(id)*3]!=key[0]
+        end
         $game_self_switches[[key[0],key[1],"A"]]=value unless value.nil?
       end
       $game_map.need_refresh=true
@@ -208,6 +236,8 @@ end
 # NPC position with a fractional visual offset. No client-side physical AI.
 if defined?(Game_Event)
   class Game_Event
+    alias imago_live_pattern pattern
+    def pattern;@imago_walk_pattern.nil? ? imago_live_pattern : @imago_walk_pattern;end
     alias imago_live_screen_x screen_x
     alias imago_live_screen_y screen_y
     def screen_x;imago_live_screen_x+(@imago_render_offset ? @imago_render_offset[0].round : 0);end

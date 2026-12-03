@@ -30,3 +30,7 @@ system. No clock HUD or complete NPC animation yet.
 Tests verify deterministic shared forecast/live evolution, history, stale
 and replay rejection, rate-limited pulses and room/posture projection.
 Stock donor-backed physical acceptance is still required.
+
+## Physical time instrument and finite supplies (map10)
+
+No HUD clock. A new live demo seeds one actual Wristwatch into the resident's inventory once, using ordinary pickup, and adds a water bottle (3 portions) and food packet (2 portions) in the living room. Read or look at an accessible wristwatch to see HH:MM from canonical simulation time. Items can be dropped/reacquired and project only in the current room. Eat/drink uses ordinary actor authority, reach, free hands and finite portions, applies Life relief and releases temporary need thoughts when recovered. Empty packages remain physical objects. NPCs with active food/water thoughts seek visible same-room supplies, consume through the same resolver or approach one step. No refill, recipes, cross-room resource planning or nutrition model. Walking uses direction/step frames driven by confirmed NPC interpolation. Legacy acceptance remains map8. Physical map10 validation pending.

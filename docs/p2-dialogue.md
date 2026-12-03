@@ -60,3 +60,20 @@ experimental nested stack remains compatible but is not the production UX.
 ## Mind thought context (schema 13)
 
 Production map6 resolves a stable semantic subject against the current Mind's explicitly authored known facts. No sentence-dependent inference. A thought commits a canonical event and upserts its unique (Mind, subject) recency row. Repetition moves the subject to the top; the event ledger retains immutable history. Dialogue revision advances on that receipt. The thought view returns bounded ordered subject identities for future spell context, not spell authorization or new knowledge. Only known subjects appear as affordances. Existing worlds need explicit knowledge grants; the fixture uses a generic stairs concept, not a fabricated specific staircase. Legacy map4/map5 remain compatibility probes.
+
+## Unified Mind stack (schema 14, supersedes schema 13)
+
+One table `mind_stack` holds all known semantic subjects, facts and order.
+No separate knowledge inventory, active thought field, or fresh flag is
+stored. Explicit authored additions enter at the bottom; recalled subjects
+move to the top. Updates to facts do not reorder an existing subject.
+The first entry is active (even before any recall); the first N entries
+are fresh, with N=max(1,effective Intelligence dots) as provisional policy.
+Everything deeper remains known; no eviction or time-based decay. Rank and
+freshness are derived at query time, so Intelligence changes immediately
+alter the boundary. Missing sheet defaults to one active slot. Ledger
+retains historical recall events, distinct from current stack state.
+The migration folds both v13 tables together and removes them, preserving
+actual recall order and all dormant entries. Own-Mind queries are authorized
+by existing controller context; future magical access to another Mind must
+have a separate spell authorization contract. No spell effects implemented.

@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from imago_engine.world import World
 from imago_engine.genesis_fixture import playable_apartment_operations
-from imago_engine.thoughts import Thoughts
+from imago_engine.thoughts import Thoughts,freshness_depth
 from imago_engine.ontology import Invalid
 
 class ThoughtTest(unittest.TestCase):
@@ -17,7 +17,12 @@ class ThoughtTest(unittest.TestCase):
                 t=Thoughts(w)
                 def think(key,subject,base=None):
                     with w.tx():return t.record_locked(key,actor,ctx,w.revision if base is None else base,subject)
-                self.assertEqual(t.recent(actor,context=ctx,role="adapter"),[])
+                initial=t.stack(actor,context=ctx,role="adapter")
+                self.assertEqual([r["subject"] for r in initial["entries"]],["concept.stairs","concept.night"])
+                self.assertTrue(initial["entries"][0]["active"])
+                self.assertIsNone(initial["entries"][0]["last_revision"])
+                self.assertTrue(t.knows(actor,"concept.night",context=ctx,role="adapter"))
+                self.assertFalse(t.knows(actor,"door.entrance",context=ctx,role="adapter"))
                 a=think("first","concept.stairs")
                 self.assertEqual(a,think("first","concept.stairs",1))
                 self.assertEqual(w.revision,2)
@@ -27,6 +32,12 @@ class ThoughtTest(unittest.TestCase):
                 self.assertEqual([r["subject"] for r in rows],["concept.stairs","concept.night"])
                 self.assertEqual([r["last_revision"] for r in rows],[4,3])
                 self.assertEqual(len(w.history("sleeper.mind")),4)
+                self.assertEqual([r["rank"] for r in rows],[1,2])
+                self.assertEqual([r["active"] for r in rows],[True,False])
+                self.assertEqual(t.stack(actor,context=ctx,role="adapter",limit=1,offset=1)["entries"],rows[1:])
+                self.assertEqual([r["fresh"] for r in t._ranked("sleeper.mind",freshness_depth(1),2,0)],[True,False])
+                self.assertEqual([r["fresh"] for r in t._ranked("sleeper.mind",freshness_depth(2),2,0)],[True,True])
+                self.assertEqual(freshness_depth(0),1)
                 with self.assertRaises(Invalid):think("unknown","door.entrance")
                 self.assertEqual(w.revision,4)
                 with self.assertRaises(Invalid):
@@ -36,6 +47,32 @@ class ThoughtTest(unittest.TestCase):
             w=World(path)
             try:
                 self.assertEqual(Thoughts(w).recent(actor,context=ctx,role="adapter"),rows)
+            finally:w.close()
+
+    def test_v13_migration_keeps_dormant_entries_and_recency(self):
+        import sqlite3
+        from imago_engine.thoughts import install
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/"world";w=World(path)
+            try:
+                w.commit("seed","operator",0,playable_apartment_operations(),role="operator")
+                with w.tx():
+                    install(w.db)
+                    w.db.execute("INSERT INTO mind_known_subjects SELECT mind,subject,label,facts FROM mind_stack")
+                    w.db.execute("INSERT INTO mind_thoughts VALUES('sleeper.mind','concept.night',1)")
+                    w.db.execute("DROP TABLE mind_stack")
+                    w.db.execute("DELETE FROM schema_migrations WHERE version=14")
+                    w.db.execute("UPDATE world_meta SET schema_version=13")
+            finally:w.close()
+            w=World(path)
+            try:
+                rows=Thoughts(w).recent("sleeper.actor",context={"controller":"sleeper.npc","principal":None,"generation":1},role="adapter")
+                self.assertEqual([r["subject"] for r in rows],["concept.night","concept.stairs"])
+                self.assertEqual([r["last_revision"] for r in rows],[1,None])
+                names={r[0] for r in w.db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                self.assertIn("mind_stack",names)
+                self.assertNotIn("mind_thoughts",names)
+                self.assertNotIn("mind_known_subjects",names)
             finally:w.close()
 
 if __name__=="__main__":unittest.main()

@@ -21,9 +21,9 @@ from .surfaces import install as install_surfaces
 
 from .postures import install as install_postures
 
-from .thoughts import install as install_thoughts
+from .thoughts import install as install_thoughts, unify as unify_thoughts
 
-CURRENT=13
+CURRENT=14
 V1=(
     "CREATE TABLE world_meta(singleton INTEGER PRIMARY KEY CHECK(singleton=1), schema_version INTEGER NOT NULL, revision INTEGER NOT NULL)",
     "INSERT INTO world_meta VALUES(1,1,0)",
@@ -67,7 +67,7 @@ def migrate(db):
                 raise Invalid("not a recognized world database")
             for sql in V1:db.execute(sql)
         version=db.execute("SELECT schema_version FROM world_meta WHERE singleton=1").fetchone()
-        if version is None or version[0] not in (1,2,3,4,5,6,7,8,9,10,11,12,CURRENT):
+        if version is None or version[0] not in (1,2,3,4,5,6,7,8,9,10,11,12,13,CURRENT):
             raise Invalid("unsupported world schema")
         if version[0]==1:
             db.execute("CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, name TEXT NOT NULL)")
@@ -129,6 +129,10 @@ def migrate(db):
             install_thoughts(db)
             db.execute("INSERT INTO schema_migrations VALUES(13,'known semantic subjects and Mind thought recency')")
             db.execute("UPDATE world_meta SET schema_version=13 WHERE singleton=1")
+        if current<=13:
+            unify_thoughts(db)
+            db.execute("INSERT INTO schema_migrations VALUES(14,'unified Mind stack and ranked freshness')")
+            db.execute("UPDATE world_meta SET schema_version=14 WHERE singleton=1")
         verify(db)
         db.commit()
     except BaseException:

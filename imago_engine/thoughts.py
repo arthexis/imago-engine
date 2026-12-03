@@ -1,4 +1,4 @@
-"""Known semantic subjects and durable Mind recency, not spell authority."""
+"""A single durable Mind stack; rank derives attention and freshness."""
 import hashlib
 import json
 from .ontology import Invalid, identifier
@@ -21,6 +21,33 @@ SCHEMA=(
 def install(db):
     for sql in SCHEMA:db.execute(sql)
 
+def unify(db):
+    # v13 compatibility migration: retain every known subject and all actual
+    # recency. Never promote a never-recalled subject ahead of a recalled one.
+    db.execute("""CREATE TABLE mind_stack(
+        mind TEXT NOT NULL REFERENCES entities(id),
+        subject TEXT NOT NULL REFERENCES entities(id),
+        label TEXT NOT NULL, facts TEXT NOT NULL,
+        position INTEGER NOT NULL, last_revision INTEGER,
+        PRIMARY KEY(mind,subject), UNIQUE(mind,position))""")
+    db.execute("""INSERT INTO mind_stack
+        SELECT k.mind,k.subject,k.label,k.facts,
+               ROW_NUMBER() OVER(PARTITION BY k.mind ORDER BY
+                   CASE WHEN t.last_revision IS NULL THEN 0 ELSE 1 END,
+                   t.last_revision,k.subject DESC),
+               t.last_revision
+        FROM mind_known_subjects k LEFT JOIN mind_thoughts t
+        ON k.mind=t.mind AND k.subject=t.subject""")
+    db.execute("DROP TABLE mind_thoughts")
+    db.execute("DROP TABLE mind_known_subjects")
+
+def freshness_depth(intelligence):
+    # Provisional policy: one position per effective Intelligence dot.
+    # Even a Mind without a sheet retains its first (active) position.
+    if type(intelligence) is not int or intelligence<0:
+        raise Invalid("invalid Intelligence")
+    return max(1,intelligence)
+
 def encode(v):
     return json.dumps(v,sort_keys=True,separators=(",",":"),ensure_ascii=False,allow_nan=False)
 
@@ -42,7 +69,7 @@ class Thoughts:
         return mind
 
     def _subject(self,mind,subject):
-        row=self.db.execute("SELECT label,facts FROM mind_known_subjects WHERE mind=? AND subject=?",
+        row=self.db.execute("SELECT label,facts FROM mind_stack WHERE mind=? AND subject=?",
                             (mind,identifier(subject))).fetchone()
         if row is None:raise Invalid("subject not known")
         facts=json.loads(row["facts"])
@@ -69,17 +96,19 @@ class Thoughts:
                 raise Invalid("known facts must fit a single note")
             try:before=self._subject(mind,subject)
             except Invalid:before=None
-            self.db.execute("""INSERT INTO mind_known_subjects VALUES(?,?,?,?)
+            bottom=self.db.execute("SELECT COALESCE(MIN(position),1)-1 FROM mind_stack WHERE mind=?",(mind,)).fetchone()[0]
+            self.db.execute("""INSERT INTO mind_stack VALUES(?,?,?,?,?,NULL)
                 ON CONFLICT(mind,subject) DO UPDATE SET label=excluded.label,facts=excluded.facts""",
-                (mind,subject,label,encode(facts)))
+                (mind,subject,label,encode(facts),bottom))
             return {"op":"mind.knowledge","subjects":[mind,subject],"before":before,"after":self._subject(mind,subject)}
         if set(op)!={"op","actor","context","subject"} or op["op"]!="mind.think":
             raise Invalid("invalid thought")
         mind=self._mind(op["actor"],op["context"]);subject=identifier(op["subject"])
         known=self._subject(mind,subject)
-        previous=self.db.execute("SELECT last_revision FROM mind_thoughts WHERE mind=? AND subject=?",(mind,subject)).fetchone()
-        self.db.execute("""INSERT INTO mind_thoughts VALUES(?,?,?)
-            ON CONFLICT(mind,subject) DO UPDATE SET last_revision=excluded.last_revision""",(mind,subject,revision))
+        previous=self.db.execute("SELECT last_revision FROM mind_stack WHERE mind=? AND subject=?",(mind,subject)).fetchone()
+        top=self.db.execute("SELECT COALESCE(MAX(position),0)+1 FROM mind_stack WHERE mind=?",(mind,)).fetchone()[0]
+        self.db.execute("UPDATE mind_stack SET position=?,last_revision=? WHERE mind=? AND subject=?",
+                        (top,revision,mind,subject))
         return {"op":"mind.think","subjects":[op["actor"],mind,subject],"before":previous[0] if previous else None,
                 "after":revision,"thought":known}
 
@@ -97,11 +126,33 @@ class Thoughts:
         if len(change)!=1 or change[0]["op"]!="mind.think":raise Invalid("thought receipt invalid")
         return {"revision":result["revision"],"thought":change[0]["thought"]}
 
-    def recent(self,actor,*,context,role,limit=64):
-        if role!="adapter" or type(limit) is not int or not 1<=limit<=128:raise Invalid("invalid thought view")
+    def _depth(self,actor):
+        from .genesis import Genesis,effective_dots
+        sheet=Genesis(self.w).sheet(actor)
+        return freshness_depth(effective_dots(sheet["attributes"]["intelligence"],scale=sheet["scale"]) if sheet else 0)
+
+    def _ranked(self,mind,depth,limit,offset):
+        rows=self.db.execute("""SELECT subject,label,last_revision FROM mind_stack
+            WHERE mind=? ORDER BY position DESC LIMIT ? OFFSET ?""",(mind,limit,offset)).fetchall()
+        return [{"subject":row["subject"],"label":row["label"],"last_revision":row["last_revision"],
+                 "rank":offset+i+1,"active":offset+i==0,"fresh":offset+i<depth}
+                for i,row in enumerate(rows)]
+
+    def stack(self,actor,*,context,role,limit=64,offset=0):
+        if role!="adapter" or type(limit) is not int or not 1<=limit<=128 or type(offset) is not int or offset<0:
+            raise Invalid("invalid Mind view")
         with self.w.tx():
             mind=self._mind(actor,context)
-            rows=self.db.execute("SELECT subject,last_revision FROM mind_thoughts WHERE mind=? ORDER BY last_revision DESC,subject LIMIT ?",
-                                 (mind,limit)).fetchall()
-            return [{"subject":row["subject"],"last_revision":row["last_revision"],
-                     "label":self._subject(mind,row["subject"])["label"]} for row in rows]
+            depth=self._depth(actor)
+            return {"mind":mind,"fresh_depth":depth,"entries":self._ranked(mind,depth,limit,offset)}
+
+    def recent(self,actor,*,context,role,limit=64):
+        # Compatibility name: the ordered stack contains all known subjects.
+        return self.stack(actor,context=context,role=role,limit=limit)["entries"]
+
+    def knows(self,actor,subject,*,context,role):
+        if role!="adapter":raise Invalid("invalid Mind view")
+        with self.w.tx():
+            mind=self._mind(actor,context)
+            return self.db.execute("SELECT 1 FROM mind_stack WHERE mind=? AND subject=?",
+                                   (mind,identifier(subject))).fetchone() is not None

@@ -12,6 +12,7 @@ from .geometry import Geometry
 from .traversal import Traversal
 from .genesis_fixture import apartment_operations,inhabited_apartment_operations
 from .embodiment import Embodiment
+from .genesis import Genesis,analyze
 from .ontology import ARCANA,PRACTICES,property_value
 
 def main():
@@ -25,6 +26,11 @@ def main():
     sub.add_parser("seed-inhabited-apartment")
     embodied=sub.add_parser("embodiment");embodied.add_argument("id")
     sub.add_parser("selectable-actors")
+    sheet=sub.add_parser("character-sheet");sheet.add_argument("actor")
+    interview=sub.add_parser("genesis-interview");interview.add_argument("description");interview.add_argument("--answers",default="{}")
+    gp=sub.add_parser("genesis-preview");gp.add_argument("description");gp.add_argument("--answers",default="{}");gp.add_argument("--principal",required=True);gp.add_argument("--actor",required=True);gp.add_argument("--controller",required=True);gp.add_argument("--name",required=True);gp.add_argument("--frame",required=True);gp.add_argument("--position",type=float,nargs=3,required=True);gp.add_argument("--normal-human",action="store_true")
+    for name in ("genesis-confirm","genesis-cancel"):
+        g=sub.add_parser(name);g.add_argument("preview_id");g.add_argument("--principal",required=True)
     component=sub.add_parser("component");component.add_argument("owner");component.add_argument("slot")
     portal=sub.add_parser("portal");portal.add_argument("id")
     move=sub.add_parser("move");move.add_argument("id");move.add_argument("position",type=float,nargs=3);move.add_argument("--request",required=True);move.add_argument("--revision",type=int,required=True)
@@ -85,6 +91,11 @@ def main():
                 if library: library.close()
         elif a.op=="seed-inhabited-apartment":
             result=w.commit("genesis.inhabited","local.operator",0,inhabited_apartment_operations(),role="operator")
+        elif a.op=="character-sheet":result=Genesis(w).sheet(a.actor)
+        elif a.op=="genesis-interview":result=analyze(a.description,json.loads(a.answers))
+        elif a.op=="genesis-preview":result=Genesis(w).preview(a.description,answers=json.loads(a.answers),principal=a.principal,actor=a.actor,frame=a.frame,position=a.position,controller=a.controller,name=a.name,normal_human=a.normal_human,role="operator")
+        elif a.op=="genesis-confirm":result=Genesis(w).confirm(a.preview_id,principal=a.principal,role="operator")
+        elif a.op=="genesis-cancel":result=Genesis(w).cancel(a.preview_id,principal=a.principal,role="operator")
         elif a.op=="embodiment":result=Embodiment(w).actor(a.id)
         elif a.op=="selectable-actors":result=Embodiment(w).selectable()
         elif a.op=="component":result=Embodiment(w).component(a.owner,a.slot)

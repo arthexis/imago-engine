@@ -1,6 +1,7 @@
 """Deterministic two-room apartment fixture with optional embodiment."""
 from .ontology import property_value
 from .embodiment import HUMAN
+from .genesis import generate
 
 def create(id,kind,**kw):return {"op":"create","id":id,"kind":kind,**kw}
 def frame(id,parent,translation,upper):
@@ -66,5 +67,6 @@ def inhabited_apartment_operations():
              "controller":name+".npc","selectable":name=="sleeper"},
             {"op":"embodiment.recognize_soul","actor":actor,"soul":name+".soul",
              "origin":"natural_development","provenance":"authored adult human history"},
+            {"op":"genesis.sheet","actor":actor,"sheet":generate({"mind":["studious"]} if name=="sleeper" else {"forces":["driver"]})},
         ])
     return ops

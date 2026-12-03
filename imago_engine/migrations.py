@@ -9,7 +9,9 @@ from .traversal import install as install_traversal
 
 from .embodiment import install as install_embodiment
 
-CURRENT=6
+from .genesis import install as install_genesis
+
+CURRENT=7
 V1=(
     "CREATE TABLE world_meta(singleton INTEGER PRIMARY KEY CHECK(singleton=1), schema_version INTEGER NOT NULL, revision INTEGER NOT NULL)",
     "INSERT INTO world_meta VALUES(1,1,0)",
@@ -53,7 +55,7 @@ def migrate(db):
                 raise Invalid("not a recognized world database")
             for sql in V1:db.execute(sql)
         version=db.execute("SELECT schema_version FROM world_meta WHERE singleton=1").fetchone()
-        if version is None or version[0] not in (1,2,3,4,5,CURRENT):
+        if version is None or version[0] not in (1,2,3,4,5,6,CURRENT):
             raise Invalid("unsupported world schema")
         if version[0]==1:
             db.execute("CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, name TEXT NOT NULL)")
@@ -87,6 +89,10 @@ def migrate(db):
             install_embodiment(db)
             db.execute("INSERT INTO schema_migrations VALUES(6,'embodiment identities and progressive components')")
             db.execute("UPDATE world_meta SET schema_version=6 WHERE singleton=1")
+        if current<=6:
+            install_genesis(db)
+            db.execute("INSERT INTO schema_migrations VALUES(7,'Genesis character sheets and approved previews')")
+            db.execute("UPDATE world_meta SET schema_version=7 WHERE singleton=1")
         verify(db)
         db.commit()
     except BaseException:

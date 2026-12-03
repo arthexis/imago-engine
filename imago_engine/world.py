@@ -7,6 +7,7 @@ from .migrations import migrate, aliases, index_subjects, normalize_alias
 from .geometry import Geometry
 from .traversal import Traversal
 from .embodiment import Embodiment
+from .genesis import Genesis
 from .ontology import Invalid, identifier, new_aspects, property_value, validate_property, RELATIONS
 
 def encode(value):
@@ -100,6 +101,8 @@ class World:
         if not isinstance(op,dict):
             raise Invalid("invalid operation")
         action = op.get("op")
+        if action=="genesis.sheet":
+            return Genesis(self).apply(op,revision)
         if action in ("embodiment.bind","embodiment.recognize_soul","embodiment.detach","embodiment.claim","embodiment.component"):
             return Embodiment(self).apply(op,revision)
         if action in ("geometry.move","geometry.portal","geometry.traverse"):

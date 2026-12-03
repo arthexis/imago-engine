@@ -1,0 +1,67 @@
+name: P1 native manifestation
+on:
+  pull_request:
+    paths:
+      - 'probes/projection/**'
+      - 'imago_engine/**'
+      - '.github/workflows/p1-native.yml'
+permissions:
+  contents: read
+env:
+  ENGINE_REV: ef4d336850bf749b531386522109a165c002354b
+jobs:
+  actual-guest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: mkxp-z/mkxp-z
+          ref: ${{ env.ENGINE_REV }}
+          path: engine
+          persist-credentials: false
+          submodules: recursive
+      - name: Install isolated runner prerequisites
+        run: sudo apt-get update && sudo apt-get install -y build-essential automake libtool zip universal-ctags ruby meson ninja-build cmake pkg-config retroarch xvfb xauth libgl1-mesa-dri imagemagick python3-pil
+      - name: Cache pinned stage one
+        id: stage1
+        uses: actions/cache@v4
+        with:
+          path: engine/libretro/build/libretro-stage1
+          key: mkxp-libretro-stage1-ef4d336-wasi30-binaryen126-linux-x64-v1
+      - name: Build pinned WASI guest
+        if: steps.stage1.outputs.cache-hit != 'true'
+        working-directory: engine/libretro
+        run: |
+          mkdir -p "$RUNNER_TEMP/wasi-sdk" "$RUNNER_TEMP/binaryen"
+          curl -fLsS --retry 2 https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-30/wasi-sdk-30.0-x86_64-linux.tar.gz -o "$RUNNER_TEMP/wasi-sdk.tar.gz"
+          curl -fLsS --retry 2 https://github.com/WebAssembly/binaryen/releases/download/version_126/binaryen-version_126-x86_64-linux.tar.gz -o "$RUNNER_TEMP/binaryen.tar.gz"
+          echo "0507679dff16814b74516cd969a9b16d2ced1347388024bc7966264648c78bfb  $RUNNER_TEMP/wasi-sdk.tar.gz" | sha256sum -c
+          echo "e487e0eac1f02a6739816c617270b033e5d3f8ca90439301fd0286460322fd76  $RUNNER_TEMP/binaryen.tar.gz" | sha256sum -c
+          tar -xzf "$RUNNER_TEMP/wasi-sdk.tar.gz" -C "$RUNNER_TEMP/wasi-sdk" --strip-components=1
+          tar -xzf "$RUNNER_TEMP/binaryen.tar.gz" -C "$RUNNER_TEMP/binaryen" --strip-components=1
+          test "$(git rev-parse HEAD)" = "$ENGINE_REV"
+          make -j2 WASI_SDK="$RUNNER_TEMP/wasi-sdk" WASM_OPT="$RUNNER_TEMP/binaryen/bin/wasm-opt"
+      - name: Build native host core
+        run: |
+          test "$(git -C engine rev-parse HEAD)" = "$ENGINE_REV"
+          meson setup engine/build engine --buildtype release -Db_lto=false -Dstatic_libstdcpp=true -Dneon=false -Dlibretro=true -Dlibretro_save_states=true
+          ninja -C engine/build -j2
+      - name: Verify semantic sprite manifestation in one running WASI guest
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          xvfb-run -a -s '-screen 0 1024x768x24' /usr/bin/python3 probes/projection/run_libretro.py --frontend "$(command -v retroarch)" --core engine/build/mkxp-z_libretro.so --output evidence --timeout 30
+      - name: Publish bounded private runtime evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: imago-native-manifestation-evidence
+          path: |
+            evidence/receipt.json
+            evidence/runtime.log
+            evidence/intact.png
+            evidence/cracked.png
+            evidence/recovered.png
+          if-no-files-found: ignore

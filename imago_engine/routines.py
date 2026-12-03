@@ -133,8 +133,8 @@ class Routines:
                     (need,actor,p["frame"],p["plane"])).fetchall()
                 if len(rows)>128:raise Invalid("consumable search budget exceeded")
                 outcome={"state":"seeking_"+need}
-                for row in rows:
-                    id=row[0]
+                for supply in rows:
+                    id=supply[0]
                     try:
                         if not self.game.carried(id):self.game._view_target(p,id)
                     except Invalid:continue

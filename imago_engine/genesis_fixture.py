@@ -86,5 +86,12 @@ def playable_apartment_operations():
         {"op":"link","source":"neighbor.actor","kind":"home","target":"bedroom"},
         {"op":"link","source":"bedroom","kind":"sleep_place","target":"bed"},
         {"op":"ordinary.schedule","actor":"neighbor.actor","sleep_start":1320,"wake_start":420},
+        create("terminal","object"),place("terminal","living",[3.8,3.7,0],[.2,.2,.8],solid=False,size=100),
+        {"op":"ordinary.present","id":"terminal","label":"Computer","portable":False},
+        {"op":"ordinary.describe","id":"terminal","description":"An old desktop computer, still powered on.","profile":"computer.use.v1","response":"The local directory is displayed."},
+        {"op":"ordinary.describe","id":"book","description":"A small paperback with a worn cover.","profile":"book.read.v1","response":"Every journey begins somewhere."},
+        {"op":"ordinary.describe","id":"door.bedroom","description":"A plain wooden bedroom door.","profile":"none","response":None},
+        {"op":"ordinary.describe","id":"bed","description":"A neatly made bed.","profile":"none","response":None},
+        {"op":"ordinary.describe","id":"neighbor.body","description":"A resident of the building.","profile":"person.greeting.v1","response":"Hello there."},
     ])
     return ops

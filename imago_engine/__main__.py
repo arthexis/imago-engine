@@ -14,6 +14,7 @@ from .genesis_fixture import apartment_operations,inhabited_apartment_operations
 from .embodiment import Embodiment
 from .genesis import Genesis,analyze
 from .gameplay import Gameplay
+from .interactions import Interactions
 from .ontology import ARCANA,PRACTICES,property_value
 
 def main():
@@ -26,8 +27,9 @@ def main():
     sub.add_parser("seed-apartment")
     sub.add_parser("seed-inhabited-apartment")
     sub.add_parser("seed-playable-apartment")
-    for name in ("game-view","game-action"):
+    for name in ("game-view","game-action","game-look","game-interact"):
         g=sub.add_parser(name);g.add_argument("actor");g.add_argument("--controller",required=True);g.add_argument("--principal");g.add_argument("--generation",type=int,required=True)
+        if name in ("game-look","game-interact"):g.add_argument("target")
         if name=="game-action":
             g.add_argument("intent");g.add_argument("--request",required=True);g.add_argument("--revision",type=int,required=True)
     embodied=sub.add_parser("embodiment");embodied.add_argument("id")
@@ -97,10 +99,12 @@ def main():
                 if library: library.close()
         elif a.op=="seed-playable-apartment":
             result=w.commit("genesis.playable","local.operator",0,playable_apartment_operations(),role="operator")
-        elif a.op in ("game-view","game-action"):
+        elif a.op in ("game-view","game-action","game-look","game-interact"):
             context={"controller":a.controller,"principal":a.principal,"generation":a.generation}
             game=Gameplay(w)
             if a.op=="game-view":result=game.view(a.actor,context=context,role="adapter")
+            elif a.op=="game-look":result=Interactions(game).look(a.actor,a.target,context=context,role="adapter")
+            elif a.op=="game-interact":result=Interactions(game).menu(a.actor,a.target,context=context,role="adapter")
             else:result=game.execute(a.request,a.actor,a.revision,json.loads(a.intent),context=context,role="adapter")
         elif a.op=="seed-inhabited-apartment":
             result=w.commit("genesis.inhabited","local.operator",0,inhabited_apartment_operations(),role="operator")

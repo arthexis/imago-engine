@@ -102,7 +102,7 @@ class World:
         if not isinstance(op,dict):
             raise Invalid("invalid operation")
         action = op.get("op")
-        if action in ("ordinary.present","ordinary.action","ordinary.schedule"):
+        if action in ("ordinary.present","ordinary.action","ordinary.schedule","ordinary.describe"):
             return Gameplay(self).apply(op,revision)
         if action=="genesis.sheet":
             return Genesis(self).apply(op,revision)

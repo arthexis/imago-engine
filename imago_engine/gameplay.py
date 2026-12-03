@@ -13,6 +13,7 @@ from .genesis import Genesis,effective_dots
 from .geometry import Geometry,vector,metres,add,sub,overlaps,transformed_box
 from .traversal import Traversal,swept_overlap
 from .routines import Routines
+from .interactions import Interactions
 
 VERSION=1
 REACH_MM=1000
@@ -146,6 +147,7 @@ class Gameplay:
         """Called only inside a World ledger transaction."""
         if not self.db.in_transaction:raise Invalid("gameplay requires world transaction")
         if op.get("op")=="ordinary.schedule":return Routines(self).configure(op,revision)
+        if op.get("op")=="ordinary.describe":return Interactions(self).configure(op,revision)
         if op.get("op")=="ordinary.present":
             if set(op)!={"op","id","label","portable"}:raise Invalid("invalid presentation registration")
             id=identifier(op["id"]);body=self.w.entity(id);label=op["label"]
@@ -179,13 +181,12 @@ class Gameplay:
         elif action=="move" and set(intent)=={"action","position"}:
             effect=self.t.apply({"op":"geometry.move","id":p["entity"],"position":intent["position"]},revision)
         elif action in ("open","close","traverse") and set(intent)=={"action","target"}:
-            id=identifier(intent["target"]);gate,placed=self._gate_near(p,id);subjects.add(id)
+            id=identifier(intent["target"]);gate,placed,current=Interactions(self).gate_check(p,id);subjects.add(id)
             if action=="traverse":
                 effect=self.t.apply({"op":"geometry.traverse","id":p["entity"],"portal":id},revision)
             else:
-                current=known(self.w.entity(id),"space","traversable")
-                if type(current) is not bool:raise Invalid("unknown door state")
                 wanted=action=="open"
+                if current==wanted:raise Invalid("door already in requested state")
                 # Door model initially has no lock/key or hinge swing simulation.
                 # A closed door must not be created inside a solid occupant.
                 if current and not wanted:
@@ -198,12 +199,11 @@ class Gameplay:
             id=identifier(intent["target"]);q,label=self._near(p,id);subjects.add(id)
             outcome["object"]={"id":id,"label":label["label"],"kind":self.w.entity(id)["kind"]}
             if self.w.entity(id)["kind"]=="door":outcome["object"]["open"]=known(self.w.entity(id),"space","traversable") is True
+        elif action in ("read","talk","operate") and set(intent)=={"action","target"}:
+            id=identifier(intent["target"]);subjects.add(id)
+            outcome.update(Interactions(self).profile_action(actor,p,id,action))
         elif action=="take" and set(intent)=={"action","target"}:
-            id=identifier(intent["target"]);q,label=self._near(p,id);subjects.add(id)
-            if not label["portable"] or q["layer"]!="objects" or q["size_scaled"] is None or q["size_scaled"]>200:raise Invalid("item not portable")
-            items=self.inventory(actor);mass=self._mass_grams(id)
-            if len(items)>=MAX_ITEMS or mass+sum(self._mass_grams(v["id"]) for v in items)>self._capacity(actor):
-                raise Invalid("carrying capacity exceeded")
+            id=identifier(intent["target"]);q=Interactions(self).take_check(actor,p,id);subjects.add(id)
             self.db.execute("INSERT INTO ordinary_carried VALUES(?,?,?)",(id,actor,encode(q)))
             self.db.execute("DELETE FROM spatial_placements WHERE entity=?",(id,))
             body=self.w.entity(id)

@@ -15,7 +15,9 @@ from .gameplay import install as install_gameplay
 
 from .routines import install as install_routines
 
-CURRENT=9
+from .interactions import install as install_interactions
+
+CURRENT=10
 V1=(
     "CREATE TABLE world_meta(singleton INTEGER PRIMARY KEY CHECK(singleton=1), schema_version INTEGER NOT NULL, revision INTEGER NOT NULL)",
     "INSERT INTO world_meta VALUES(1,1,0)",
@@ -59,7 +61,7 @@ def migrate(db):
                 raise Invalid("not a recognized world database")
             for sql in V1:db.execute(sql)
         version=db.execute("SELECT schema_version FROM world_meta WHERE singleton=1").fetchone()
-        if version is None or version[0] not in (1,2,3,4,5,6,7,8,CURRENT):
+        if version is None or version[0] not in (1,2,3,4,5,6,7,8,9,CURRENT):
             raise Invalid("unsupported world schema")
         if version[0]==1:
             db.execute("CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, name TEXT NOT NULL)")
@@ -105,6 +107,10 @@ def migrate(db):
             install_routines(db)
             db.execute("INSERT INTO schema_migrations VALUES(9,'NPC routines and directed home relations')")
             db.execute("UPDATE world_meta SET schema_version=9 WHERE singleton=1")
+        if current<=9:
+            install_interactions(db)
+            db.execute("INSERT INTO schema_migrations VALUES(10,'ordinary contextual interaction descriptions')")
+            db.execute("UPDATE world_meta SET schema_version=10 WHERE singleton=1")
         verify(db)
         db.commit()
     except BaseException:

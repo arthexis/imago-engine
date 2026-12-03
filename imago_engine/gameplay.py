@@ -232,7 +232,7 @@ class Gameplay:
             if row is None:raise Invalid("item not carried")
             q=json.loads(row[0]);pos=vector(intent["position"]);d=vector(q["dimensions"])
             b=transformed_box(((0,0,0),d),pos,q["yaw"])
-            if gap_squared(bounds(p),b)>REACH_MM**2:raise Invalid("drop out of reach")
+            if gap_squared(bounds(p),b)>REACH[stance(self.db,p["entity"])]**2:raise Invalid("drop out of reach")
             # Floor-level placement only; no arbitrary floating or throwing.
             if stance(self.db,p["entity"]) in ("seated","lying") or pos[2]!=vector(p["position"])[2]:
                 raise Invalid("drop requires floor-level posture")

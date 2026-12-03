@@ -66,7 +66,8 @@ class Surfaces:
                 "after":{"profile":profile}}
 
     def candidate(self, actor, p, item, support):
-        from .gameplay import bounds, gap_squared, REACH_MM
+        from .gameplay import bounds, gap_squared
+        from .postures import stance, REACH
         item, support = identifier(item), identifier(support)
         if item == support or self.profile(support) != "tabletop":
             raise Invalid("item placement requires a tabletop")
@@ -88,7 +89,7 @@ class Surfaces:
         b = transformed_box(((0,0,0),d),pos,old["yaw"])
         if any(b[0][i]<lo[i] or b[1][i]>hi[i] for i in range(2)):
             raise Invalid("item does not fit on surface")
-        if gap_squared(bounds(p),b)>REACH_MM**2:
+        if gap_squared(bounds(p),b)>REACH[stance(self.db,p["entity"])]**2:
             raise Invalid("surface position out of reach")
         self.game.t._clear(p["frame"],p["plane"],b,item)
         # Portable items may be non-solid for walking but cannot occupy the

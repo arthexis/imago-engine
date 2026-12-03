@@ -71,9 +71,10 @@ class Postures:
 
     def state(self,p):
         row=posture_row(self.db,p["entity"])
-        return {"stance":row["stance"] if row else "standing",
-                "support":row["support"] if row else None,
-                "eye_height":eye(self.db,p)[2]/1000-p["position"][2]}
+        current=row["stance"] if row else "standing"
+        return {"stance":current,"support":row["support"] if row else None,
+                "eye_height":(eye(self.db,p)[2]-vector(p["position"])[2])/1000,
+                "eye_z":eye(self.db,p)[2]/1000,"reach":REACH[current]/1000}
 
     def configure(self,op,revision):
         from .surfaces import Surfaces

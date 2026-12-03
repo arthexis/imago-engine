@@ -48,6 +48,8 @@ class PostureTest(unittest.TestCase):
         with self.assertRaises(Invalid):self.act("walk","move",position=[1.3,.7,0])
         self.act("crouch","crouch")
         self.assertLess(self.state()["eye_height"],original)
+        self.assertEqual(self.state()["reach"],.75)
+        self.assertEqual(self.state()["eye_z"],self.state()["eye_height"])
         self.act("crawl","move",position=[1.3,.7,0])
         rev=self.w.revision
         with self.assertRaises(Invalid):self.act("blocked","stand")

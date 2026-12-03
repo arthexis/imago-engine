@@ -6,7 +6,7 @@ module ImagoAim
   class << self
     attr_reader :held
     def sample
-      @held=0
+      @held=0;@analog_available=false
       return unless defined?(Input::Controller)
       # axes_left returns normalized floats; some builds prepend neutral pair
       # when disconnected. Prefer explicit raw axis snapshot when available.
@@ -16,6 +16,7 @@ module ImagoAim
         Input::Controller.axes_left
       end
       if axes && axes.length>=2
+        @analog_available=true
         x,y=axes[0].to_f,axes[1].to_f
         magnitude=[x.abs,y.abs].max
         if magnitude>=(@last_held.to_i>0 ? EXIT : ENTER)
@@ -24,7 +25,7 @@ module ImagoAim
       end
       @last_held=@held
     rescue StandardError
-      @held=0;@last_held=0
+      @held=0;@last_held=0;@analog_available=false
     end
     def movement
       return 0 if @held.to_i>0
@@ -32,12 +33,13 @@ module ImagoAim
         [[2,:DPAD_DOWN],[4,:DPAD_LEFT],[6,:DPAD_RIGHT],[8,:DPAD_UP]].each do |dir,key|
           return dir if Input::Controller.pressex?(key)
         end
+        # When a controller axis snapshot exists, never fall through to a
+        # logical direction potentially synthesized from that same stick.
+        return 0 if @analog_available
       end
-      # Native logical direction also supports keyboard/remote. While analog
-      # aim is active it is suppressed even if RetroArch maps it to the D-pad.
       Input.dir4
     rescue StandardError
-      Input.dir4
+      @analog_available ? 0 : Input.dir4
     end
     def selection(player)
       (NAMES[@held.to_i>0 ? @held : player.direction] || "down")+"."+(@held.to_i>0 ? "aim" : "here")

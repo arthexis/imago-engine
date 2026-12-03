@@ -17,7 +17,7 @@ class AimTest < Minitest::Test
     Input.dir4=6
     Input::Controller.raw_axes=[0.1,0.0];ImagoAim.sample
     assert_equal 0,ImagoAim.held
-    assert_equal 6,ImagoAim.movement
+    assert_equal 0,ImagoAim.movement
     assert_equal "left.here",ImagoAim.selection(Player.new(4))
     Input::Controller.raw_axes=[0.8,0.1];ImagoAim.sample
     assert_equal 6,ImagoAim.held

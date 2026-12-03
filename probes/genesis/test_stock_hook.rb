@@ -108,6 +108,47 @@ class StockHookTest < Minitest::Test
     assert_equal true,$game_self_switches[[1,1,"A"]]
     assert_equal true,$game_self_switches[[1,2,"A"]]
   end
+  def test_opt_in_aim_and_tile_menu_response
+    # The old stock fixture retains its controls; load the new opt-in
+    # module only for this test.
+    Input.const_set(:Controller,Module.new)
+    controller=Input::Controller
+    controller.define_singleton_method(:raw_axes){[0.8,0.0]}
+    controller.define_singleton_method(:pressex?){|k|false}
+    load File.expand_path("aim_controls.rb",File.dirname(__FILE__))
+    Input.dir4=6
+    $game_player.direction=2
+    $game_player.move_by_input
+    assert_equal 6,$game_player.direction
+    assert_equal [6,5,0],[$game_player.x,$game_player.y,$game_player.moved]
+    assert_equal 1,@client.sequence
+    Input.key=Input::Y
+    Scene_Map.new.update_scene
+    assert_equal "tilemenu",ImagoContext.pending_mode
+    assert_equal "right.aim",ImagoContext.pending_target
+    @client.start(ImagoContext.pending_mode,ImagoContext.pending_target)
+    respond(2,1,"menu","426f6f6b","take 54616b65","TARGET book")
+    @client.poll
+    assert_equal "book",@client.target
+    assert_equal [["take","Take"]],@client.commands
+    @client.choose(0)
+    assert_match(/ take book\n\z/,File.read(File.join(@dir,"request")))
+    respond(3,2,"message","54616b656e","MAP 1 6 5 0 0 0")
+    @client.poll;@client.cancel
+    controller.define_singleton_method(:raw_axes){[0.0,0.0]}
+    Input.key=Input::X
+    Scene_Map.new.update_scene
+    assert_equal "survey",ImagoContext.pending_mode
+    assert_equal "right.here",ImagoContext.pending_target
+    @client.start("survey","right.here")
+    respond(4,2,"look","446f6f72","44697374616e6365","SEEN door.bedroom 3")
+    @client.poll
+    assert_equal({:id=>"door.bedroom",:tiles=>3,:revision=>2},@client.last_observation)
+  ensure
+    Object.send(:remove_const,:ImagoAim) if defined?(ImagoAim)
+    Input.send(:remove_const,:Controller) if Input.const_defined?(:Controller)
+    Input.dir4=0
+  end
   def test_rejected_and_inconsistent_moves
     ImagoApartment.step($game_player,6)
     respond(2,1,"error","4e6f","MAP 1 6 5 0 0 1")

@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'probes/projection/**'
+      - 'probes/genesis/**'
       - 'imago_engine/**'
       - '.github/workflows/p1-native.yml'
   push:
@@ -95,7 +96,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install rendering prerequisites
-        run: sudo apt-get update && sudo apt-get install -y retroarch xvfb xauth libgl1-mesa-dri mesa-utils imagemagick python3-pil python3-venv file
+        run: sudo apt-get update && sudo apt-get install -y retroarch xvfb xauth libgl1-mesa-dri mesa-utils imagemagick python3-pil python3-venv file ruby
       - uses: actions/download-artifact@v4
         with:
           name: imago-native-ubuntu24-x64-${{ hashFiles('probes/projection/runtime-build.sh') }}
@@ -138,6 +139,16 @@ jobs:
           export IMAGO_SESSION_EVIDENCE="$PWD/session-evidence"
           export PYTHONPATH="$PWD"
           xvfb-run -a -s '-screen 0 1024x768x24' "$RUNNER_TEMP/session-venv/bin/python" -m unittest discover -s probes/projection -p test_session_transport.py -v
+      - name: Verify RGSS contextual window bridge
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          ruby -c probes/genesis/context_client.rb
+          ruby -c probes/genesis/stock_context.rb
+          ruby -c probes/genesis/fixture_scene.rb
+          ruby -c probes/genesis/stock_map.rb
+          ruby probes/genesis/test_stock_hook.rb
+          xvfb-run -a -s '-screen 0 1024x768x24' /usr/bin/python3 probes/genesis/run_context.py --frontend "$(command -v retroarch)" --core .native-runtime/mkxp-z_libretro.so --output context-evidence
       - name: Publish bounded private runtime evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -158,4 +169,7 @@ jobs:
             session-evidence/frontend-*.log
             session-evidence/launcher.log
             session-evidence/guest-*.txt
+            context-evidence/receipt.json
+            context-evidence/runtime.log
+            context-evidence/*.png
           if-no-files-found: ignore

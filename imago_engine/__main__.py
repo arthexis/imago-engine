@@ -8,6 +8,13 @@ from .library import Library
 from .dependencies import footprint, related
 from .representation import seed_door_library, ProjectionQueue
 from .world import World
+from .geometry import Geometry
+from .traversal import Traversal
+from .genesis_fixture import apartment_operations,inhabited_apartment_operations,playable_apartment_operations
+from .embodiment import Embodiment
+from .genesis import Genesis,analyze
+from .gameplay import Gameplay
+from .interactions import Interactions
 from .ontology import ARCANA,PRACTICES,property_value
 
 def main():
@@ -17,6 +24,30 @@ def main():
     sub.add_parser("vocabulary")
     seed=sub.add_parser("seed");seed.add_argument("--library")
     sub.add_parser("projections")
+    sub.add_parser("seed-apartment")
+    sub.add_parser("seed-inhabited-apartment")
+    sub.add_parser("seed-playable-apartment")
+    for name in ("game-view","game-action","game-look","game-interact"):
+        g=sub.add_parser(name);g.add_argument("actor");g.add_argument("--controller",required=True);g.add_argument("--principal");g.add_argument("--generation",type=int,required=True)
+        if name in ("game-look","game-interact"):g.add_argument("target")
+        if name=="game-action":
+            g.add_argument("intent");g.add_argument("--request",required=True);g.add_argument("--revision",type=int,required=True)
+    embodied=sub.add_parser("embodiment");embodied.add_argument("id")
+    sub.add_parser("selectable-actors")
+    sheet=sub.add_parser("character-sheet");sheet.add_argument("actor")
+    interview=sub.add_parser("genesis-interview");interview.add_argument("description");interview.add_argument("--answers",default="{}")
+    gp=sub.add_parser("genesis-preview");gp.add_argument("description");gp.add_argument("--answers",default="{}");gp.add_argument("--principal",required=True);gp.add_argument("--actor",required=True);gp.add_argument("--controller",required=True);gp.add_argument("--name",required=True);gp.add_argument("--frame",required=True);gp.add_argument("--position",type=float,nargs=3,required=True);gp.add_argument("--normal-human",action="store_true")
+    for name in ("genesis-confirm","genesis-cancel"):
+        g=sub.add_parser(name);g.add_argument("preview_id");g.add_argument("--principal",required=True)
+    component=sub.add_parser("component");component.add_argument("owner");component.add_argument("slot")
+    portal=sub.add_parser("portal");portal.add_argument("id")
+    move=sub.add_parser("move");move.add_argument("id");move.add_argument("position",type=float,nargs=3);move.add_argument("--request",required=True);move.add_argument("--revision",type=int,required=True)
+    traverse=sub.add_parser("traverse");traverse.add_argument("id");traverse.add_argument("portal");traverse.add_argument("--request",required=True);traverse.add_argument("--revision",type=int,required=True)
+    frame=sub.add_parser("frame");frame.add_argument("id")
+    placement=sub.add_parser("placement");placement.add_argument("id")
+    tile=sub.add_parser("tile");tile.add_argument("frame");tile.add_argument("point",type=float,nargs=3)
+    transform=sub.add_parser("transform");transform.add_argument("source");transform.add_argument("target");transform.add_argument("point",type=float,nargs=3)
+    region=sub.add_parser("region");region.add_argument("frame");region.add_argument("plane");region.add_argument("bounds",type=float,nargs=6)
     inspect=sub.add_parser("inspect"); inspect.add_argument("id",nargs="?")
     history=sub.add_parser("history");history.add_argument("id",nargs="?")
     preview=sub.add_parser("propose");preview.add_argument("intent");preview.add_argument("--library")
@@ -66,6 +97,38 @@ def main():
                         result=casting.cast(a.preview_id,actor="local.operator",role="operator")
             finally:
                 if library: library.close()
+        elif a.op=="seed-playable-apartment":
+            result=w.commit("genesis.playable","local.operator",0,playable_apartment_operations(),role="operator")
+        elif a.op in ("game-view","game-action","game-look","game-interact"):
+            context={"controller":a.controller,"principal":a.principal,"generation":a.generation}
+            game=Gameplay(w)
+            if a.op=="game-view":result=game.view(a.actor,context=context,role="adapter")
+            elif a.op=="game-look":result=Interactions(game).look(a.actor,a.target,context=context,role="adapter")
+            elif a.op=="game-interact":result=Interactions(game).menu(a.actor,a.target,context=context,role="adapter")
+            else:result=game.execute(a.request,a.actor,a.revision,json.loads(a.intent),context=context,role="adapter")
+        elif a.op=="seed-inhabited-apartment":
+            result=w.commit("genesis.inhabited","local.operator",0,inhabited_apartment_operations(),role="operator")
+        elif a.op=="character-sheet":result=Genesis(w).sheet(a.actor)
+        elif a.op=="genesis-interview":result=analyze(a.description,json.loads(a.answers))
+        elif a.op=="genesis-preview":result=Genesis(w).preview(a.description,answers=json.loads(a.answers),principal=a.principal,actor=a.actor,frame=a.frame,position=a.position,controller=a.controller,name=a.name,normal_human=a.normal_human,role="operator")
+        elif a.op=="genesis-confirm":result=Genesis(w).confirm(a.preview_id,principal=a.principal,role="operator")
+        elif a.op=="genesis-cancel":result=Genesis(w).cancel(a.preview_id,principal=a.principal,role="operator")
+        elif a.op=="embodiment":result=Embodiment(w).actor(a.id)
+        elif a.op=="selectable-actors":result=Embodiment(w).selectable()
+        elif a.op=="component":result=Embodiment(w).component(a.owner,a.slot)
+        elif a.op=="seed-apartment":
+            result=w.commit("genesis.apartment","local.operator",0,apartment_operations(),role="operator")
+        elif a.op=="portal":result=Traversal(w).portal(a.id)
+        elif a.op in ("move","traverse"):
+            op={"op":"geometry."+a.op,"id":a.id}
+            if a.op=="move":op["position"]=a.position
+            else:op["portal"]=a.portal
+            result=w.commit(a.request,"local.operator",a.revision,[op],role="operator")
+        elif a.op=="frame":result=Geometry(w).frame(a.id)
+        elif a.op=="placement":result=Geometry(w).placement(a.id)
+        elif a.op=="tile":result=Geometry(w).tile(a.frame,a.point)
+        elif a.op=="transform":result=Geometry(w).transform(a.point,a.source,a.target)
+        elif a.op=="region":result=Geometry(w).query(a.frame,a.plane,a.bounds[:3],a.bounds[3:])
         elif a.op=="projections":
             result=ProjectionQueue(w).pending()
         elif a.op=="dependencies":

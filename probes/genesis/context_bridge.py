@@ -1,0 +1,88 @@
+"""Private, single-session RGSS contextual bridge; no network or guest authority."""
+import os
+import re
+import secrets
+from pathlib import Path
+from imago_engine.gameplay import Gameplay
+from imago_engine.interactions import Interactions
+from imago_engine.ontology import Invalid
+from imago_engine.projection import atomic_write,bounded_read
+
+REQUEST=re.compile(rb"IMAGOC1 ([0-9a-f]{32}) ([1-9][0-9]{0,5}) ([0-9]{1,9}) (look|menu|open|close|traverse|take|read|talk|operate|sync|move) ([A-Za-z0-9][A-Za-z0-9_.:-]{0,127})\n")
+MAX_RESPONSE=8192
+def hx(s):return s.encode("utf-8").hex()
+
+class Bridge:
+    def __init__(self,world,root,actor,context,*,native_map=False):
+        self.w=world;self.game=Gameplay(world);self.interactions=Interactions(self.game)
+        self.root=Path(root).resolve(strict=True)
+        if not self.root.is_dir() or self.root.stat().st_uid!=os.getuid() or self.root.stat().st_mode&0o077:raise Invalid("private mailbox required")
+        self.actor=actor;self.context=dict(context);self.runtime=secrets.token_hex(16);self.native_map=native_map
+        self.sequence=0;self.last=None;self.response=None
+        atomic_write(self.root/"runtime",(self.runtime+"\n").encode())
+    def process(self,data):
+        if not isinstance(data,bytes) or len(data)>320:return None
+        m=REQUEST.fullmatch(data)
+        if not m or m[1].decode()!=self.runtime:return None
+        seq,base=int(m[2]),int(m[3]);verb,target=m[4].decode(),m[5].decode()
+        if seq==self.sequence:return self.response if data==self.last else None
+        if seq!=self.sequence+1:return None
+        if verb in ("sync","move") and not self.native_map:return None
+        kind="message";lines=[]
+        try:
+            if verb in ("sync","move"):
+                from probes.genesis.map_contract import snapshot,move_intent,wire
+                if verb=="sync":
+                    if target!="map":raise Invalid("invalid sync target")
+                else:
+                    intent=move_intent(self.game,self.actor,self.context,target)
+                    self.game.execute(self.runtime+"."+str(seq),self.actor,base,intent,context=self.context,role="adapter")
+                s=snapshot(self.game,self.actor,self.context);revision=s["revision"];kind="map";lines=[wire(s)]
+            elif verb=="look":
+                result=self.interactions.look(self.actor,target,context=self.context,role="adapter")
+                obj=result["object"];text=obj["description"]
+                if "door_state" in obj:text+="\nIt is "+obj["door_state"]+"."
+                if "condition" in obj:text+="\nIt looks "+obj["condition"]+"."
+                kind="look";revision=result["revision"];lines=[hx(obj["label"]),hx(text)]
+            elif verb=="menu":
+                result=self.interactions.menu(self.actor,target,context=self.context,role="adapter")
+                kind="menu";revision=result["revision"];lines=[hx(result["target"]["label"])]
+                # Parameterized inventory Drop is intentionally outside this
+                # map-event bridge; never invent a drop coordinate.
+                for cmd in result["commands"]:
+                    if not cmd["parameters"]:
+                        lines.append(cmd["intent"]["action"]+" "+hx(cmd["label"]))
+            else:
+                result=self.game.execute(self.runtime+"."+str(seq),self.actor,base,
+                    {"action":verb,"target":target},context=self.context,role="adapter")
+                revision=result["revision"];out=result["outcome"]
+                text=out.get("message") or {"open":"Opened.","close":"Closed.","traverse":"Entered.",
+                    "take":"Taken."}.get(verb,"Done.")
+                lines=[hx(text)]
+                if self.native_map:
+                    from probes.genesis.map_contract import snapshot,wire
+                    s=snapshot(self.game,self.actor,self.context)
+                    if s["revision"]!=revision:raise Invalid("native projection changed")
+                    lines.append(wire(s))
+        except Invalid:
+            revision=self.w.revision;kind="error";lines=[hx("That action is unavailable. Try again.")]
+            if self.native_map:
+                from probes.genesis.map_contract import snapshot,wire
+                try:
+                    s=snapshot(self.game,self.actor,self.context)
+                    revision=s["revision"];lines.append(wire(s))
+                except Invalid:pass
+        if not 0<=revision<=999999999:raise Invalid("context revision exhausted")
+        response=("IMAGOC1 %s %d %d %s\n"%(self.runtime,seq,revision,kind)+"\n".join(lines)+"\n").encode("ascii")
+        if len(response)>MAX_RESPONSE:raise Invalid("context response too large")
+        self.sequence,self.last,self.response=seq,data,response
+        return response
+    def poll(self):
+        try:data=bounded_read(self.root/"request",320)
+        except (FileNotFoundError,Invalid):return
+        response=self.process(data)
+        if response is not None:
+            path=self.root/"response"
+            try:old=bounded_read(path,MAX_RESPONSE)
+            except (FileNotFoundError,Invalid):old=None
+            if old!=response:atomic_write(path,response)

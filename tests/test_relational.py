@@ -38,7 +38,7 @@ class Relational(unittest.TestCase):
             self.assertEqual(w.revision,1)
         finally:w.close()
         w=World(self.path)
-        try:self.assertEqual(w.db.execute("SELECT count(*) FROM schema_migrations").fetchone()[0],3)
+        try:self.assertEqual(w.db.execute("SELECT count(*) FROM schema_migrations").fetchone()[0],CURRENT)
         finally:w.close()
     def test_failed_migration_is_atomic(self):
         self.old_world(invalid=True)

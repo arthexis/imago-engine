@@ -1,0 +1,61 @@
+"""Reviewed native apartment projection. Fixed fixture, not arbitrary world export."""
+from imago_engine.geometry import Geometry,vector,add,overlaps
+from imago_engine.traversal import Traversal
+from imago_engine.gameplay import known
+from imago_engine.ontology import Invalid
+
+ROOMS={"bedroom":(1,4,5),"living":(2,5,5),"landing":(3,3,5)}
+OX,OY=5,3
+WIDTH,HEIGHT=17,13
+# Native events: semantic target, logical cell, sprite, through.
+EVENTS={
+    "bedroom":[("door.bedroom",4,2,"Door",True),("book",2,2,"Book",True),("bed",1,1,"Bed",True)],
+    "living":[("door.bedroom",-1,2,"Door",True),("door.entrance",5,2,"Door",True),
+              ("neighbor.body",2,3,"Person",False),("table",1,1,"Table",True),("terminal",4,3,"Computer",True)],
+    "landing":[("door.entrance",-1,2,"Door",True)],
+}
+DOORS=("door.bedroom","door.entrance")
+MOVES={"up":(0,-1),"down":(0,1),"left":(-1,0),"right":(1,0)}
+def snapshot(game,actor,context):
+    with game.w.tx():
+        p=game._body(actor,context);room=p["frame"]
+        if room not in ROOMS or p["position"][2]!=0:raise Invalid("unsupported native map placement")
+        x,y,z=vector(p["position"])
+        if x%1000 or y%1000:raise Invalid("native fixture requires grid-aligned actor")
+        mid,w,h=ROOMS[room];x//=1000;y//=1000
+        if not 0<=x<w or not 0<=y<h:raise Invalid("native position outside room")
+        flags=[]
+        for id in DOORS:
+            value=known(game.w.entity(id),"space","traversable")
+            if type(value) is not bool:raise Invalid("native door state unavailable")
+            flags.append(int(value))
+        book=game.g.placement("book")
+        # Fixed book event only supports original bedroom position or carried.
+        if book is not None and (book["frame"],book["position"])!=("bedroom",[1.7,2,0]):
+            raise Invalid("native fixture book relocation unsupported")
+        return {"revision":game.w.revision,"map":mid,"x":x+OX,"y":y+OY,"doors":flags,"book":int(book is not None)}
+def move_intent(game,actor,context,direction):
+    if direction not in MOVES:raise Invalid("invalid native direction")
+    with game.w.tx():
+        p=game._body(actor,context)
+        if p["frame"] not in ROOMS:raise Invalid("unsupported native map")
+        dx,dy=MOVES[direction]
+        return {"action":"move","position":[p["position"][0]+dx,p["position"][1]+dy,p["position"][2]]}
+def wire(s):
+    return "MAP {map} {x} {y} {a} {b} {book}".format(a=s["doors"][0],b=s["doors"][1],**s)
+def floor_cells(world,room):
+    g=Geometry(world);t=Traversal(world);_,w,h=ROOMS[room];result=set()
+    d=vector([.6,.6,1.75])
+    for y in range(h):
+        for x in range(w):
+            p=(x*1000,y*1000,0);b=(p,add(p,d))
+            # Native terrain derived from authored static geometry, while native
+            # events own character collision. Semantic execution remains final.
+            from imago_engine.geometry import contains
+            if not contains(g._bounds(g._frame(room)),b):continue
+            blocked=False
+            for id,obstacle in t._obstacles(room,"physical",b,"sleeper.body"):
+                if world.entity(id)["kind"] in ("body","door","iris"):continue
+                if overlaps(b,obstacle):blocked=True;break
+            if not blocked:result.add((x+OX,y+OY))
+    return result

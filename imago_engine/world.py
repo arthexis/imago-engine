@@ -4,6 +4,11 @@ import hashlib
 import json
 import sqlite3
 from .migrations import migrate, aliases, index_subjects, normalize_alias
+from .geometry import Geometry
+from .traversal import Traversal
+from .embodiment import Embodiment
+from .genesis import Genesis
+from .gameplay import Gameplay
 from .ontology import Invalid, identifier, new_aspects, property_value, validate_property, RELATIONS
 
 def encode(value):
@@ -93,12 +98,26 @@ class World:
     def _touch(self, body, revision):
         body["aspects"]["time"]["properties"]["modified_revision"] = property_value("known",revision,"ledger")
         self._save(body)
-    def _apply(self, op, revision):
+    def _apply(self, op, revision, *, _embodiment_internal=False):
         if not isinstance(op,dict):
             raise Invalid("invalid operation")
         action = op.get("op")
+        if action in ("ordinary.present","ordinary.action","ordinary.schedule","ordinary.describe"):
+            return Gameplay(self).apply(op,revision)
+        if action=="genesis.sheet":
+            return Genesis(self).apply(op,revision)
+        if action in ("embodiment.bind","embodiment.recognize_soul","embodiment.detach","embodiment.claim","embodiment.component"):
+            return Embodiment(self).apply(op,revision)
+        if action in ("geometry.move","geometry.portal","geometry.traverse"):
+            return Traversal(self).apply(op,revision)
+        if action in ("geometry.frame","geometry.place"):
+            if action=="geometry.place" and Gameplay(self).carried(op.get("id")):
+                raise Invalid("carried object requires ordinary drop or reviewed transfer")
+            return Geometry(self).apply(op,revision)
         if action == "create" and set(op) <= {"op","id","kind","properties","pattern","aliases"} and {"id","kind"} <= set(op):
             eid, kind = identifier(op["id"]),identifier(op["kind"])
+            if kind.casefold()=="soul" and not _embodiment_internal:
+                raise Invalid("soul creation prohibited; recognize natural development through Genesis")
             if self.db.execute("SELECT 1 FROM entities WHERE id=?",(eid,)).fetchone():
                 raise Conflict("entity exists")
             aspects = new_aspects(op.get("properties"))
@@ -116,6 +135,8 @@ class World:
         if action == "set" and set(op) == {"op","id","arcanum","property","value"}:
             body = self.entity(op["id"])
             a,p = op["arcanum"],op["property"]
+            if a=="space" and p in ("position","dimensions","orientation") and (Geometry(self).managed(body["id"]) or Gameplay(self).carried(body["id"])):
+                raise Invalid("geometry-managed Space property; use typed geometry operation")
             value = validate_property(a,p,op["value"])
             before = body["aspects"][a]["properties"].get(p,property_value("unknown"))
             if before == value:
@@ -126,14 +147,20 @@ class World:
         if action in ("link","unlink") and set(op) == {"op","source","kind","target"}:
             source,target = self.entity(op["source"]),self.entity(op["target"])
             kind = op["kind"]
+            if kind=="part_of" and Embodiment(self).managed_component(source["id"]):
+                raise Invalid("managed component relation is immutable")
             if kind not in RELATIONS or source["id"] == target["id"]:
                 raise Invalid("invalid relationship")
+            if kind=="home" and (source["kind"]!="actor" or not self.db.execute("SELECT 1 FROM spatial_frames WHERE id=?",(target["id"],)).fetchone()):
+                raise Invalid("home requires actor and spatial frame")
+            if kind=="sleep_place" and (not self.db.execute("SELECT 1 FROM spatial_frames WHERE id=?",(source["id"],)).fetchone() or target["kind"]!="furniture"):
+                raise Invalid("sleep place requires frame and furniture")
             relation = (source["id"],kind,target["id"])
             exists = self.db.execute("SELECT 1 FROM relations WHERE source=? AND kind=? AND target=?",relation).fetchone()
             if action == "link":
                 if exists:
                     return None
-                if kind in ("destination","iris_destination") and self.db.execute("SELECT 1 FROM relations WHERE source=? AND kind=?",relation[:2]).fetchone():
+                if kind in ("destination","iris_destination","home","sleep_place") and self.db.execute("SELECT 1 FROM relations WHERE source=? AND kind=?",relation[:2]).fetchone():
                     raise Conflict("remove previous destination explicitly")
                 self.db.execute("INSERT INTO relations VALUES(?,?,?)",relation)
             else:
@@ -147,7 +174,7 @@ class World:
     def commit(self, request_id, actor, expected_revision, operations, *, role):
         # Local trusted caller supplies role; remote auth belongs to a future adapter.
         if role != "operator":
-            raise Invalid("only trusted operator may mutate in P1")
+            raise Invalid("only trusted operator may mutate")
         identifier(request_id); identifier(actor)
         if type(expected_revision) is not int or expected_revision < 0 or not isinstance(operations,list) or not 1 <= len(operations) <= 128:
             raise Invalid("invalid transaction")

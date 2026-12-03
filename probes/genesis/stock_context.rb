@@ -10,7 +10,7 @@ module ImagoContext
       return nil if $game_player.moving? || $game_map.interpreter.running? || $game_message.busy?
       x=$game_map.round_x_with_direction($game_player.x,$game_player.direction)
       y=$game_map.round_y_with_direction($game_player.y,$game_player.direction)
-      targets=$game_map.events_xy(x,y).select{|e| e.normal_priority? && !e.erased? rescue e.normal_priority?}
+      targets=$game_map.events_xy(x,y).select{|e| e.normal_priority? && !e.instance_variable_get(:@erased)}
       ids=targets.map{|e|@event_targets[[$game_map.map_id,e.id]]}.compact.uniq
       ids.size==1 ? ids.first : nil
     end
@@ -84,7 +84,7 @@ class Scene_ImagoContext < Scene_MenuBase
       @commands.activate
     when "look","message","error"
       @details=Window_ImagoContextText.new(@client.title,@client.message)
-      if @client.state=="message" && ImagoContext.on_result
+      if %w[message error].include?(@client.state) && ImagoContext.on_result
         ImagoContext.on_result.call(@client.target,@client.revision)
       end
     else

@@ -12,6 +12,7 @@ on:
       - 'imago_engine/interactions.py'
       - 'tests/test_interactions.py'
       - 'tests/test_context_bridge.py'
+      - 'tests/test_stock_map.py'
       - 'probes/genesis/**'
       - 'imago_engine/routines.py'
       - 'tests/test_routines.py'

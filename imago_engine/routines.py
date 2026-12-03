@@ -114,7 +114,7 @@ class Routines:
             else:
                 thought_effect=thoughts.apply({"op":"mind.think","actor":actor,"context":context,"subject":"concept.sleep"},revision)
                 active="concept.sleep"
-        elif not scheduled and previous is not None and sleep_window(previous) and active=="concept.sleep":
+        elif not scheduled and previous is not None and sleep_window(previous) and active=="concept.sleep" and not self.db.execute("SELECT 1 FROM mind_influences WHERE mind=? AND subject='concept.sleep'",(mind,)).fetchone():
             thought_effect=thoughts.apply({"op":"mind.think","actor":actor,"context":context,"subject":mind},revision)
             active=mind
         sleeping=active=="concept.sleep"

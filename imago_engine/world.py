@@ -104,7 +104,11 @@ class World:
         if not isinstance(op,dict):
             raise Invalid("invalid operation")
         action = op.get("op")
-        if action in ("mind.knowledge","mind.think"):
+        if action in ("time.advance","life.tick"):
+            from .physiology import Physiology
+            service=Physiology(self)
+            return service.advance(op,revision) if action=="time.advance" else service.tick(op,revision)
+        if action in ("mind.knowledge","mind.think","mind.influence","mind.release"):
             from .thoughts import Thoughts
             return Thoughts(self).apply(op,revision)
         if action in ("ordinary.present","ordinary.action","ordinary.schedule","ordinary.describe","ordinary.surface","ordinary.clearance"):

@@ -94,3 +94,7 @@ Leaving the schedule window can recall Yo, and the routine stands after
 rest. Other active thoughts interrupt the goal. Initial local navigation is
 greedy and may report blocked; complex obstacle routing is deferred. No
 wall-clock driver or native NPC animation added by this increment.
+
+## Life pressure and temporary thoughts (schema 16)
+
+Life adds thirst, fatigue and disease references alongside hunger/health. Explicit simulation clock and per-body physiology ticks use provisional 0..100 need values; 70 introduces/promotes a subject, 40 releases the influence (hysteresis). Multiple sources may hold one unique stack entry; existing permanent knowledge is never deleted by release. Newly introduced temporary entries vanish when the last influence ends; Yo is never removed. Explicit timed influences expire at simulation minute, or a condition is released explicitly. All changes retain before/after in Time ledger indexed by Mind and subject. No wall-clock loop, physiological rate model, disease progression, food/water actions or spell authorization yet. Diseases are references only. Life fatigue can preserve a sleep goal beyond the scheduled window. The operator drives time and physiology in this increment.

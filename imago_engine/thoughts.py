@@ -45,12 +45,20 @@ def ensure_self(db,mind):
     # The Mind's own stable identity is the subject of its self-image.
     # Nothing about personality, body or soul is inferred from ontology.
     bottom=db.execute("SELECT COALESCE(MIN(position),1)-1 FROM mind_stack WHERE mind=?",(mind,)).fetchone()[0]
-    db.execute("INSERT OR IGNORE INTO mind_stack VALUES(?,?,?,?,?,NULL)",
+    db.execute("INSERT OR IGNORE INTO mind_stack(mind,subject,label,facts,position,last_revision) VALUES(?,?,?,?,?,NULL)",
                (mind,mind,"Yo",encode([]),bottom))
 
 def seed_self(db):
     for row in db.execute("SELECT id FROM entities WHERE json_extract(body,'$.kind')='mind' ORDER BY id"):
         ensure_self(db,row[0])
+
+def install_lifetimes(db):
+    db.execute("ALTER TABLE mind_stack ADD COLUMN temporary INTEGER NOT NULL DEFAULT 0 CHECK(temporary IN (0,1))")
+    db.execute("""CREATE TABLE mind_influences(
+        mind TEXT NOT NULL, subject TEXT NOT NULL, source TEXT NOT NULL,
+        expires_minute INTEGER, PRIMARY KEY(mind,subject,source),
+        FOREIGN KEY(mind,subject) REFERENCES mind_stack(mind,subject) ON DELETE CASCADE)""")
+    db.execute("CREATE INDEX mind_influences_expiry ON mind_influences(expires_minute,mind,subject)")
 
 def freshness_depth(intelligence):
     # Provisional policy: one position per effective Intelligence dot.
@@ -80,17 +88,72 @@ class Thoughts:
         return mind
 
     def _subject(self,mind,subject):
-        row=self.db.execute("SELECT label,facts FROM mind_stack WHERE mind=? AND subject=?",
+        row=self.db.execute("SELECT label,facts,temporary FROM mind_stack WHERE mind=? AND subject=?",
                             (mind,identifier(subject))).fetchone()
         if row is None:raise Invalid("subject not known")
         facts=json.loads(row["facts"])
-        return {"subject":subject,"label":row["label"],"facts":facts,"text":" ".join(v["value"] for v in facts)}
+        return {"subject":subject,"label":row["label"],"facts":facts,"temporary":bool(row["temporary"]),"text":" ".join(v["value"] for v in facts)}
 
     def known_locked(self,actor,context,subject):
         return self._subject(self._mind(actor,context),subject)
 
+    def _promote(self,mind,subject,revision):
+        top=self.db.execute("SELECT COALESCE(MAX(position),0)+1 FROM mind_stack WHERE mind=?",(mind,)).fetchone()[0]
+        self.db.execute("UPDATE mind_stack SET position=?,last_revision=? WHERE mind=? AND subject=?",(top,revision,mind,subject))
+
+    def _influence(self,op,revision):
+        if set(op)!={"op","mind","subject","source","label","facts","expires_minute"}:
+            raise Invalid("invalid thought influence")
+        mind,subject,source=(identifier(op[k]) for k in ("mind","subject","source"))
+        if self.w.entity(mind)["kind"]!="mind":raise Invalid("influence requires Mind")
+        self.w.entity(subject)
+        until=op["expires_minute"]
+        if until is not None and (type(until) is not int or not 0<=until<=10**12):
+            raise Invalid("invalid thought expiry")
+        clock=self.db.execute("SELECT minute FROM simulation_clock WHERE singleton=1").fetchone()[0]
+        if until is not None and until<=clock:raise Invalid("thought already expired")
+        row=self.db.execute("SELECT 1 FROM mind_stack WHERE mind=? AND subject=?",(mind,subject)).fetchone()
+        before=self._subject(mind,subject) if row else None
+        if not row:
+            label=text(op["label"],80)
+            facts=op["facts"]
+            if not isinstance(facts,list) or len(facts)>6:raise Invalid("invalid temporary facts")
+            normalized=[]
+            for fact in facts:
+                if not isinstance(fact,dict) or set(fact)!={"property","value"}:raise Invalid("invalid temporary fact")
+                normalized.append({"property":identifier(fact["property"]),"value":text(fact["value"],180)})
+            if len({v["property"] for v in normalized})!=len(normalized) or len(" ".join(v["value"] for v in normalized))>180:
+                raise Invalid("invalid temporary note")
+            bottom=self.db.execute("SELECT COALESCE(MIN(position),1)-1 FROM mind_stack WHERE mind=?",(mind,)).fetchone()[0]
+            self.db.execute("INSERT INTO mind_stack VALUES(?,?,?,?,?,NULL,1)",(mind,subject,label,encode(normalized),bottom))
+        self.db.execute("""INSERT INTO mind_influences VALUES(?,?,?,?)
+            ON CONFLICT(mind,subject,source) DO UPDATE SET expires_minute=excluded.expires_minute""",(mind,subject,source,until))
+        self._promote(mind,subject,revision)
+        return {"op":"mind.influence","subjects":[mind,subject],"source":source,
+                "expires_minute":until,"before":before,"after":self._subject(mind,subject)}
+
+    def _release(self,mind,subject,source,reason):
+        row=self.db.execute("SELECT 1 FROM mind_influences WHERE mind=? AND subject=? AND source=?",(mind,subject,source)).fetchone()
+        if not row:return None
+        before=self._subject(mind,subject)
+        self.db.execute("DELETE FROM mind_influences WHERE mind=? AND subject=? AND source=?",(mind,subject,source))
+        remaining=self.db.execute("SELECT 1 FROM mind_influences WHERE mind=? AND subject=?",(mind,subject)).fetchone()
+        removed=before["temporary"] and not remaining and mind!=subject
+        if removed:self.db.execute("DELETE FROM mind_stack WHERE mind=? AND subject=?",(mind,subject))
+        return {"op":"mind.expire" if removed else "mind.release","subjects":[mind,subject],
+                "source":source,"reason":reason,"before":before,"after":None if removed else self._subject(mind,subject)}
+
+    def expire_locked(self,minute):
+        rows=self.db.execute("""SELECT mind,subject,source FROM mind_influences WHERE expires_minute<=?
+            ORDER BY expires_minute,mind,subject,source""",(minute,)).fetchall()
+        return [self._release(*row,"duration") for row in rows]
+
     def apply(self,op,revision):
         if not self.db.in_transaction:raise Invalid("thought transaction required")
+        if op.get("op")=="mind.influence":return self._influence(op,revision)
+        if op.get("op")=="mind.release":
+            if set(op)!={"op","mind","subject","source"}:raise Invalid("invalid release")
+            return self._release(*(identifier(op[k]) for k in ("mind","subject","source")),"released")
         if op.get("op")=="mind.knowledge":
             if set(op)!={"op","mind","subject","label","facts"}:raise Invalid("invalid knowledge grant")
             mind=identifier(op["mind"]);subject=identifier(op["subject"])
@@ -109,8 +172,8 @@ class Thoughts:
             try:before=self._subject(mind,subject)
             except Invalid:before=None
             bottom=self.db.execute("SELECT COALESCE(MIN(position),1)-1 FROM mind_stack WHERE mind=?",(mind,)).fetchone()[0]
-            self.db.execute("""INSERT INTO mind_stack VALUES(?,?,?,?,?,NULL)
-                ON CONFLICT(mind,subject) DO UPDATE SET label=excluded.label,facts=excluded.facts""",
+            self.db.execute("""INSERT INTO mind_stack(mind,subject,label,facts,position,last_revision) VALUES(?,?,?,?,?,NULL)
+                ON CONFLICT(mind,subject) DO UPDATE SET label=excluded.label,facts=excluded.facts,temporary=0""",
                 (mind,subject,label,encode(facts),bottom))
             return {"op":"mind.knowledge","subjects":[mind,subject],"before":before,"after":self._subject(mind,subject)}
         if set(op)!={"op","actor","context","subject"} or op["op"]!="mind.think":
@@ -149,10 +212,10 @@ class Thoughts:
         return freshness_depth(effective_dots(sheet["attributes"]["intelligence"],scale=sheet["scale"]) if sheet else 0)
 
     def _ranked(self,mind,depth,limit,offset):
-        rows=self.db.execute("""SELECT subject,label,last_revision FROM mind_stack
+        rows=self.db.execute("""SELECT subject,label,last_revision,temporary FROM mind_stack
             WHERE mind=? ORDER BY position DESC LIMIT ? OFFSET ?""",(mind,limit,offset)).fetchall()
         return [{"subject":row["subject"],"label":row["label"],"last_revision":row["last_revision"],
-                 "rank":offset+i+1,"active":offset+i==0,"fresh":offset+i<depth}
+                 "temporary":bool(row["temporary"]),"rank":offset+i+1,"active":offset+i==0,"fresh":offset+i<depth}
                 for i,row in enumerate(rows)]
 
     def stack(self,actor,*,context,role,limit=64,offset=0):

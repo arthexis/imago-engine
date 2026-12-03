@@ -21,9 +21,10 @@ from .surfaces import install as install_surfaces
 
 from .postures import install as install_postures
 
-from .thoughts import install as install_thoughts, unify as unify_thoughts, seed_self
+from .thoughts import install as install_thoughts, unify as unify_thoughts, seed_self, install_lifetimes
+from .physiology import install as install_physiology
 
-CURRENT=15
+CURRENT=16
 V1=(
     "CREATE TABLE world_meta(singleton INTEGER PRIMARY KEY CHECK(singleton=1), schema_version INTEGER NOT NULL, revision INTEGER NOT NULL)",
     "INSERT INTO world_meta VALUES(1,1,0)",
@@ -67,7 +68,7 @@ def migrate(db):
                 raise Invalid("not a recognized world database")
             for sql in V1:db.execute(sql)
         version=db.execute("SELECT schema_version FROM world_meta WHERE singleton=1").fetchone()
-        if version is None or version[0] not in (1,2,3,4,5,6,7,8,9,10,11,12,13,14,CURRENT):
+        if version is None or version[0] not in (1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,CURRENT):
             raise Invalid("unsupported world schema")
         if version[0]==1:
             db.execute("CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, name TEXT NOT NULL)")
@@ -137,6 +138,11 @@ def migrate(db):
             seed_self(db)
             db.execute("INSERT INTO schema_migrations VALUES(15,'intrinsic self thought')")
             db.execute("UPDATE world_meta SET schema_version=15 WHERE singleton=1")
+        if current<=15:
+            install_lifetimes(db)
+            install_physiology(db)
+            db.execute("INSERT INTO schema_migrations VALUES(16,'Life pressure and temporary thought lifetimes')")
+            db.execute("UPDATE world_meta SET schema_version=16 WHERE singleton=1")
         verify(db)
         db.commit()
     except BaseException:

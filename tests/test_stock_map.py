@@ -30,4 +30,28 @@ class StockMapTest(unittest.TestCase):
                 self.assertEqual(w.revision,5)
                 self.assertEqual(Gameplay(w).g.placement("sleeper.body")["frame"],"living")
             finally:w.close()
+    def test_extended_posture_and_book_projection(self):
+        from imago_engine.genesis_fixture import place
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);mail=root/"mail";mail.mkdir(mode=0o700);w=World(root/"world")
+            try:
+                w.commit("seed","operator",0,playable_apartment_operations(),role="operator")
+                ctx={"controller":"sleeper.npc","principal":None,"generation":1}
+                b=Bridge(w,mail,"sleeper.actor",ctx,native_map=True)
+                def send(n,rev,verb,target):
+                    return b.process(f"IMAGOC1 {b.runtime} {n} {rev} {verb} {target}\n".encode())
+                self.assertIn(b"MAP 1 6 5 0 0 1 0 1 7 5 0",send(1,0,"sync","map2"))
+                self.assertIn(b"crouch ",send(2,0,"menu","self"))
+                self.assertIn(b"MAP 1 6 5 0 0 1 1 1 7 5 0",send(3,1,"crouch","self"))
+                self.assertIn(b"stand ",send(4,0,"menu","self"))
+                self.assertIn(b"MAP 1 6 5 0 0 1 0 1 7 5 0",send(5,2,"stand","self"))
+                self.assertIn(b"lie ",send(6,0,"menu","bed"))
+                self.assertIn(b"MAP 1 5 3 0 0 1 3",send(7,3,"lie","bed"))
+                self.assertIn(b"MAP 1 6 5 0 0 1 0",send(8,4,"stand","self"))
+                self.assertIn(b"MAP 1 6 5 0 0 0 0 0 0 0 0",send(9,5,"take","book"))
+                # Move to a clear, grid-aligned position near the table.
+                w.commit("approach2","operator",w.revision,[place("sleeper.body","living",[2,2,0],[.6,.6,1.75],layer="inhabitants")],role="operator")
+                self.assertIn(b"place_book ",send(10,0,"menu","table"))
+                self.assertIn(b"MAP 2 7 5 0 0 1 0 2 7 4 1",send(11,w.revision,"place_book","table"))
+            finally:w.close()
 if __name__=="__main__":unittest.main()

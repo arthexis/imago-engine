@@ -25,13 +25,14 @@ class Scene_Map
   def scene_changing?;!!@changed;end
 end
 class Game_Player
-  attr_accessor :x,:y,:direction,:allowed,:moved,:transfer
+  attr_accessor :x,:y,:direction,:allowed,:moved,:transfer,:through,:graphic
   def initialize;@x=6;@y=5;@direction=6;@allowed=true;@moved=0;end
   def move_by_input;raise "unexpected stock fallback";end
   def movable?;true;end
   def moving?;false;end
   def transfer?;!!@transfer;end
   def passable?(x,y,d);@allowed;end
+  def set_graphic(name,index);@graphic=name;end
   def set_direction(d);@direction=d;end
   def move_straight(d)
     @moved+=1
@@ -79,6 +80,21 @@ class StockHookTest < Minitest::Test
   end
   def respond(seq,rev,kind,*lines)
     File.write(File.join(@dir,"response"),"IMAGOC1 #{@runtime} #{seq} #{rev} #{kind}\n"+lines.join("\n")+"\n")
+  end
+  def test_extended_posture_receipt
+    $game_map.events={}
+    @client=ImagoContextClient.new(@dir,true)
+    ImagoApartment.install(@client)
+    respond(1,1,"map","MAP 1 6 5 0 0 1 1 1 7 5 0")
+    ImagoApartment.update($game_player)
+    assert ImagoApartment.crouched?
+    assert_equal "$ImagoResidentCrouched",$game_player.graphic
+    $game_player.allowed=false
+    ImagoApartment.step($game_player,6)
+    respond(2,2,"map","MAP 1 7 5 0 0 1 1 1 7 5 0")
+    ImagoApartment.update($game_player)
+    assert_equal [7,5,1],[$game_player.x,$game_player.y,$game_player.moved]
+    refute $game_player.through
   end
   def test_native_step_is_not_applied_before_receipt
     $game_player.allowed=false

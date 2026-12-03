@@ -1,8 +1,9 @@
 # RGSS3 contextual protocol. No eval, Marshal.load or executable wire data.
 class ImagoContextClient
-  VERBS=%w[open close traverse take read talk operate]
+  VERBS=%w[open close traverse take read talk operate sit lie stand crouch under place_book]
   attr_reader :state,:title,:message,:commands,:revision,:sequence,:target,:map_state
-  def initialize(root)
+  def initialize(root,extended=false)
+    @extended=extended
     @root=root
     @runtime=File.open(File.join(root,"runtime"),"rb"){|f|f.read(34)}
     raise "invalid context runtime" unless /\A[0-9a-f]{32}\n\z/.match(@runtime)
@@ -19,7 +20,7 @@ class ImagoContextClient
   end
   def sync_map
     return false unless @state=="idle"
-    @target="map";send_request("sync",0)
+    @target=@extended ? "map2" : "map";send_request("sync",0)
   end
   def move_map(direction)
     return false unless @state=="idle" && %w[up down left right].include?(direction)
@@ -61,9 +62,14 @@ class ImagoContextClient
     rev=m[3].to_i;kind=m[4];return if rev<@revision
     title="";message="";commands=[];map=nil
     if %w[map message error].include?(kind) && lines.last && lines.last.start_with?("MAP ")
-      p=/\AMAP ([1-3]) ([0-9]{1,2}) ([0-9]{1,2}) ([01]) ([01]) ([01])\z/.match(lines.pop)
+      raw=lines.pop
+      pattern=@extended ? /\AMAP ([1-3]) ([0-9]{1,2}) ([0-9]{1,2}) ([01]) ([01]) ([01]) ([0-3]) ([0-3]) ([0-9]{1,2}) ([0-9]{1,2}) ([01])\z/ : /\AMAP ([1-3]) ([0-9]{1,2}) ([0-9]{1,2}) ([01]) ([01]) ([01])\z/
+      p=pattern.match(raw)
       raise "bad map state" unless p && p[2].to_i<17 && p[3].to_i<13
       map=p.captures.map{|v|v.to_i}
+      if @extended
+        raise "bad book state" unless map[8]<17 && map[9]<13 && ((map[5]==0 && map[7,4]==[0,0,0,0]) || (map[5]==1 && map[7]>0))
+      end
     end
     case kind
     when "map"

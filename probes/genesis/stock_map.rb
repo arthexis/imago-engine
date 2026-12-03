@@ -3,8 +3,27 @@ module ImagoApartment
   DIRECTIONS={2=>"down",4=>"left",6=>"right",8=>"up"}
   class << self
     attr_accessor :client,:pending,:blocked
+    def extended?;@confirmed && @confirmed.size==11;end
+    def resting?;extended? && @confirmed[6]>=2;end
+    def crouched?;extended? && @confirmed[6]==1;end
+    def apply_graphics
+      return unless extended? && $game_map.map_id==@confirmed[0]
+      names=%w[Resident ResidentCrouched ResidentSeated ResidentLying]
+      $game_player.set_graphic("$Imago"+names[@confirmed[6]],0)
+      $game_map.events.each_value do |event|
+        id=IMAGO_EVENTS[[$game_map.map_id,event.id]]
+        if id=="book"
+          shown=@confirmed[7]==$game_map.map_id && @confirmed[5]==1
+          event.instance_variable_set(:@imago_hidden,!shown)
+          if shown
+            event.moveto(@confirmed[8],@confirmed[9])
+            event.set_graphic(@confirmed[10]==1 ? "$ImagoBookRaised" : "$ImagoBook",0)
+          end
+        end
+      end
+    end
     def install(client)
-      @client=client;@blocked=false;@pending=nil
+      @client=client;@blocked=false;@pending=nil;@confirmed=nil
       ImagoContext.client=client
       ImagoContext.event_targets=IMAGO_EVENTS
       ImagoContext.on_result=lambda{|target,revision|project(client.map_state)}
@@ -14,10 +33,11 @@ module ImagoApartment
       unless state
         @blocked=true;return false
       end
+      @confirmed=state
       mid,x,y,a,b,book=state
       # Native transfer and event state are projected from confirmed host state.
       IMAGO_EVENTS.each do |key,id|
-        value=id=="door.bedroom" ? a==1 : id=="door.entrance" ? b==1 : id=="book" ? book==0 : nil
+        value=id=="door.bedroom" ? a==1 : id=="door.entrance" ? b==1 : id=="book" ? (extended? ? state[7]!=key[0] || book==0 : book==0 || key[0]!=1) : nil
         $game_self_switches[[key[0],key[1],"A"]]=value unless value.nil?
       end
       $game_map.need_refresh=true
@@ -26,13 +46,15 @@ module ImagoApartment
       elsif $game_player.x!=x || $game_player.y!=y
         $game_player.moveto(x,y)
       end
+      apply_graphics
       true
     end
     def step(player,d)
       return if @blocked || !@client || @client.state!="idle" || @pending
+      return if resting?
       return unless DIRECTIONS[d]
       player.set_direction(d)
-      return unless player.passable?(player.x,player.y,d)
+      return unless crouched? || player.passable?(player.x,player.y,d)
       @pending=[$game_map.map_id,player.x,player.y,d] if @client.move_map(DIRECTIONS[d])
     end
     def update(player)
@@ -43,12 +65,22 @@ module ImagoApartment
         mid,x,y,d=@pending;@pending=nil
         s=@client.map_state
         if @client.state=="map" && s && s[0]==mid && $game_map.map_id==mid &&
-          player.x==x && player.y==y && player.passable?(x,y,d)
+          player.x==x && player.y==y && (crouched? || player.passable?(x,y,d))
           nx=$game_map.round_x_with_direction(x,d);ny=$game_map.round_y_with_direction(y,d)
           if [s[1],s[2]]==[nx,ny]
             # Stock Game_Player#move_straight owns followers, animation, facing,
             # native events and step counters. No simulated parallel movement.
-            player.move_straight(d)
+            if crouched? && !player.passable?(x,y,d)
+              # Only a matching canonical receipt may override the standing tile mask.
+              previous=player.through
+              begin
+                player.through=true;player.move_straight(d)
+              ensure
+                player.through=previous
+              end
+            else
+              player.move_straight(d)
+            end
             if [player.x,player.y]==[nx,ny]
               project(s)
             else
@@ -84,6 +116,7 @@ class Scene_Map
   def update
     ImagoApartment.update($game_player) if ImagoApartment.client
     imago_apartment_update
+    ImagoApartment.apply_graphics if ImagoApartment.client && ImagoApartment.extended?
   end
   alias imago_apartment_update_scene update_scene
   def update_scene

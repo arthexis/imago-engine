@@ -42,7 +42,7 @@ def assets():
     yield "Graphics/System/Shadow.png",png(32,32,lambda x,y:(0,0,0,0))
     yield "Graphics/System/Balloon.png",png(256,320,lambda x,y:(0,0,0,0))
     yield "Graphics/System/IconSet.png",png(384,384,lambda x,y:(0,0,0,0))
-    colors={"Resident":(95,165,193),"Person":(167,108,172),"Door":(158,103,59),"DoorOpen":(96,66,43),
+    colors={"ResidentCrouched":(95,165,193),"ResidentSeated":(95,165,193),"ResidentLying":(95,165,193),"BookRaised":(174,67,52),"Resident":(95,165,193),"Person":(167,108,172),"Door":(158,103,59),"DoorOpen":(96,66,43),
             "Book":(174,67,52),"Bed":(113,158,190),"Table":(143,105,70),"Computer":(86,144,112)}
     for name,rgb in colors.items():
         def pix(x,y):
@@ -50,6 +50,14 @@ def assets():
             if name in ("Resident","Person"):
                 if 9<=u<23 and 3<=v<15:return (224,181,137,255)
                 if 6<=u<26 and 15<=v<28:return (*rgb,255)
+            elif name in ("ResidentCrouched","ResidentSeated"):
+                if 9<=u<23 and 12<=v<22:return (224,181,137,255)
+                if 6<=u<26 and 22<=v<30:return (*rgb,255)
+            elif name=="ResidentLying":
+                if 3<=u<12 and 20<=v<30:return (224,181,137,255)
+                if 12<=u<29 and 20<=v<30:return (*rgb,255)
+            elif name=="BookRaised":
+                if 9<=u<23 and 3<=v<12:return (*rgb,255)
             elif name=="Door":
                 if 3<=u<29 and 0<=v<32:return (*rgb,255)
             elif name=="DoorOpen":
@@ -87,7 +95,7 @@ def build(project,output,*,acceptance=False):
 DataManager.init
 DataManager.setup_new_game
 root=File.directory?("/Save") ? "/Save/ImagoContext" : "ImagoContext"
-ImagoApartment.install(ImagoContextClient.new(root))
+ImagoApartment.install(ImagoContextClient.new(root,true))
 SceneManager.goto(Scene_Map)
 SceneManager.scene.main while SceneManager.scene
 '''

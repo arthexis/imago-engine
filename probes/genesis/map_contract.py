@@ -12,18 +12,20 @@ WIDTH,HEIGHT=17,13
 EVENTS={
     "bedroom":[("door.bedroom",4,2,"Door",True),("book",2,2,"Book",True),("bed",1,1,"Bed",True)],
     "living":[("door.bedroom",-1,2,"Door",True),("door.entrance",5,2,"Door",True),
-              ("neighbor.body",2,3,"Person",False),("table",1,1,"Table",True),("terminal",4,3,"Computer",True)],
-    "landing":[("door.entrance",-1,2,"Door",True)],
+              ("neighbor.body",2,3,"Person",False),("table",1,1,"Table",True),("terminal",4,3,"Computer",True),("book",1,1,"Book",True)],
+    "landing":[("door.entrance",-1,2,"Door",True),("book",1,1,"Book",True)],
 }
 DOORS=("door.bedroom","door.entrance")
 MOVES={"up":(0,-1),"down":(0,1),"left":(-1,0),"right":(1,0)}
-def snapshot(game,actor,context):
+STANCES=("standing","crouched","seated","lying")
+def snapshot(game,actor,context,*,extended=False):
     with game.w.tx():
         p=game._body(actor,context);room=p["frame"]
-        if stance(game.db,p["entity"])!="standing":raise Invalid("native fixture posture unsupported")
-        if room not in ROOMS or p["position"][2]!=0:raise Invalid("unsupported native map placement")
+        posture=stance(game.db,p["entity"])
+        if not extended and posture!="standing":raise Invalid("native fixture posture unsupported")
+        if room not in ROOMS or (posture in ("standing","crouched") and p["position"][2]!=0):raise Invalid("unsupported native map placement")
         x,y,z=vector(p["position"])
-        if x%1000 or y%1000:raise Invalid("native fixture requires grid-aligned actor")
+        if posture in ("standing","crouched") and (x%1000 or y%1000):raise Invalid("native fixture requires grid-aligned actor")
         mid,w,h=ROOMS[room];x//=1000;y//=1000
         if not 0<=x<w or not 0<=y<h:raise Invalid("native position outside room")
         flags=[]
@@ -33,9 +35,22 @@ def snapshot(game,actor,context):
             flags.append(int(value))
         book=game.g.placement("book")
         # Fixed book event only supports original bedroom position or carried.
-        if book is not None and (book["frame"],book["position"])!=("bedroom",[1.7,2,0]):
+        if not extended and book is not None and (book["frame"],book["position"])!=("bedroom",[1.7,2,0]):
             raise Invalid("native fixture book relocation unsupported")
-        return {"revision":game.w.revision,"map":mid,"x":x+OX,"y":y+OY,"doors":flags,"book":int(book is not None)}
+        result={"revision":game.w.revision,"map":mid,"x":x+OX,"y":y+OY,"doors":flags,"book":int(book is not None)}
+        if extended:
+            from imago_engine.surfaces import Surfaces
+            location=[0,0,0,0]
+            if book is not None:
+                if book["frame"] not in ROOMS:raise Invalid("unsupported native book frame")
+                bm,bw,bh=ROOMS[book["frame"]];bx,by,bz=vector(book["position"])
+                bx=(bx+500)//1000;by=(by+500)//1000
+                if not 0<=bx<bw or not 0<=by<bh:raise Invalid("unsupported native book cell")
+                support=Surfaces(game).support("book")
+                if support not in (None,"table") or (bz!=0 and support is None):raise Invalid("unsupported native book elevation")
+                location=[bm,bx+OX,by+OY,int(support is not None)]
+            result["extension"]=[STANCES.index(posture),*location]
+        return result
 def move_intent(game,actor,context,direction):
     if direction not in MOVES:raise Invalid("invalid native direction")
     with game.w.tx():
@@ -44,7 +59,8 @@ def move_intent(game,actor,context,direction):
         dx,dy=MOVES[direction]
         return {"action":"move","position":[p["position"][0]+dx,p["position"][1]+dy,p["position"][2]]}
 def wire(s):
-    return "MAP {map} {x} {y} {a} {b} {book}".format(a=s["doors"][0],b=s["doors"][1],**s)
+    base="MAP {map} {x} {y} {a} {b} {book}".format(a=s["doors"][0],b=s["doors"][1],**s)
+    return base+(" "+" ".join(map(str,s["extension"])) if "extension" in s else "")
 def floor_cells(world,room):
     g=Geometry(world);t=Traversal(world);_,w,h=ROOMS[room];result=set()
     d=vector([.6,.6,1.75])

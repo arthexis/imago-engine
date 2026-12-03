@@ -8,7 +8,7 @@ from imago_engine.interactions import Interactions
 from imago_engine.ontology import Invalid
 from imago_engine.projection import atomic_write,bounded_read
 
-REQUEST=re.compile(rb"IMAGOC1 ([0-9a-f]{32}) ([1-9][0-9]{0,5}) ([0-9]{1,9}) (look|menu|open|close|traverse|take|read|talk|operate|sync|move) ([A-Za-z0-9][A-Za-z0-9_.:-]{0,127})\n")
+REQUEST=re.compile(rb"IMAGOC1 ([0-9a-f]{32}) ([1-9][0-9]{0,5}) ([0-9]{1,9}) (look|menu|open|close|traverse|take|read|talk|operate|sync|move|sit|lie|stand|crouch|under|place_book) ([A-Za-z0-9][A-Za-z0-9_.:-]{0,127})\n")
 MAX_RESPONSE=8192
 def hx(s):return s.encode("utf-8").hex()
 
@@ -18,7 +18,7 @@ class Bridge:
         self.root=Path(root).resolve(strict=True)
         if not self.root.is_dir() or self.root.stat().st_uid!=os.getuid() or self.root.stat().st_mode&0o077:raise Invalid("private mailbox required")
         self.actor=actor;self.context=dict(context);self.runtime=secrets.token_hex(16);self.native_map=native_map
-        self.sequence=0;self.last=None;self.response=None
+        self.sequence=0;self.last=None;self.response=None;self.extended=False
         atomic_write(self.root/"runtime",(self.runtime+"\n").encode())
     def process(self,data):
         if not isinstance(data,bytes) or len(data)>320:return None
@@ -28,16 +28,25 @@ class Bridge:
         if seq==self.sequence:return self.response if data==self.last else None
         if seq!=self.sequence+1:return None
         if verb in ("sync","move") and not self.native_map:return None
+        if verb in ("sit","lie","stand","crouch","under","place_book") and not self.extended:return None
         kind="message";lines=[]
         try:
             if verb in ("sync","move"):
                 from probes.genesis.map_contract import snapshot,move_intent,wire
                 if verb=="sync":
-                    if target!="map":raise Invalid("invalid sync target")
+                    if target not in ("map","map2"):raise Invalid("invalid sync target")
+                    if target=="map2":self.extended=True
+                    elif self.extended:raise Invalid("cannot downgrade native session")
                 else:
                     intent=move_intent(self.game,self.actor,self.context,target)
                     self.game.execute(self.runtime+"."+str(seq),self.actor,base,intent,context=self.context,role="adapter")
-                s=snapshot(self.game,self.actor,self.context);revision=s["revision"];kind="map";lines=[wire(s)]
+                s=snapshot(self.game,self.actor,self.context,extended=self.extended);revision=s["revision"];kind="map";lines=[wire(s)]
+            elif verb=="under":
+                from imago_engine.postures import Postures
+                result=Postures(self.game).look_under(self.actor,target,context=self.context,role="adapter")
+                names=[v["label"] for v in result["visible"]]
+                text="Underneath: "+(", ".join(names) if names else "Nothing visible.")
+                kind="look";revision=result["revision"];lines=[hx("Underneath"),hx(text)]
             elif verb=="look":
                 result=self.interactions.look(self.actor,target,context=self.context,role="adapter")
                 obj=result["object"];text=obj["description"]
@@ -45,23 +54,47 @@ class Bridge:
                 if "condition" in obj:text+="\nIt looks "+obj["condition"]+"."
                 kind="look";revision=result["revision"];lines=[hx(obj["label"]),hx(text)]
             elif verb=="menu":
-                result=self.interactions.menu(self.actor,target,context=self.context,role="adapter")
-                kind="menu";revision=result["revision"];lines=[hx(result["target"]["label"])]
-                # Parameterized inventory Drop is intentionally outside this
-                # map-event bridge; never invent a drop coordinate.
-                for cmd in result["commands"]:
-                    if not cmd["parameters"] and cmd["intent"]["action"] in ("open","close","traverse","take","read","talk","operate"):
-                        lines.append(cmd["intent"]["action"]+" "+hx(cmd["label"]))
+                if target=="self" and self.extended:
+                    from imago_engine.postures import Postures
+                    result=Postures(self.game).options(self.actor,context=self.context,role="adapter")
+                    kind="menu";revision=result["revision"];lines=[hx("Posture")]
+                    for intent in result["intents"]:
+                        a=intent["action"];lines.append(a+" "+hx("Crouch" if a=="crouch" else "Stand up"))
+                else:
+                    result=self.interactions.menu(self.actor,target,context=self.context,role="adapter")
+                    kind="menu";revision=result["revision"];lines=[hx(result["target"]["label"])]
+                    allowed=("open","close","traverse","take","read","talk","operate")+(("sit","lie") if self.extended else ())
+                    for cmd in result["commands"]:
+                        if not cmd["parameters"] and cmd["intent"]["action"] in allowed:
+                            lines.append(cmd["intent"]["action"]+" "+hx(cmd["label"]))
+                    if self.extended:
+                        from imago_engine.postures import Postures
+                        from imago_engine.surfaces import Surfaces
+                        try:Postures(self.game).look_under(self.actor,target,context=self.context,role="adapter")
+                        except Invalid:pass
+                        else:lines.append("under "+hx("Look underneath"))
+                        if target=="table":
+                            try:Surfaces(self.game).candidate(self.actor,self.game._body(self.actor,self.context),"book",target)
+                            except Invalid:pass
+                            else:lines.append("place_book "+hx("Place book"))
             else:
+                intent={"action":verb,"target":target}
+                if verb in ("stand","crouch"):
+                    if target!="self":raise Invalid("invalid posture target")
+                    intent={"action":verb}
+                elif verb=="place_book":
+                    if target!="table":raise Invalid("invalid fixture support")
+                    intent={"action":"place_on","target":"book","support":target}
                 result=self.game.execute(self.runtime+"."+str(seq),self.actor,base,
-                    {"action":verb,"target":target},context=self.context,role="adapter")
+                    intent,context=self.context,role="adapter")
                 revision=result["revision"];out=result["outcome"]
                 text=out.get("message") or {"open":"Opened.","close":"Closed.","traverse":"Entered.",
-                    "take":"Taken."}.get(verb,"Done.")
+                    "take":"Taken.","sit":"Seated.","lie":"Lying down.","stand":"Standing.",
+                    "crouch":"Crouched.","place_book":"Book placed."}.get(verb,"Done.")
                 lines=[hx(text)]
                 if self.native_map:
                     from probes.genesis.map_contract import snapshot,wire
-                    s=snapshot(self.game,self.actor,self.context)
+                    s=snapshot(self.game,self.actor,self.context,extended=self.extended)
                     if s["revision"]!=revision:raise Invalid("native projection changed")
                     lines.append(wire(s))
         except Invalid:
@@ -69,7 +102,7 @@ class Bridge:
             if self.native_map:
                 from probes.genesis.map_contract import snapshot,wire
                 try:
-                    s=snapshot(self.game,self.actor,self.context)
+                    s=snapshot(self.game,self.actor,self.context,extended=self.extended)
                     revision=s["revision"];lines.append(wire(s))
                 except Invalid:pass
         if not 0<=revision<=999999999:raise Invalid("context revision exhausted")

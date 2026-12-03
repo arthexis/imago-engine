@@ -10,12 +10,12 @@ module ImagoContext
       return nil if $game_player.moving? || $game_map.interpreter.running? || $game_message.busy?
       x=$game_map.round_x_with_direction($game_player.x,$game_player.direction)
       y=$game_map.round_y_with_direction($game_player.y,$game_player.direction)
-      targets=$game_map.events_xy(x,y).select{|e| e.normal_priority? && !e.instance_variable_get(:@erased)}
+      targets=$game_map.events_xy(x,y).select{|e| (e.normal_priority? || @event_targets[[$game_map.map_id,e.id]]=="book") && !e.instance_variable_get(:@erased) && !e.instance_variable_get(:@imago_hidden)}
       ids=targets.map{|e|@event_targets[[$game_map.map_id,e.id]]}.compact.uniq
       # Small through-events (e.g. a book on the floor) may share the player tile.
       # Facing targets have priority; ambiguous targets are never guessed.
       if ids.empty?
-        local=$game_map.events_xy($game_player.x,$game_player.y).select{|e| e.normal_priority? && e.through && !e.instance_variable_get(:@erased)}
+        local=$game_map.events_xy($game_player.x,$game_player.y).select{|e| (e.normal_priority? || @event_targets[[$game_map.map_id,e.id]]=="book") && e.through && !e.instance_variable_get(:@erased) && !e.instance_variable_get(:@imago_hidden)}
         ids=local.map{|e|@event_targets[[$game_map.map_id,e.id]]}.compact.uniq
       end
       ids.size==1 ? ids.first : nil
@@ -126,6 +126,9 @@ class Scene_Map
     mode=Input.trigger?(ImagoContext::LOOK_KEY) ? "look" : Input.trigger?(ImagoContext::INTERACT_KEY) ? "menu" : nil
     return unless mode
     target=ImagoContext.facing_target
+    if mode=="menu" && defined?(ImagoApartment) && ImagoApartment.extended?
+      target="self" if ImagoApartment.resting? || !target
+    end
     return unless target
     ImagoContext.pending_mode=mode;ImagoContext.pending_target=target
     SceneManager.call(Scene_ImagoContext)

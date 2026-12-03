@@ -5,6 +5,10 @@ on:
   pull_request:
     paths:
       - 'imago_engine/geometry.py'
+      - 'imago_engine/surfaces.py'
+      - 'imago_engine/postures.py'
+      - 'tests/test_surfaces.py'
+      - 'tests/test_postures.py'
       - 'imago_engine/traversal.py'
       - 'imago_engine/embodiment.py'
       - 'imago_engine/genesis.py'

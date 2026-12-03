@@ -15,6 +15,7 @@ from .traversal import Traversal,swept_overlap
 from .routines import Routines
 from .interactions import Interactions
 from .surfaces import Surfaces
+from .postures import Postures,stance,eye,REACH
 
 VERSION=1
 REACH_MM=1000
@@ -65,7 +66,7 @@ class Gameplay:
         # Conservative same-frame line from body center to visible target center.
         # Exact physical occlusion uses the semantic broad phase; no Twilight or
         # hidden blocker identity is returned by this adapter.
-        origin=center(bounds(p));dest=center(bounds(other))
+        origin=eye(self.db,p);dest=center(bounds(other))
         ray=(origin,add(origin,(1,1,1)));delta=sub(dest,origin)
         end=(dest,add(dest,(1,1,1)))
         from .traversal import envelope
@@ -74,7 +75,7 @@ class Gameplay:
         return other,label
     def _near(self,p,id):
         other,label=self._view_target(p,id)
-        if gap_squared(bounds(p),bounds(other))>REACH_MM**2:raise Invalid("target out of reach")
+        if gap_squared(bounds(p),bounds(other))>REACH[stance(self.db,p["entity"])]**2:raise Invalid("target out of reach")
         return other,label
     def _gate_near(self,p,id):
         label=self._label(id)
@@ -143,13 +144,14 @@ class Gameplay:
                         "open":known(self.w.entity(r[0]),"space","traversable") is True})
             return {"revision":self.w.revision,"actor":actor,"frame":p["frame"],
                     "tile":self.g.tile(p["frame"],p["position"]),"grid":frame["tile"],
-                    "visible":visible,"inventory":self.inventory(actor)}
+                    "visible":visible,"inventory":self.inventory(actor),"posture":Postures(self).state(p)}
     def apply(self,op,revision):
         """Called only inside a World ledger transaction."""
         if not self.db.in_transaction:raise Invalid("gameplay requires world transaction")
         if op.get("op")=="ordinary.schedule":return Routines(self).configure(op,revision)
         if op.get("op")=="ordinary.describe":return Interactions(self).configure(op,revision)
         if op.get("op")=="ordinary.surface":return Surfaces(self).configure(op,revision)
+        if op.get("op")=="ordinary.clearance":return Postures(self).configure(op,revision)
         if op.get("op")=="ordinary.present":
             if set(op)!={"op","id","label","portable"}:raise Invalid("invalid presentation registration")
             id=identifier(op["id"]);body=self.w.entity(id);label=op["label"]
@@ -180,6 +182,10 @@ class Gameplay:
             effect=Routines(self).step(actor,p,op["context"],intent["minute"],revision)
             outcome["routine"]=effect["after"]
             if effect["action_effect"]:subjects.update(effect["action_effect"]["subjects"])
+        elif ((action in ("crouch","stand") and set(intent)=={"action"}) or
+              (action in ("sit","lie") and set(intent)=={"action","target"})):
+            effect=Postures(self).apply(actor,p,action,intent.get("target"),revision)
+            outcome["posture"]=effect["after"]
         elif action=="move" and set(intent)=={"action","position"}:
             effect=self.t.apply({"op":"geometry.move","id":p["entity"],"position":intent["position"]},revision)
         elif action in ("open","close","traverse") and set(intent)=={"action","target"}:
@@ -228,7 +234,8 @@ class Gameplay:
             b=transformed_box(((0,0,0),d),pos,q["yaw"])
             if gap_squared(bounds(p),b)>REACH_MM**2:raise Invalid("drop out of reach")
             # Floor-level placement only; no arbitrary floating or throwing.
-            if pos[2]!=vector(p["position"])[2]:raise Invalid("drop must be at current floor level")
+            if stance(self.db,p["entity"]) in ("seated","lying") or pos[2]!=vector(p["position"])[2]:
+                raise Invalid("drop requires floor-level posture")
             self.t._clear(p["frame"],p["plane"],b,id)
             self.db.execute("DELETE FROM ordinary_carried WHERE item=?",(id,))
             effect=self.g.apply({"op":"geometry.place","id":id,"frame":p["frame"],"plane":p["plane"],

@@ -3,6 +3,7 @@ from imago_engine.geometry import Geometry,vector,add,overlaps
 from imago_engine.traversal import Traversal
 from imago_engine.gameplay import known
 from imago_engine.ontology import Invalid
+from imago_engine.postures import stance
 
 ROOMS={"bedroom":(1,4,5),"living":(2,5,5),"landing":(3,3,5)}
 OX,OY=5,3
@@ -19,6 +20,7 @@ MOVES={"up":(0,-1),"down":(0,1),"left":(-1,0),"right":(1,0)}
 def snapshot(game,actor,context):
     with game.w.tx():
         p=game._body(actor,context);room=p["frame"]
+        if stance(game.db,p["entity"])!="standing":raise Invalid("native fixture posture unsupported")
         if room not in ROOMS or p["position"][2]!=0:raise Invalid("unsupported native map placement")
         x,y,z=vector(p["position"])
         if x%1000 or y%1000:raise Invalid("native fixture requires grid-aligned actor")

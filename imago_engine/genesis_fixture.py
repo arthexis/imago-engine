@@ -85,6 +85,7 @@ def playable_apartment_operations():
     ops.extend([
         {"op":"ordinary.surface","id":"bed","profile":"bed"},
         {"op":"ordinary.surface","id":"table","profile":"tabletop"},
+        {"op":"ordinary.clearance","id":"table","top":.08,"leg":.08},
         {"op":"link","source":"neighbor.actor","kind":"home","target":"bedroom"},
         {"op":"link","source":"bedroom","kind":"sleep_place","target":"bed"},
         {"op":"ordinary.schedule","actor":"neighbor.actor","sleep_start":1320,"wake_start":420},

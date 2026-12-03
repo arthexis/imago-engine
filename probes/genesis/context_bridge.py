@@ -50,7 +50,7 @@ class Bridge:
                 # Parameterized inventory Drop is intentionally outside this
                 # map-event bridge; never invent a drop coordinate.
                 for cmd in result["commands"]:
-                    if not cmd["parameters"]:
+                    if not cmd["parameters"] and cmd["intent"]["action"] in ("open","close","traverse","take","read","talk","operate"):
                         lines.append(cmd["intent"]["action"]+" "+hx(cmd["label"]))
             else:
                 result=self.game.execute(self.runtime+"."+str(seq),self.actor,base,

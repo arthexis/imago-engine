@@ -7,6 +7,7 @@ from .ontology import Invalid,identifier
 from .geometry import vector,contains,overlaps
 from .genesis import Genesis,effective_dots
 from .surfaces import Surfaces
+from .postures import Postures,stance,clearance
 
 CATALOG="ordinary.context.v1"
 COMMANDS={
@@ -19,6 +20,8 @@ COMMANDS={
     "operate":{"label":"Use","parameters":[]},
     "drop":{"label":"Drop","parameters":["position"]},
     "place_on":{"label":"Place on","parameters":["support"]},
+    "sit":{"label":"Sit","parameters":[]},
+    "lie":{"label":"Lie down","parameters":[]},
 }
 PROFILES={
     "none":(None,None),
@@ -92,6 +95,7 @@ class Interactions:
                     "carried":carried}
             profile=Surfaces(self.game).profile(id)
             if profile is not None:result["surface"]=profile
+            if clearance(self.db,id) is not None:result["has_clearance"]=True
             if body["kind"]=="door":
                 opened=state(body,"space","traversable")
                 result["door_state"]="open" if opened is True else "closed" if opened is False else "unknown"
@@ -144,7 +148,7 @@ class Interactions:
             p=self.game._body(actor,context)
             body,label,_,carried=self.target(actor,p,id);available=[]
             if carried:
-                available.append("drop")
+                if stance(self.db,p["entity"]) not in ("seated","lying"):available.append("drop")
                 # Only expose placement if an actual nearby surface is usable.
                 rows=self.db.execute("""SELECT s.entity FROM ordinary_surfaces s
                     JOIN spatial_placements p ON p.entity=s.entity
@@ -158,7 +162,7 @@ class Interactions:
                 try:
                     gate,_,opened=self.gate_check(p,id)
                     available.append("close" if opened else "open")
-                    if opened:
+                    if opened and stance(self.db,p["entity"])=="standing":
                         side="source" if p["frame"]==gate["source"] else "target"
                         from .gameplay import bounds
                         if contains((vector(gate[side+"_lower"]),vector(gate[side+"_upper"])),bounds(p)):
@@ -170,6 +174,12 @@ class Interactions:
                 try:self.take_check(actor,p,id)
                 except Invalid:pass
                 else:available.append("take")
+            if not carried:
+                action={"seat":"sit","bed":"lie"}.get(Surfaces(self.game).profile(id))
+                if action:
+                    try:Postures(self.game).candidate(p,action,id)
+                    except Invalid:pass
+                    else:available.append(action)
             d=self.details(id)
             if d:
                 _,action=PROFILES.get(d["profile"],(None,None))

@@ -63,7 +63,7 @@ def load_helper(project):
     spec=importlib.util.spec_from_file_location("imago_vxace_local_helper",path)
     v=importlib.util.module_from_spec(spec);sys.modules[spec.name]=v;spec.loader.exec_module(v)
     return v
-def build(project,output):
+def build(project,output,*,acceptance=False):
     project=project.resolve(strict=True);output=output.resolve()
     if project==output or project in output.parents:raise ValueError("output must be outside donor")
     v=load_helper(project);source=project/"Data"
@@ -81,6 +81,8 @@ def build(project,output):
     ruby_map="{"+",".join("[%d,%d]=>'%s'"%(k[0],k[1],id) for k,id in sorted(mapping.items()))+"}"
     script=b"\n".join((HERE/n).read_bytes() for n in ("context_client.rb","stock_context.rb","stock_map.rb"))
     script+=("\nIMAGO_EVENTS="+ruby_map+"\n").encode()
+    if acceptance:
+        script+=b"\n"+(HERE/"stock_acceptance.rb").read_bytes()+b"\n"
     script+=b'''
 DataManager.init
 DataManager.setup_new_game

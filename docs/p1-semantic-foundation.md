@@ -1,0 +1,12 @@
+# P1 semantic foundation
+Initial headless implementation for epic #1. Python stdlib, one SQLite world database plus independent library DB; no network, credentials, TV changes, arbitrary code execution or random rolls. Every entity has all ten versioned aspect envelopes with explicit known/unknown/inactive/not applicable/not simulated values and provenance. Meaningful fixture defaults are authored rather than guessed. Time created/modified revisions are ledger-owned; event history contains prior and resulting values, causal request/actor and affected entities. Spatial destination links are distinct from geometry; redirects use an atomic unlink/link. No physics, geometry constraints, behavior execution or portal traversal yet. Property vocabulary is extensible by reviewed schema changes; units are provisional. Semantic ledger accepts typed allowlisted operations from a trusted local operator; remote authority must be verified outside this API. No-op requests advance transaction revision for idempotency without changing entity Time fields.
+
+Supernal Library: immutable versioned pattern IDs, fresh instance creation, exact visible signature + role/style matching, SHA-256 blob deduplication and provenance/license. SQLite blobs for initial small lab assets; no generation or image parsing, promotion/validation, shared service, quota/GC or automatic cache indexing yet. Do not use unreviewed assets in runtime. Assets cannot supply canonical facts. Library and world are independent, so artifact staging and cross-store transaction policy remain open.
+
+Run:
+    python3 -m unittest discover -s tests -p test_semantic.py -v
+    python3 -m imago_engine --world /tmp/imago-world.db seed
+    python3 -m imago_engine --world /tmp/imago-world.db inspect door.north
+    python3 -m imago_engine --world /tmp/imago-world.db history door.north
+
+Next: versioned Imago IR (intent, principal/supporting Arcana, Practice, resolved subjects, factors, postconditions, invariants), capability registry and deterministic planner producing minimal typed operations or explicit capability gaps; classify before applying. Later preview/commit, sprite projection, asset reuse on manifestation, scoped MCP and stable channel. No mastery, dice, Mana or Paradox for now. No deployment. The P0 final endurance cast remained pending despite 99 healthy samples; do not replay without reconciling its receipt; independent headless P1 is not blocked.

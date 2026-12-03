@@ -24,7 +24,7 @@ class StockMapTest(unittest.TestCase):
                     return b.process(f"IMAGOC1 {b.runtime} {n} {w.revision if base is None else base} {verb} {target}\n".encode())
                 self.assertIn(b"map\n",send("sync","map13",0))
                 self.assertEqual(state(w.db)["year"],1967)
-                self.assertEqual(Gameplay(w).g.placement("neighbor.body")["position"],[2,6,0])
+                self.assertEqual(Gameplay(w).g.placement("neighbor.body")["position"],[2,12,0])
                 responses=[]
                 for _ in range(5):
                     clock[0]+=2

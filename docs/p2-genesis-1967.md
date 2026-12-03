@@ -67,3 +67,7 @@ maps retain their dimensions and event catalog. Reference: UNAM thesis,
 figures 12 and 14, https://tesiunamdocumentos.dgb.unam.mx/ptd2025/ene_mar/0866107/0866107_A7.pdf
 and Jácome Moreno, Anales IIE (2009), doi:10.22201/iie.18703062e.2009.95.2398.
 The floor plan is an original compact game adaptation, not a reproduction.
+
+## Layout v3 — full apartment footprint
+
+The landing is now 3 x 18 m, with four entrances only: the resident and neighbor opposite at y=12, the other closed pair at y=4, stairs and lift at the north end. The resident's 8m-deep frames are translated by 10m in the building, aligning the real entrance with its landing counterpart. No additional apartment interiors or fifth entrance. Native period maps scroll along the extended landing and draw a continuous facade; the bathroom opens only to the internal living-area passage. The glass jug is at (2.05,5.15) in the kitchen, the glass rests on the worktop, and the gas stove cannot light. The study bookshelf remains physical and inspectable. The invited neighbor routes through the kitchen opening before refilling and exits the same way. Geometry and native receipt bounds are updated; existing legacy technical fixtures remain separate. Fresh production world required.

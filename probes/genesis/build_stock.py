@@ -262,13 +262,17 @@ SceneManager.scene.main while SceneManager.scene
             output_data={"System":sysdata,"Actors":actors,"Tilesets":[None,t]}
             infos=[]
             for room,(mid,w,h) in rooms.items():
+                height=HEIGHT if acceptance else h+2*OY
                 m=copy.deepcopy(template);floor=floor_cells(world,room,period=not acceptance)
                 architecture=floor_cells(world,room,period=not acceptance,architecture_only=True)
                 values=[0]*(WIDTH*height*4)
                 for y in range(height):
                     for x in range(WIDTH):
                         if acceptance:tile=0 if (x,y) in floor else 1
-                        elif not (OX<=x<OX+w and OY<=y<OY+h):tile=7
+                        elif not (OX<=x<OX+w and OY<=y<OY+h):
+                            # Continuous external facades. Only the four authored
+                            # apartment events interrupt the corridor facade.
+                            tile=8 if OY<=y<OY+h and x in (OX-1,OX+w) else 7
                         elif (x,y) not in architecture:tile=8
                         else:
                             zone=3 if room=="landing" else 4 if room=="living" and y>=OY+5 else 2 if room=="bedroom" else 5

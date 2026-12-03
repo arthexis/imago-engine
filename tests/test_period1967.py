@@ -21,7 +21,7 @@ class PeriodTest(unittest.TestCase):
         m=self.w.db.execute("SELECT minute FROM simulation_clock").fetchone()[0]
         self.commit([{"op":"simulation.step","minute":m+1}])
     def phase(self):return state(self.w.db)["phase"]
-    def until(self,phase,limit=40):
+    def until(self,phase,limit=90):
         for _ in range(limit):
             if self.phase()==phase:return
             self.tick()
@@ -31,16 +31,21 @@ class PeriodTest(unittest.TestCase):
     def doorway(self):
         self.commit([place("sleeper.body","living",[4,2,0],[.6,.6,1.75],layer="inhabitants")])
     def test_long_corridor_and_interior(self):
-        self.assertEqual(self.game.g.frame("landing")["upper"],[3,10,3])
+        self.assertEqual(self.game.g.frame("landing")["upper"],[3,18,3])
         self.assertEqual(self.game.g.frame("bedroom")["upper"],[4,8,3])
         self.assertEqual(self.game.g.frame("living")["upper"],[5,8,3])
-        self.assertEqual(self.game.g.placement("apartment.door.1")["position"],[2.8,6,0])
-        self.assertEqual(self.game.g.placement("apartment.door.2")["position"],[0,2,0])
-        self.assertEqual(self.game.g.placement("apartment.door.3")["position"],[2.8,2,0])
+        self.assertEqual(self.game.g.placement("apartment.door.1")["position"],[2.8,12,0])
+        self.assertEqual(self.game.g.placement("apartment.door.2")["position"],[0,4,0])
+        self.assertEqual(self.game.g.placement("apartment.door.3")["position"],[2.8,4,0])
         self.assertEqual(self.w.db.execute("SELECT COUNT(*) FROM entities WHERE id LIKE 'apartment.door.%'").fetchone()[0],3)
         self.assertEqual(self.game.g.placement("terminal")["frame"],"bedroom")
-        self.assertEqual(self.game.g.placement("neighbor.body")["position"],[2,6,0])
+        self.assertEqual(self.game.g.placement("neighbor.body")["position"],[2,12,0])
         self.assertEqual(self.game.g.placement("stairs.exit")["position"][1],.9)
+        self.assertEqual(self.game.g.frame("living")["translation"],[4,10,0])
+        self.assertEqual(self.game.g.placement("water.dispenser")["position"],[2.05,5.15,0])
+        self.assertEqual(self.game.g.placement("water.glass")["position"],[1.6,6.4,.85])
+        self.assertEqual(self.game.g.placement("study.shelf")["frame"],"bedroom")
+        self.assertEqual([r[0] for r in self.w.db.execute("SELECT entity FROM spatial_portals WHERE (source='living' AND target='landing') OR (source='landing' AND target='living')")],["door.entrance"])
     def test_native_scale_passages(self):
         from probes.genesis.map_contract import floor_cells,OX,OY
         # All three internal openings must admit the actual standing body,
@@ -75,6 +80,8 @@ class PeriodTest(unittest.TestCase):
         self.assertEqual(self.phase(),"waiting_fetch")
         self.assertIn(JUG,[x["id"] for x in self.game.inventory("sleeper.actor")])
         self.commit([place("sleeper.body","living",[3,2,0],[.6,.6,1.75],layer="inhabitants")])
+        with self.assertRaises(Invalid):self.act("refill",JUG)
+        self.commit([place("sleeper.body","living",[1,5,0],[.6,.6,1.75],layer="inhabitants")])
         self.act("refill",JUG)
         self.assertEqual(self.w.db.execute("SELECT units FROM ordinary_water_sources").fetchone()[0],57)
         self.doorway();self.act("visit_return","door.entrance")
@@ -89,7 +96,7 @@ class PeriodTest(unittest.TestCase):
         self.assertGreater(self.w.db.execute("SELECT portions FROM ordinary_consumables WHERE item=?",(JUG,)).fetchone()[0],0)
         self.until("departed")
     def test_glass_and_water_conservation(self):
-        self.commit([place("sleeper.body","living",[2,2,0],[.6,.6,1.75],layer="inhabitants")])
+        self.commit([place("sleeper.body","living",[1,5,0],[.6,.6,1.75],layer="inhabitants")])
         self.act("pour_glass","water.dispenser")
         self.assertEqual(self.w.db.execute("SELECT portions FROM ordinary_consumables WHERE item='water.glass'").fetchone()[0],1)
         self.assertEqual(self.w.db.execute("SELECT units FROM ordinary_water_sources").fetchone()[0],71)
@@ -97,6 +104,11 @@ class PeriodTest(unittest.TestCase):
         self.act("drink","water.glass")
         self.act("pour_glass","water.dispenser")
         self.assertEqual(self.w.db.execute("SELECT units FROM ordinary_water_sources").fetchone()[0],70)
+    def test_stove_has_no_gas(self):
+        self.commit([place("sleeper.body","living",[1,5,0],[.6,.6,1.75],layer="inhabitants")])
+        result=self.act("operate","kitchen.stove")["outcome"]
+        self.assertEqual(result["result"],"failure")
+        self.assertIn("no gas",result["message"])
     def test_cannot_answer_from_bedroom(self):
         self.until("knocking")
         with self.assertRaises(Invalid):self.act("visit_invite","door.entrance")

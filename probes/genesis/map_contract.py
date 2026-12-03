@@ -30,19 +30,20 @@ for room in ROOMS:
     EVENTS[room].extend([(id,1,3,sprite,True) for id,sprite in zip(PERIOD_ITEMS,("Glass","GallonJug"))])
 EVENTS["landing"].extend([(id,2,i,"Door",True) for i,id in enumerate(PERIOD_FIXED[:4])])
 EVENTS["landing"].extend([("stairs.exit",1,4,"Stairs",True),("lift.broken",0,4,"Elevator",True)])
-PERIOD_ROOMS={"bedroom":(1,4,8),"living":(2,5,8),"landing":(3,3,10)}
-PERIOD_HEIGHT=16
+PERIOD_ROOMS={"bedroom":(1,4,8),"living":(2,5,8),"landing":(3,3,18)}
+PERIOD_HEIGHT=24
 PERIOD_EVENTS={room:list(events) for room,events in EVENTS.items()}
 # Preserve legacy event IDs only in the technical build. Production map13
 # binds IDs generated from this catalog, never guesses targets by sprite.
-PERIOD_EVENTS["landing"]=[e if e[0]!="door.entrance" else ("door.entrance",-1,6,"Door",True)
+PERIOD_EVENTS["landing"]=[e if e[0]!="door.entrance" else ("door.entrance",-1,12,"Door",True)
                           for e in PERIOD_EVENTS["landing"] if e[0] not in PERIOD_FIXED]
 PERIOD_EVENTS["landing"].extend([
-    ("apartment.door.1",3,6,"Door",True),
-    ("apartment.door.2",-1,2,"Door",True),
-    ("apartment.door.3",3,2,"Door",True),
+    ("apartment.door.1",3,12,"Door",True),
+    ("apartment.door.2",-1,4,"Door",True),
+    ("apartment.door.3",3,4,"Door",True),
     ("stairs.exit",1,1,"Stairs",True),("lift.broken",0,1,"Elevator",True)])
-PERIOD_EVENTS["living"]=[e for e in PERIOD_EVENTS["living"] if e[0]!="terminal"]
+PERIOD_EVENTS["living"]=[e if e[0]!="water.dispenser" else ("water.dispenser",2,5,"GlassJug",True)
+                         for e in PERIOD_EVENTS["living"] if e[0]!="terminal"]
 PERIOD_EVENTS["bedroom"].append(("terminal",3,6,"Typewriter",True))
 from imago_engine.period1967 import FURNISHINGS
 for id,room,pos,dim,label,description in FURNISHINGS:

@@ -51,6 +51,8 @@ class EmbodimentTest(unittest.TestCase):
         n=self.e.actor("neighbor.actor")
         self.assertEqual(n["autonomy"],"instinct");self.assertEqual(n["soul"],"neighbor.soul")
         self.assertIsNone(n["mind"])
+        self.commit("new.actor",[human_body("new.body"),create("new.actor","actor")])
+        with self.assertRaises(Invalid):self.commit("rebind.detached",[{"op":"embodiment.bind","actor":"new.actor","body":"new.body","mind":"neighbor.mind","controller":"new.npc","selectable":True}])
         with self.assertRaises(Invalid):self.e.controlled_body("neighbor.actor",controller="neighbor.npc",principal=None,generation=2)
     def test_no_generic_or_magical_soul_creation(self):
         rev=self.w.revision
@@ -63,6 +65,9 @@ class EmbodimentTest(unittest.TestCase):
             # Library defaults do not convey authority. Even a trusted
             # pattern instantiation cannot bypass the world creation guard.
             with self.assertRaises(Invalid):self.commit("pattern.soul",[l.instantiate("soul.test.v1","magic.soul")])
+            plan=Casting(self.w,l).preview("create magic.soul from soul.test.v1",actor="operator",role="operator")
+            self.assertEqual(plan["status"],"rejected")
+            self.assertEqual(plan["operations"],[])
         finally:l.close()
         self.assertEqual(self.w.revision,rev)
     def test_claim_preserves_everything_except_control(self):

@@ -24,6 +24,9 @@ SCHEMA=(
         mind TEXT UNIQUE REFERENCES entities(id),
         soul TEXT UNIQUE REFERENCES entities(id),
         species TEXT NOT NULL CHECK(species='human'))""",
+    """CREATE TABLE initial_minds(
+        mind TEXT PRIMARY KEY REFERENCES entities(id),
+        origin_actor TEXT NOT NULL UNIQUE REFERENCES embodiment_actors(actor))""",
     """CREATE TABLE natural_souls(
         soul TEXT PRIMARY KEY REFERENCES entities(id),
         origin_actor TEXT NOT NULL UNIQUE REFERENCES embodiment_actors(actor),
@@ -135,11 +138,13 @@ class Embodiment:
                 if not known(m,"mind","sentient",True):raise Invalid("initial Mind must be sentient")
             if type(op["selectable"]) is not bool or (op["selectable"] and mind is None):
                 raise Invalid("invalid selection eligibility")
-            if self.db.execute("SELECT 1 FROM embodiment_actors WHERE actor=? OR body=? OR mind=?",(actor,body,mind)).fetchone():
+            if (self.db.execute("SELECT 1 FROM embodiment_actors WHERE actor=? OR body=? OR mind=?",(actor,body,mind)).fetchone()
+                or self.db.execute("SELECT 1 FROM initial_minds WHERE mind=?",(mind,)).fetchone()):
                 raise Invalid("actor, body or Mind already bound")
             if self.db.execute("SELECT 1 FROM embodiment_controllers WHERE id=?",(controller,)).fetchone():
                 raise Invalid("controller already registered")
             self.db.execute("INSERT INTO embodiment_actors VALUES(?,?,?,NULL,'human')",(actor,body,mind))
+            if mind is not None:self.db.execute("INSERT INTO initial_minds VALUES(?,?)",(mind,actor))
             self.db.execute("INSERT INTO embodiment_controllers VALUES(?,'npc',NULL)",(controller,))
             self.db.execute("INSERT INTO actor_control VALUES(?,?,1,?)",(actor,controller,int(op["selectable"])))
             self._touch((actor,body,mind),revision)

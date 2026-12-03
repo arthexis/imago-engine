@@ -162,6 +162,8 @@ def _plan_core(world, i, library=None):
             op=library.instantiate(i.arguments["pattern"],i.subject)
         except Invalid:
             return gap("supernal_library.pattern:"+i.arguments["pattern"])
+        if op["kind"].casefold()=="soul":
+            return _result(i,"rejected",reason="souls cannot be created by magic")
         return _result(i,"planned",operations=[op],
                        postconditions=[{"entity":i.subject,"pattern":i.arguments["pattern"]}],
                        preserve=["all existing entities and their histories"],

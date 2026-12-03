@@ -9,7 +9,23 @@ module ImagoApartment
       !!@interrupted
     end
     def extended?;@confirmed && @confirmed.size>=11;end
-    def carrying?;@confirmed && @confirmed.size==15;end
+    def carrying?;@confirmed && @confirmed.size>=15;end
+    def manipulation?;@confirmed && @confirmed.size==17;end
+    def grip_active?;!!@grip;end
+    def grip_input(player,d)
+      return false unless manipulation? && !hand_loaded?
+      unless Input.press?(ImagoControls::DAGGER)
+        @grip=nil;return false
+      end
+      if Input.trigger?(ImagoControls::DAGGER)
+        id=ImagoContext.facing_target
+        @grip=id=="chair" ? id : nil
+      end
+      if @grip && DIRECTIONS[d] && !@pending && !@blocked && @client.state=="idle" && player.movable? && !player.moving? && !player.transfer? && !$game_map.interpreter.running?
+        @pending=[$game_map.map_id,player.x,player.y,d,true] if @client.slide_map(@grip,DIRECTIONS[d])
+      end
+      true
+    end
     def hand_loaded?;carrying? && @confirmed[11]==1;end
     def drop_hand
       return false unless hand_loaded? && @client && !@pending && !@blocked
@@ -44,13 +60,15 @@ module ImagoApartment
           else
             event.set_graphic("",0) unless event.character_name.empty?
           end
+        elsif id=="chair" && manipulation? && $game_map.map_id==2
+          event.moveto(@confirmed[15],@confirmed[16]) if [event.x,event.y]!=@confirmed[15,2]
         elsif id=="table"
           event.instance_variable_set(:@priority_type,crouched? ? 2 : 1)
         end
       end
     end
     def install(client)
-      @client=client;@blocked=false;@pending=nil;@confirmed=nil;@interrupted=false;@quick_drop=false
+      @client=client;@blocked=false;@pending=nil;@confirmed=nil;@interrupted=false;@quick_drop=false;@grip=nil
       ImagoContext.client=client
       ImagoContext.event_targets=IMAGO_EVENTS
       ImagoContext.on_result=lambda{|target,revision|project(client.map_state)}
@@ -92,15 +110,15 @@ module ImagoApartment
         @quick_drop=false
         project(@client.map_state);@client.cancel
       elsif @pending
-        mid,x,y,d=@pending;@pending=nil
+        mid,x,y,d,sliding=@pending;@pending=nil
         s=@client.map_state
         if @client.state=="map" && s && s[0]==mid && $game_map.map_id==mid &&
-          player.x==x && player.y==y && (crouched? || player.passable?(x,y,d))
+          player.x==x && player.y==y && (sliding || crouched? || player.passable?(x,y,d))
           nx=$game_map.round_x_with_direction(x,d);ny=$game_map.round_y_with_direction(y,d)
           if [s[1],s[2]]==[nx,ny]
             # Stock Game_Player#move_straight owns followers, animation, facing,
             # native events and step counters. No simulated parallel movement.
-            if crouched? && !player.passable?(x,y,d)
+            if sliding || (crouched? && !player.passable?(x,y,d))
               # Only a matching canonical receipt may override the standing tile mask.
               previous=player.through
               begin
@@ -137,6 +155,7 @@ class Game_Player
   def move_by_input
     return imago_apartment_move_by_input unless ImagoApartment.client
     d=Input.dir4
+    return if ImagoApartment.grip_input(self,d)
     ImagoApartment.interrupt_movement if Input.trigger?(ImagoControls::DAGGER)
     return if ImagoApartment.movement_interrupted?(d)
     return if !movable? || $game_map.interpreter.running? || ImagoApartment.blocked || transfer?
@@ -153,7 +172,7 @@ class Scene_Map
   alias imago_apartment_update_scene update_scene
   def update_scene
     # No new contextual request or normal menu while a step is uncertain.
-    return if ImagoApartment.client && (ImagoApartment.blocked || ImagoApartment.pending ||
+    return if ImagoApartment.client && (ImagoApartment.blocked || ImagoApartment.pending || ImagoApartment.grip_active? ||
       %w[waiting uncertain].include?(ImagoApartment.client.state))
     imago_apartment_update_scene
   end

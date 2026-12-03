@@ -1,8 +1,9 @@
 # RGSS3 contextual protocol. No eval, Marshal.load or executable wire data.
 class ImagoContextClient
   VERBS=%w[open close traverse take read talk operate sit lie stand crouch under place_book posture inventory drop_auto]
-  attr_reader :state,:title,:message,:commands,:revision,:sequence,:target,:map_state,:word,:words,:focus,:overlay_dialogue,:resumed_dialogue,:carrying
-  def initialize(root,extended=false,audio=false,dialogues=false,multiple=false,overlay=false,carrying=false)
+  attr_reader :state,:title,:message,:commands,:revision,:sequence,:target,:map_state,:word,:words,:focus,:overlay_dialogue,:resumed_dialogue,:carrying,:manipulation
+  def initialize(root,extended=false,audio=false,dialogues=false,multiple=false,overlay=false,carrying=false,manipulation=false)
+    @manipulation=manipulation;carrying=carrying || manipulation
     @carrying=carrying;overlay=overlay || carrying
     @overlay_dialogue=overlay;@resumed_dialogue=false;@return_focus=nil;@resume_pending=false
     @extended=extended || audio || dialogues || multiple || overlay
@@ -25,11 +26,15 @@ class ImagoContextClient
   end
   def sync_map
     return false unless @state=="idle"
-    @target=@carrying ? "map7" : @overlay_dialogue ? "map6" : @multiple ? "map5" : @dialogues ? "map4" : @audio ? "map3" : @extended ? "map2" : "map";send_request("sync",0)
+    @target=@manipulation ? "map8" : @carrying ? "map7" : @overlay_dialogue ? "map6" : @multiple ? "map5" : @dialogues ? "map4" : @audio ? "map3" : @extended ? "map2" : "map";send_request("sync",0)
   end
   def move_map(direction)
     return false unless @state=="idle" && %w[up down left right].include?(direction)
     @target=direction;send_request("move",@revision)
+  end
+  def slide_map(id,direction)
+    return false unless @manipulation && @state=="idle" && id=="chair" && %w[up down left right].include?(direction)
+    @target=id+":"+direction;send_request("slide",@revision)
   end
   def drop_hand
     return false unless @carrying && @state=="idle"
@@ -120,6 +125,13 @@ class ImagoContextClient
     if %w[map message error].include?(kind) && lines.last && lines.last.start_with?("MAP ")
       raw=lines.pop
       pattern=@extended ? /\AMAP ([1-3]) ([0-9]{1,2}) ([0-9]{1,2}) ([01]) ([01]) ([01]) ([0-3]) ([0-3]) ([0-9]{1,2}) ([0-9]{1,2}) ([01])\z/ : /\AMAP ([1-3]) ([0-9]{1,2}) ([0-9]{1,2}) ([01]) ([01]) ([01])\z/
+      if @manipulation
+        chair=/ ([0-9]{1,2}) ([0-9]{1,2})\z/.match(raw)
+        raise "bad chair state" unless chair
+        chair_values=chair.captures.map{|v|v.to_i}
+        raise "bad chair cell" unless chair_values[0]>=5 && chair_values[0]<10 && chair_values[1]>=3 && chair_values[1]<8
+        raw=raw[0...chair.begin(0)]
+      end
       if @carrying
         extra=/ ([01]) ([0-3]) ([0-9]{1,2}) ([0-9]{1,2})\z/.match(raw)
         raise "bad carrying state" unless extra
@@ -135,6 +147,7 @@ class ImagoContextClient
         raise "bad book state" unless map[8]<17 && map[9]<13 && ((map[5]==0 && map[7,4]==[0,0,0,0]) || (map[5]==1 && map[7]>0))
       end
       map.concat(extra_values) if @carrying
+      map.concat(chair_values) if @manipulation
     end
     case kind
     when "map"

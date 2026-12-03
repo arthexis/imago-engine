@@ -20,7 +20,7 @@ for room in ROOMS:
 DOORS=("door.bedroom","door.entrance")
 MOVES={"up":(0,-1),"down":(0,1),"left":(-1,0),"right":(1,0)}
 STANCES=("standing","crouched","seated","lying")
-def snapshot(game,actor,context,*,extended=False,carrying=False):
+def snapshot(game,actor,context,*,extended=False,carrying=False,manipulation=False):
     with game.w.tx():
         p=game._body(actor,context);room=p["frame"]
         posture=stance(game.db,p["entity"])
@@ -33,6 +33,8 @@ def snapshot(game,actor,context,*,extended=False,carrying=False):
             from imago_engine.postures import Postures
             support=Postures(game).state(p)["support"]
             anchors=[(ex,ey) for eid,ex,ey,_,_ in EVENTS[room] if eid==support]
+            if manipulation and support=="chair":
+                q=game.g.placement("chair");sx,sy,_=vector(q["position"]);anchors=[((sx+500)//1000,(sy+500)//1000)]
             if len(anchors)!=1:raise Invalid("unsupported native posture anchor")
             x,y=anchors[0]
         else:x//=1000;y//=1000
@@ -72,6 +74,12 @@ def snapshot(game,actor,context,*,extended=False,carrying=False):
                 if not 0<=cx<cw or not 0<=cy<ch or cz!=0:raise Invalid("unsupported native crate location")
                 loc=[cm,cx+OX,cy+OY]
             result["extension"].extend([int(load is not None),*loc])
+        if manipulation:
+            chair=game.g.placement("chair")
+            if chair is None or chair["frame"]!="living":raise Invalid("unsupported native chair frame")
+            cx,cy,cz=vector(chair["position"]);cx=(cx+500)//1000;cy=(cy+500)//1000
+            if not 0<=cx<ROOMS["living"][1] or not 0<=cy<ROOMS["living"][2] or cz!=0:raise Invalid("unsupported native chair location")
+            result["extension"].extend([cx+OX,cy+OY])
         return result
 def move_intent(game,actor,context,direction):
     if direction not in MOVES:raise Invalid("invalid native direction")
@@ -96,7 +104,7 @@ def floor_cells(world,room):
             blocked=False
             for id,obstacle in t._obstacles(room,"physical",b,"sleeper.body"):
                 if world.entity(id)["kind"] in ("body","door","iris"):continue
-                if world.db.execute("SELECT 1 FROM ordinary_visible WHERE entity=? AND portable=1",(id,)).fetchone():continue
+                if world.db.execute("SELECT 1 FROM ordinary_visible WHERE entity=? AND portable=1",(id,)).fetchone() or world.db.execute("SELECT 1 FROM ordinary_mobility WHERE item=?",(id,)).fetchone():continue
                 if overlaps(b,obstacle):blocked=True;break
             if not blocked:result.add((x+OX,y+OY))
     return result

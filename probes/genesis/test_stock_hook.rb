@@ -7,6 +7,7 @@ module Input
   class << self
     attr_accessor :key,:dir4
     def trigger?(key);Array(@key).include?(key);end
+    def press?(key);Array(@key).include?(key);end
   end
 end
 module SceneManager
@@ -91,6 +92,20 @@ class StockHookTest < Minitest::Test
   end
   def respond(seq,rev,kind,*lines)
     File.write(File.join(@dir,"response"),"IMAGOC1 #{@runtime} #{seq} #{rev} #{kind}\n"+lines.join("\n")+"\n")
+  end
+  def test_map8_slide_protocol
+    @client=ImagoContextClient.new(@dir,true,true,true,true,true,true,true)
+    @client.sync_map
+    assert_match(/sync map8/,File.read(File.join(@dir,"request")))
+    respond(1,1,"map","MAP 2 8 5 0 0 1 0 1 7 5 0 0 3 6 6 8 4","AUDIO domestic none")
+    @client.poll
+    assert_equal 17,@client.map_state.size
+    @client.cancel
+    assert @client.slide_map("chair","up")
+    assert_match(/slide chair:up/,File.read(File.join(@dir,"request")))
+    respond(2,2,"map","MAP 2 8 4 0 0 1 0 1 7 5 0 0 3 6 6 8 3","AUDIO domestic step")
+    @client.poll
+    assert_equal [8,3],@client.map_state[15,2]
   end
   def test_map7_inventory_and_release
     @client=ImagoContextClient.new(@dir,true,true,true,true,true,true)

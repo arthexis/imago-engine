@@ -8,6 +8,23 @@ from probes.genesis.context_bridge import Bridge
 from probes.genesis.map_contract import floor_cells,OX,OY
 
 class StockMapTest(unittest.TestCase):
+    def test_map8_slide_receipt(self):
+        from imago_engine.genesis_fixture import place
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);mail=root/"mail";mail.mkdir(mode=0o700);w=World(root/"world")
+            try:
+                w.commit("seed","operator",0,playable_apartment_operations(),role="operator")
+                w.commit("approach","operator",1,[place("sleeper.body","living",[3,2,0],[.6,.6,1.75],layer="inhabitants"),
+                    place("chair","living",[3,1,0],[.7,.7,.45],size=400)],role="operator")
+                b=Bridge(w,mail,"sleeper.actor",{"controller":"sleeper.npc","principal":None,"generation":1},native_map=True)
+                def send(n,verb,target,base):
+                    return b.process(f"IMAGOC1 {b.runtime} {n} {base} {verb} {target}\n".encode())
+                self.assertIn(b"8 4\n",send(1,"sync","map8",0))
+                self.assertIn(b"8 3\n",send(2,"slide","chair:up",2))
+                self.assertEqual(Gameplay(w).g.placement("chair")["position"],[3,0,0])
+                self.assertIn(b"error\n",send(3,"slide","chair:up",3))
+                self.assertEqual(w.revision,3)
+            finally:w.close()
     def test_map7_inventory_and_hand_load(self):
         from imago_engine.genesis_fixture import place
         with tempfile.TemporaryDirectory() as d:

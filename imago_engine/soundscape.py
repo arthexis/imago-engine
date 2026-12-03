@@ -13,7 +13,7 @@ ACTION_CUES = {
     "take": "pickup", "drop_auto": "place", "drop_held": "place", "place_book": "place", "read": "paper",
     "talk": "talk", "operate": "computer", "sit": "fabric",
     "lie": "fabric", "stand": "fabric", "crouch": "fabric",
-    "move": "step", "look": "look", "under": "look", "menu": "menu",
+    "move": "step", "slide": "step", "look": "look", "under": "look", "menu": "menu",
     "dialogue_next": "none", "dialogue_observe": "look",
     "dialogue_thread": "menu", "dialogue_interrupt": "none",
 }

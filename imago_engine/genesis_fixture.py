@@ -1,5 +1,6 @@
-"""Deterministic two-room apartment geometry fixture, no actor controllers."""
+"""Deterministic two-room apartment fixture with optional embodiment."""
 from .ontology import property_value
+from .embodiment import HUMAN
 
 def create(id,kind,**kw):return {"op":"create","id":id,"kind":kind,**kw}
 def frame(id,parent,translation,upper):
@@ -16,10 +17,12 @@ def portal(id,source,target,sl,su,tl,tu,*,angle=0,source_anchor=None,target_anch
         "source_lower":sl,"source_upper":su,"target_lower":tl,"target_upper":tu,
         "source_anchor":source_anchor or sl,"target_anchor":target_anchor or tl,"yaw_delta":angle,
         "bidirectional":bidirectional,"provenance":"genesis.apartment.v1"}
+def human_body(id):
+    return create(id,"body",pattern=HUMAN,properties={"life":{"alive":property_value("known",True,"fixture"),"organic_origin":property_value("known","human","fixture")}})
 def apartment_operations():
     ops=[create("realm","realm"),create("building","building"),create("bedroom","area"),
-        create("living","area"),create("landing","area"),create("sleeper.body","body"),
-        create("neighbor.body","body"),create("bed","furniture"),create("table","furniture"),
+        create("living","area"),create("landing","area"),human_body("sleeper.body"),
+        human_body("neighbor.body"),create("bed","furniture"),create("table","furniture"),
         gate("door.bedroom"),gate("door.entrance"),
         frame("building",None,[0,0,0],[12,6,3]),
         frame("bedroom","building",[0,0,0],[4,5,3]),
@@ -50,4 +53,18 @@ def apartment_operations():
         portal("door.bedroom","bedroom","living",[3,2,0],[4,3,2.2],[0,2,0],[1,3,2.2]),
         portal("door.entrance","living","landing",[4,2,0],[5,3,2.2],[0,2,0],[1,3,2.2]),
     ])
+    return ops
+
+def inhabited_apartment_operations():
+    ops=apartment_operations()
+    for name in ("sleeper","neighbor"):
+        actor=name+".actor";mind=name+".mind"
+        ops.extend([
+            create(actor,"actor"),
+            create(mind,"mind",properties={"mind":{"sentient":property_value("known",True,"fixture")}}),
+            {"op":"embodiment.bind","actor":actor,"body":name+".body","mind":mind,
+             "controller":name+".npc","selectable":name=="sleeper"},
+            {"op":"embodiment.recognize_soul","actor":actor,"soul":name+".soul",
+             "origin":"natural_development","provenance":"authored adult human history"},
+        ])
     return ops

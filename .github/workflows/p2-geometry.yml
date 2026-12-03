@@ -6,6 +6,8 @@ on:
     paths:
       - 'imago_engine/geometry.py'
       - 'imago_engine/traversal.py'
+      - 'imago_engine/embodiment.py'
+      - 'tests/test_embodiment.py'
       - 'imago_engine/genesis_fixture.py'
       - 'tests/test_traversal.py'
       - 'imago_engine/migrations.py'

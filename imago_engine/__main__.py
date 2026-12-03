@@ -10,7 +10,8 @@ from .representation import seed_door_library, ProjectionQueue
 from .world import World
 from .geometry import Geometry
 from .traversal import Traversal
-from .genesis_fixture import apartment_operations
+from .genesis_fixture import apartment_operations,inhabited_apartment_operations
+from .embodiment import Embodiment
 from .ontology import ARCANA,PRACTICES,property_value
 
 def main():
@@ -21,6 +22,10 @@ def main():
     seed=sub.add_parser("seed");seed.add_argument("--library")
     sub.add_parser("projections")
     sub.add_parser("seed-apartment")
+    sub.add_parser("seed-inhabited-apartment")
+    embodied=sub.add_parser("embodiment");embodied.add_argument("id")
+    sub.add_parser("selectable-actors")
+    component=sub.add_parser("component");component.add_argument("owner");component.add_argument("slot")
     portal=sub.add_parser("portal");portal.add_argument("id")
     move=sub.add_parser("move");move.add_argument("id");move.add_argument("position",type=float,nargs=3);move.add_argument("--request",required=True);move.add_argument("--revision",type=int,required=True)
     traverse=sub.add_parser("traverse");traverse.add_argument("id");traverse.add_argument("portal");traverse.add_argument("--request",required=True);traverse.add_argument("--revision",type=int,required=True)
@@ -78,6 +83,11 @@ def main():
                         result=casting.cast(a.preview_id,actor="local.operator",role="operator")
             finally:
                 if library: library.close()
+        elif a.op=="seed-inhabited-apartment":
+            result=w.commit("genesis.inhabited","local.operator",0,inhabited_apartment_operations(),role="operator")
+        elif a.op=="embodiment":result=Embodiment(w).actor(a.id)
+        elif a.op=="selectable-actors":result=Embodiment(w).selectable()
+        elif a.op=="component":result=Embodiment(w).component(a.owner,a.slot)
         elif a.op=="seed-apartment":
             result=w.commit("genesis.apartment","local.operator",0,apartment_operations(),role="operator")
         elif a.op=="portal":result=Traversal(w).portal(a.id)

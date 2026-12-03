@@ -5,7 +5,9 @@ from .dependencies import install, verify
 
 from .geometry import install as install_geometry
 
-CURRENT=4
+from .traversal import install as install_traversal
+
+CURRENT=5
 V1=(
     "CREATE TABLE world_meta(singleton INTEGER PRIMARY KEY CHECK(singleton=1), schema_version INTEGER NOT NULL, revision INTEGER NOT NULL)",
     "INSERT INTO world_meta VALUES(1,1,0)",
@@ -49,7 +51,7 @@ def migrate(db):
                 raise Invalid("not a recognized world database")
             for sql in V1:db.execute(sql)
         version=db.execute("SELECT schema_version FROM world_meta WHERE singleton=1").fetchone()
-        if version is None or version[0] not in (1,2,3,CURRENT):
+        if version is None or version[0] not in (1,2,3,4,CURRENT):
             raise Invalid("unsupported world schema")
         if version[0]==1:
             db.execute("CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, name TEXT NOT NULL)")
@@ -75,6 +77,10 @@ def migrate(db):
             install_geometry(db)
             db.execute("INSERT INTO schema_migrations VALUES(4,'metric geometry and spatial frames')")
             db.execute("UPDATE world_meta SET schema_version=4 WHERE singleton=1")
+        if current<=4:
+            install_traversal(db)
+            db.execute("INSERT INTO schema_migrations VALUES(5,'bounded traversal and portal mappings')")
+            db.execute("UPDATE world_meta SET schema_version=5 WHERE singleton=1")
         verify(db)
         db.commit()
     except BaseException:

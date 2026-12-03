@@ -5,6 +5,9 @@ on:
   pull_request:
     paths:
       - 'imago_engine/geometry.py'
+      - 'imago_engine/traversal.py'
+      - 'imago_engine/genesis_fixture.py'
+      - 'tests/test_traversal.py'
       - 'imago_engine/migrations.py'
       - 'imago_engine/world.py'
       - 'tests/test_geometry.py'

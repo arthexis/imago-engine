@@ -1,0 +1,53 @@
+"""Deterministic two-room apartment geometry fixture, no actor controllers."""
+from .ontology import property_value
+
+def create(id,kind,**kw):return {"op":"create","id":id,"kind":kind,**kw}
+def frame(id,parent,translation,upper):
+    return {"op":"geometry.frame","id":id,"realm":"realm","parent":parent,"lower":[0,0,0],
+        "upper":upper,"translation":translation,"yaw":0,"grid_origin":[0,0,0],
+        "tile":[1,1,1],"provenance":"genesis.apartment.v1"}
+def place(id,frame,position,dimensions,*,layer="objects",plane="physical",solid=True,size=500):
+    return {"op":"geometry.place","id":id,"frame":frame,"position":position,"dimensions":dimensions,
+        "layer":layer,"plane":plane,"solid":solid,"size_scaled":size,"yaw":0,"provenance":"genesis.apartment.v1"}
+def gate(id,opened=False):
+    return create(id,"door",properties={"space":{"traversable":property_value("known",opened,"fixture")}})
+def portal(id,source,target,sl,su,tl,tu,*,angle=0,source_anchor=None,target_anchor=None,bidirectional=True):
+    return {"op":"geometry.portal","id":id,"source":source,"target":target,"plane":"physical",
+        "source_lower":sl,"source_upper":su,"target_lower":tl,"target_upper":tu,
+        "source_anchor":source_anchor or sl,"target_anchor":target_anchor or tl,"yaw_delta":angle,
+        "bidirectional":bidirectional,"provenance":"genesis.apartment.v1"}
+def apartment_operations():
+    ops=[create("realm","realm"),create("building","building"),create("bedroom","area"),
+        create("living","area"),create("landing","area"),create("sleeper.body","body"),
+        create("neighbor.body","body"),create("bed","furniture"),create("table","furniture"),
+        gate("door.bedroom"),gate("door.entrance"),
+        frame("building",None,[0,0,0],[12,6,3]),
+        frame("bedroom","building",[0,0,0],[4,5,3]),
+        frame("living","building",[4,0,0],[5,5,3]),
+        frame("landing","building",[9,0,0],[3,5,3])]
+    for room,width in (("bedroom",4),("living",5),("landing",3)):
+        # Individual wall sections around y perimeter; end walls leave explicit apertures.
+        for suffix,pos,dim in (("south",[0,0,0],[width,.2,2.8]),("north",[0,4.8,0],[width,.2,2.8])):
+            id=room+".wall."+suffix
+            ops.extend([create(id,"wall"),place(id,room,pos,dim,layer="architecture"),
+                        {"op":"link","source":id,"kind":"part_of","target":"building"}])
+        id=room+".ceiling"
+        ops.extend([create(id,"ceiling"),place(id,room,[0,0,2.8],[width,5,.2],layer="overhead")])
+    for room,x in (("bedroom",0),("bedroom",3.8),("living",4.8)):
+        for suffix,y,h in (("a",.2,1.8),("b",3,1.8)):
+            id=f"{room}.wall.{int(x*10)}.{suffix}"
+            ops.extend([create(id,"wall"),place(id,room,[x,y,0],[.2,h,2.8],layer="architecture"),
+                        {"op":"link","source":id,"kind":"part_of","target":"building"}])
+    ops.extend([
+        place("door.bedroom","bedroom",[3.8,2,0],[.2,1,2.2],layer="architecture"),
+        place("door.entrance","living",[4.8,2,0],[.2,1,2.2],layer="architecture"),
+        place("sleeper.body","bedroom",[1,2,0],[.6,.6,1.75],layer="inhabitants"),
+        place("neighbor.body","living",[2,3.5,0],[.6,.6,1.75],layer="inhabitants"),
+        place("bed","bedroom",[.5,.5,0],[2,1,.6]),
+        place("table","living",[1,.5,0],[1.2,1,.8]),
+        {"op":"link","source":"door.bedroom","kind":"destination","target":"living"},
+        {"op":"link","source":"door.entrance","kind":"destination","target":"landing"},
+        portal("door.bedroom","bedroom","living",[3,2,0],[4,3,2.2],[0,2,0],[1,3,2.2]),
+        portal("door.entrance","living","landing",[4,2,0],[5,3,2.2],[0,2,0],[1,3,2.2]),
+    ])
+    return ops

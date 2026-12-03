@@ -5,6 +5,7 @@ import json
 import sqlite3
 from .migrations import migrate, aliases, index_subjects, normalize_alias
 from .geometry import Geometry
+from .traversal import Traversal
 from .ontology import Invalid, identifier, new_aspects, property_value, validate_property, RELATIONS
 
 def encode(value):
@@ -98,6 +99,8 @@ class World:
         if not isinstance(op,dict):
             raise Invalid("invalid operation")
         action = op.get("op")
+        if action in ("geometry.move","geometry.portal","geometry.traverse"):
+            return Traversal(self).apply(op,revision)
         if action in ("geometry.frame","geometry.place"):
             return Geometry(self).apply(op,revision)
         if action == "create" and set(op) <= {"op","id","kind","properties","pattern","aliases"} and {"id","kind"} <= set(op):

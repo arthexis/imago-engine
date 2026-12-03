@@ -9,6 +9,8 @@ from .dependencies import footprint, related
 from .representation import seed_door_library, ProjectionQueue
 from .world import World
 from .geometry import Geometry
+from .traversal import Traversal
+from .genesis_fixture import apartment_operations
 from .ontology import ARCANA,PRACTICES,property_value
 
 def main():
@@ -18,6 +20,10 @@ def main():
     sub.add_parser("vocabulary")
     seed=sub.add_parser("seed");seed.add_argument("--library")
     sub.add_parser("projections")
+    sub.add_parser("seed-apartment")
+    portal=sub.add_parser("portal");portal.add_argument("id")
+    move=sub.add_parser("move");move.add_argument("id");move.add_argument("position",type=float,nargs=3);move.add_argument("--request",required=True);move.add_argument("--revision",type=int,required=True)
+    traverse=sub.add_parser("traverse");traverse.add_argument("id");traverse.add_argument("portal");traverse.add_argument("--request",required=True);traverse.add_argument("--revision",type=int,required=True)
     frame=sub.add_parser("frame");frame.add_argument("id")
     placement=sub.add_parser("placement");placement.add_argument("id")
     tile=sub.add_parser("tile");tile.add_argument("frame");tile.add_argument("point",type=float,nargs=3)
@@ -72,6 +78,14 @@ def main():
                         result=casting.cast(a.preview_id,actor="local.operator",role="operator")
             finally:
                 if library: library.close()
+        elif a.op=="seed-apartment":
+            result=w.commit("genesis.apartment","local.operator",0,apartment_operations(),role="operator")
+        elif a.op=="portal":result=Traversal(w).portal(a.id)
+        elif a.op in ("move","traverse"):
+            op={"op":"geometry."+a.op,"id":a.id}
+            if a.op=="move":op["position"]=a.position
+            else:op["portal"]=a.portal
+            result=w.commit(a.request,"local.operator",a.revision,[op],role="operator")
         elif a.op=="frame":result=Geometry(w).frame(a.id)
         elif a.op=="placement":result=Geometry(w).placement(a.id)
         elif a.op=="tile":result=Geometry(w).tile(a.frame,a.point)

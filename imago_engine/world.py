@@ -8,6 +8,7 @@ from .geometry import Geometry
 from .traversal import Traversal
 from .embodiment import Embodiment
 from .genesis import Genesis
+from .gameplay import Gameplay
 from .ontology import Invalid, identifier, new_aspects, property_value, validate_property, RELATIONS
 
 def encode(value):
@@ -101,6 +102,8 @@ class World:
         if not isinstance(op,dict):
             raise Invalid("invalid operation")
         action = op.get("op")
+        if action in ("ordinary.present","ordinary.action"):
+            return Gameplay(self).apply(op,revision)
         if action=="genesis.sheet":
             return Genesis(self).apply(op,revision)
         if action in ("embodiment.bind","embodiment.recognize_soul","embodiment.detach","embodiment.claim","embodiment.component"):
@@ -108,6 +111,8 @@ class World:
         if action in ("geometry.move","geometry.portal","geometry.traverse"):
             return Traversal(self).apply(op,revision)
         if action in ("geometry.frame","geometry.place"):
+            if action=="geometry.place" and Gameplay(self).carried(op.get("id")):
+                raise Invalid("carried object requires ordinary drop or reviewed transfer")
             return Geometry(self).apply(op,revision)
         if action == "create" and set(op) <= {"op","id","kind","properties","pattern","aliases"} and {"id","kind"} <= set(op):
             eid, kind = identifier(op["id"]),identifier(op["kind"])
@@ -130,7 +135,7 @@ class World:
         if action == "set" and set(op) == {"op","id","arcanum","property","value"}:
             body = self.entity(op["id"])
             a,p = op["arcanum"],op["property"]
-            if a=="space" and p in ("position","dimensions","orientation") and Geometry(self).managed(body["id"]):
+            if a=="space" and p in ("position","dimensions","orientation") and (Geometry(self).managed(body["id"]) or Gameplay(self).carried(body["id"])):
                 raise Invalid("geometry-managed Space property; use typed geometry operation")
             value = validate_property(a,p,op["value"])
             before = body["aspects"][a]["properties"].get(p,property_value("unknown"))

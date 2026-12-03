@@ -8,6 +8,8 @@ on:
       - 'imago_engine/traversal.py'
       - 'imago_engine/embodiment.py'
       - 'imago_engine/genesis.py'
+      - 'imago_engine/gameplay.py'
+      - 'tests/test_gameplay.py'
       - 'tests/test_genesis.py'
       - 'tests/test_embodiment.py'
       - 'imago_engine/genesis_fixture.py'

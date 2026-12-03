@@ -70,3 +70,16 @@ def inhabited_apartment_operations():
             {"op":"genesis.sheet","actor":actor,"sheet":generate({"mind":["studious"]} if name=="sleeper" else {"forces":["driver"]})},
         ])
     return ops
+
+
+def playable_apartment_operations():
+    ops=inhabited_apartment_operations()
+    ops.extend([
+        create("book","book",pattern="book.v1",properties={"matter":{"mass":property_value("known",.5,"fixture")}}),
+        place("book","bedroom",[1.7,2,0],[.2,.15,.05],solid=False,size=50),
+    ])
+    for id,label,portable in (("sleeper.body","Resident",False),("neighbor.body","Neighbor",False),
+        ("door.bedroom","Bedroom door",False),("door.entrance","Entrance door",False),
+        ("bed","Bed",False),("table","Table",False),("book","Book",True)):
+        ops.append({"op":"ordinary.present","id":id,"label":label,"portable":portable})
+    return ops

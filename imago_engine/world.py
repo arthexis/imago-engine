@@ -104,6 +104,10 @@ class World:
         if not isinstance(op,dict):
             raise Invalid("invalid operation")
         action = op.get("op")
+        if action in ("simulation.enable","simulation.step"):
+            from .simulation import Simulation
+            service=Simulation(self)
+            return service.enable(op,revision) if action=="simulation.enable" else service.step(op,revision)
         if action=="time.postcognition":
             from .postcognition import Postcognition
             return Postcognition(self).apply(op,revision)

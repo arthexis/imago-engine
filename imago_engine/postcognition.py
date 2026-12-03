@@ -50,7 +50,7 @@ def install(db):
 def explicit_minute(change):
     op=change["op"]
     if op=="time.advance":return change["after"]
-    if op=="life.tick":return change["minute"]
+    if op in ("life.tick","simulation.step"):return change["minute"]
     if op=="ordinary.action" and isinstance(change.get("effect"),dict) and change["effect"].get("op")=="ordinary.routine":
         return change["effect"]["after"]["minute"]
     return None
@@ -184,11 +184,13 @@ class Postcognition:
                 if start<0:capture(start,[])
                 for minute in range(start+1,end+1):
                     rev=revision+minute-start
-                    Physiology(clone).advance({"op":"time.advance","minute":minute+shift},rev)
+                    from .simulation import Simulation
+                    tick=Simulation(clone).step({"op":"simulation.step","minute":minute+shift},rev)
                     events=[]
-                    for actor,context in actors:
-                        change=service.game.apply({"op":"ordinary.action","actor":actor,"context":context,
-                            "intent":{"action":"routine","minute":minute+shift},"version":1},rev)
+                    for change in tick["effects"]:
+                        if change["op"]!="ordinary.action":continue
+                        actor=next((a for a,_ in actors if a in change["subjects"]),None)
+                        if actor is None:continue
                         # Shifted prehistory minute is only a simulator detail.
                         # Keep semantic event outcome and actual occurrence minute.
                         outcome=change["outcome"]["routine"].copy();outcome["minute"]=minute

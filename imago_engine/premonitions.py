@@ -9,6 +9,7 @@ from .embodiment import Embodiment
 from .gameplay import Gameplay
 from .postures import Postures
 from .physiology import Physiology
+from .simulation import Simulation
 
 POLICY="time.extrapolation.v1"
 MAX_HORIZON=2880
@@ -65,20 +66,18 @@ class Premonitions:
             actors.append((row["actor"],{k:c[k] for k in ("controller","principal","generation")}))
         if (until-origin)*len(actors)>MAX_ACTOR_TICKS:raise Invalid("forecast tick budget exceeded")
         if target not in {a for a,_ in actors}:raise Invalid("target has no supported autonomous model")
+        simulator=Simulation(self.w);enabled=simulator.enabled()
         self.db.execute("SAVEPOINT future_projection")
         try:
             for minute in range(origin+1,until+1):
                 rev=revision+(minute-origin)
-                Physiology(self.w).advance({"op":"time.advance","minute":minute},rev)
-                for actor,context in actors:
-                    self.game.apply({"op":"ordinary.action","actor":actor,"context":context,
-                        "intent":{"action":"routine","minute":minute},"version":1},rev)
+                simulator.step({"op":"simulation.step","minute":minute},rev)
             prediction=self._snapshot(target)
         finally:
             self.db.execute("ROLLBACK TO future_projection")
             self.db.execute("RELEASE future_projection")
         return prediction,{"player_input":"none","autonomous_models":[a for a,_ in actors],
-            "physiology":"current needs held; timed influences expire",
+            "physiology":"shared minute needs policy" if enabled else "current needs held; timed influences expire",
             "tick_minutes":1,"scope":"reviewed ordinary NPC routines; unsimulated behavior unknown"}
 
     def apply(self,op,revision):
@@ -93,7 +92,7 @@ class Premonitions:
                 raise Invalid("premonition ID already exists")
             prediction,assumptions=self._forecast(target,origin,until,revision)
             self.db.execute("INSERT INTO fate_premonitions VALUES(?,?,?,?,?,?,?,?,?,'pending',NULL)",
-                (id,owner,target,self.w.revision,origin,until,POLICY,encode(prediction),encode(assumptions)))
+                (id,owner,target,self.w.revision,origin,until,POLICY if not Simulation(self.w).enabled() else "time.extrapolation.v2",encode(prediction),encode(assumptions)))
             self.w._touch(self.w.entity(owner),revision)
             return {"op":"fate.premonition","subjects":sorted({owner,target}),"before":None,"after":self._get(id)}
         if op["op"]=="fate.compare":

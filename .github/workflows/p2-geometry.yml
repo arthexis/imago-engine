@@ -9,6 +9,8 @@ on:
       - 'imago_engine/embodiment.py'
       - 'imago_engine/genesis.py'
       - 'imago_engine/gameplay.py'
+      - 'imago_engine/routines.py'
+      - 'tests/test_routines.py'
       - 'tests/test_gameplay.py'
       - 'tests/test_genesis.py'
       - 'tests/test_embodiment.py'

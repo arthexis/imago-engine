@@ -1,0 +1,119 @@
+"""Bounded NPC goal resolution, using semantic home edges.
+
+The trusted scheduler supplies simulation minutes; no wall-clock assumption
+or autonomous timer. Native navigation owns walking/pathfinding.
+"""
+from collections import deque
+from .ontology import Invalid,identifier
+from .geometry import vector,contains
+
+MAX_ROUTE_EDGES=128
+MAX_ROUTE_FRAMES=64
+SCHEMA=(
+    """CREATE TABLE npc_routines(
+        actor TEXT PRIMARY KEY REFERENCES embodiment_actors(actor),
+        sleep_start INTEGER NOT NULL CHECK(sleep_start BETWEEN 0 AND 1439),
+        wake_start INTEGER NOT NULL CHECK(wake_start BETWEEN 0 AND 1439),
+        last_minute INTEGER, state TEXT NOT NULL,
+        CHECK(sleep_start<>wake_start))""",
+    "CREATE UNIQUE INDEX ordinary_one_home ON relations(source) WHERE kind='home'",
+    "CREATE UNIQUE INDEX ordinary_one_sleep_place ON relations(source) WHERE kind='sleep_place'",
+)
+def install(db):
+    for sql in SCHEMA:db.execute(sql)
+def relation(db,source,kind):
+    r=db.execute("SELECT target FROM relations WHERE source=? AND kind=?",(source,kind)).fetchone()
+    return r[0] if r else None
+
+class Routines:
+    def __init__(self,game):
+        self.game=game;self.w=game.w;self.db=game.db;self.g=game.g;self.t=game.t;self.e=game.e
+    def configure(self,op,revision):
+        if set(op)!={"op","actor","sleep_start","wake_start"}:raise Invalid("invalid NPC routine")
+        actor=identifier(op["actor"]);self.e.actor(actor)
+        s,w=op["sleep_start"],op["wake_start"]
+        if any(type(v) is not int or not 0<=v<1440 for v in (s,w)) or s==w:
+            raise Invalid("invalid routine window")
+        if self.db.execute("SELECT 1 FROM npc_routines WHERE actor=?",(actor,)).fetchone():
+            raise Invalid("routine version already configured")
+        self.db.execute("INSERT INTO npc_routines VALUES(?,?,?,NULL,'idle')",(actor,s,w))
+        self.w._touch(self.w.entity(actor),revision)
+        return {"op":"ordinary.schedule","subjects":[actor],"before":None,"after":{"sleep_start":s,"wake_start":w}}
+    def _route(self,source,target):
+        queue=deque([(source,None)]);seen={source};examined=0
+        while queue:
+            frame,first=queue.popleft()
+            rows=list(self.db.execute("""SELECT entity FROM spatial_portals WHERE plane='physical' AND
+                (source=? OR (target=? AND bidirectional=1)) ORDER BY entity LIMIT ?""",
+                (frame,frame,MAX_ROUTE_EDGES-examined+1)))
+            examined+=len(rows)
+            if examined>MAX_ROUTE_EDGES:raise Invalid("NPC route budget exceeded")
+            for r in rows:
+                id=r[0]
+                if not self.game._label(id):continue
+                try:
+                    gate=self.t.portal(id);self.t._gate(id,gate["target"],open_required=False)
+                    body=self.w.entity(id);p=self.g.placement(id)
+                    state=body["aspects"]["space"]["properties"]["traversable"]
+                    if body["kind"]!="door" or state["state"]!="known" or type(state["value"]) is not bool or not p or p["frame"]!=gate["source"] or p["plane"]!="physical":continue
+                except Invalid:continue
+                dest=gate["target"] if frame==gate["source"] else gate["source"]
+                if dest in seen:continue
+                seen.add(dest)
+                if len(seen)>MAX_ROUTE_FRAMES:raise Invalid("NPC route budget exceeded")
+                step=first or (id,"source" if frame==gate["source"] else "target")
+                if dest==target:return step
+                queue.append((dest,step))
+        return None
+    def step(self,actor,p,context,minute,revision):
+        if type(minute) is not int or not 0<=minute<=10**12:raise Invalid("invalid simulation minute")
+        if self.e.control(actor)["mode"]!="npc":raise Invalid("routine cannot control a player")
+        row=self.db.execute("SELECT * FROM npc_routines WHERE actor=?",(actor,)).fetchone()
+        if row is None:raise Invalid("no reviewed routine")
+        if row["last_minute"] is not None and minute<=row["last_minute"]:raise Invalid("routine minute already processed or stale")
+        day=minute%1440;s,w=row["sleep_start"],row["wake_start"]
+        sleeping=(s<=day<w) if s<w else (day>=s or day<w)
+        outcome={"state":"idle"};effect=None
+        if sleeping:
+            home=relation(self.db,actor,"home")
+            if home is None:outcome={"state":"no_home"}
+            elif p["frame"]==home:
+                bed=relation(self.db,home,"sleep_place")
+                if bed is None:outcome={"state":"no_sleep_place"}
+                else:
+                    q=self.g.placement(bed)
+                    if not q or q["frame"]!=home or q["plane"]!="physical" or not self.game._label(bed):
+                        outcome={"state":"no_sleep_place"}
+                    else:
+                        try:self.game._near(p,bed)
+                        except Invalid:outcome={"state":"approach_sleep_place","target":bed}
+                        else:outcome={"state":"resting","target":bed}
+            else:
+                route=self._route(p["frame"],home)
+                if route is None:outcome={"state":"no_route"}
+                else:
+                    id,side=route;gate=self.t.portal(id)
+                    aperture=(vector(gate[side+"_lower"]),vector(gate[side+"_upper"]))
+                    from .gameplay import bounds
+                    if not contains(aperture,bounds(p)):
+                        outcome={"state":"approach_portal","target":id,"lower":gate[side+"_lower"],"upper":gate[side+"_upper"]}
+                    else:
+                        is_open=self.w.entity(id)["aspects"]["space"]["properties"]["traversable"]["value"]
+                        action="traverse" if is_open else "open"
+                        # Reuse the ordinary action resolver. The savepoint keeps
+                        # a blocked action from partially mutating a routine tick.
+                        self.db.execute("SAVEPOINT routine_action")
+                        try:
+                            effect=self.game.apply({"op":"ordinary.action","actor":actor,"context":context,
+                                "intent":{"action":action,"target":id},"version":1},revision)
+                        except Invalid:
+                            self.db.execute("ROLLBACK TO routine_action")
+                            self.db.execute("RELEASE routine_action")
+                            outcome={"state":"blocked","target":id}
+                        else:
+                            self.db.execute("RELEASE routine_action")
+                            outcome={"state":action,"target":id}
+        self.db.execute("UPDATE npc_routines SET last_minute=?,state=? WHERE actor=?",(minute,outcome["state"],actor))
+        self.w._touch(self.w.entity(actor),revision)
+        return {"op":"ordinary.routine","subjects":[actor],"before":{"minute":row["last_minute"],"state":row["state"]},
+                "after":{"minute":minute,**outcome},"action_effect":effect}

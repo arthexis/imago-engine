@@ -82,4 +82,9 @@ def playable_apartment_operations():
         ("door.bedroom","Bedroom door",False),("door.entrance","Entrance door",False),
         ("bed","Bed",False),("table","Table",False),("book","Book",True)):
         ops.append({"op":"ordinary.present","id":id,"label":label,"portable":portable})
+    ops.extend([
+        {"op":"link","source":"neighbor.actor","kind":"home","target":"bedroom"},
+        {"op":"link","source":"bedroom","kind":"sleep_place","target":"bed"},
+        {"op":"ordinary.schedule","actor":"neighbor.actor","sleep_start":1320,"wake_start":420},
+    ])
     return ops

@@ -12,6 +12,7 @@ from .embodiment import Embodiment
 from .genesis import Genesis,effective_dots
 from .geometry import Geometry,vector,metres,add,sub,overlaps,transformed_box
 from .traversal import Traversal,swept_overlap
+from .routines import Routines
 
 VERSION=1
 REACH_MM=1000
@@ -144,6 +145,7 @@ class Gameplay:
     def apply(self,op,revision):
         """Called only inside a World ledger transaction."""
         if not self.db.in_transaction:raise Invalid("gameplay requires world transaction")
+        if op.get("op")=="ordinary.schedule":return Routines(self).configure(op,revision)
         if op.get("op")=="ordinary.present":
             if set(op)!={"op","id","label","portable"}:raise Invalid("invalid presentation registration")
             id=identifier(op["id"]);body=self.w.entity(id);label=op["label"]
@@ -170,7 +172,11 @@ class Gameplay:
         if not isinstance(intent,dict):raise Invalid("invalid ordinary intent")
         action=intent.get("action")
         subjects={actor,p["entity"]};effect=None;outcome={"action":action,"status":"ok"}
-        if action=="move" and set(intent)=={"action","position"}:
+        if action=="routine" and set(intent)=={"action","minute"}:
+            effect=Routines(self).step(actor,p,op["context"],intent["minute"],revision)
+            outcome["routine"]=effect["after"]
+            if effect["action_effect"]:subjects.update(effect["action_effect"]["subjects"])
+        elif action=="move" and set(intent)=={"action","position"}:
             effect=self.t.apply({"op":"geometry.move","id":p["entity"],"position":intent["position"]},revision)
         elif action in ("open","close","traverse") and set(intent)=={"action","target"}:
             id=identifier(intent["target"]);gate,placed=self._gate_near(p,id);subjects.add(id)

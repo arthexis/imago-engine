@@ -102,7 +102,7 @@ class World:
         if not isinstance(op,dict):
             raise Invalid("invalid operation")
         action = op.get("op")
-        if action in ("ordinary.present","ordinary.action"):
+        if action in ("ordinary.present","ordinary.action","ordinary.schedule"):
             return Gameplay(self).apply(op,revision)
         if action=="genesis.sheet":
             return Genesis(self).apply(op,revision)
@@ -151,12 +151,16 @@ class World:
                 raise Invalid("managed component relation is immutable")
             if kind not in RELATIONS or source["id"] == target["id"]:
                 raise Invalid("invalid relationship")
+            if kind=="home" and (source["kind"]!="actor" or not self.db.execute("SELECT 1 FROM spatial_frames WHERE id=?",(target["id"],)).fetchone()):
+                raise Invalid("home requires actor and spatial frame")
+            if kind=="sleep_place" and (not self.db.execute("SELECT 1 FROM spatial_frames WHERE id=?",(source["id"],)).fetchone() or target["kind"]!="furniture"):
+                raise Invalid("sleep place requires frame and furniture")
             relation = (source["id"],kind,target["id"])
             exists = self.db.execute("SELECT 1 FROM relations WHERE source=? AND kind=? AND target=?",relation).fetchone()
             if action == "link":
                 if exists:
                     return None
-                if kind in ("destination","iris_destination") and self.db.execute("SELECT 1 FROM relations WHERE source=? AND kind=?",relation[:2]).fetchone():
+                if kind in ("destination","iris_destination","home","sleep_place") and self.db.execute("SELECT 1 FROM relations WHERE source=? AND kind=?",relation[:2]).fetchone():
                     raise Conflict("remove previous destination explicitly")
                 self.db.execute("INSERT INTO relations VALUES(?,?,?)",relation)
             else:

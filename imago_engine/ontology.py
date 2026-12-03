@@ -61,7 +61,7 @@ FIELDS = {
     "time": {"created_revision": nonnegative, "modified_revision": nonnegative, "age": nonnegative},
 }
 DERIVED = {("time","created_revision"), ("time","modified_revision")}
-RELATIONS = {"contains", "part_of", "destination", "iris_destination", "operates", "located_in"}
+RELATIONS = {"contains", "part_of", "destination", "iris_destination", "operates", "located_in", "home", "sleep_place"}
 
 def property_value(state, value=None, provenance="unspecified"):
     if state not in STATES or not string(provenance):

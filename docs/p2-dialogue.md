@@ -40,3 +40,7 @@ and a checked ordinal target; map4 preserves its single-word contract.
 The host never transmits child text until requested. The stack is capped at
 four details and the reviewed fixture has a two-level association chain.
 No arbitrary query text, persistent memory grants, or hidden truth leakage.
+
+Associations must not manufacture personal memories or establish facts not
+provided by the authored world. The night association only contextualizes
+the speaker's claim. Moving word focus brings its wrapped line into view.

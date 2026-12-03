@@ -98,7 +98,15 @@ class Window_ImagoContextText < Window_Base
     end
   end
   def focus_word(index)
-    @focus=index;draw_page
+    @focus=index
+    # Keep the selected narrative term visible even across wrapped pages.
+    word=@words[index]
+    line=@lines.index{|s|s.split(/[^A-Za-z0-9_]+/).include?(word)} if word
+    if line
+      count=[(contents.height-(@title.empty? ? 0 : line_height))/line_height,1].max
+      @offset=(line/count)*count unless line>=@offset && line<@offset+count
+    end
+    draw_page
   end
   def advance
     count=[(contents.height-(@title.empty? ? 0 : line_height))/line_height,1].max

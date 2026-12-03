@@ -20,7 +20,7 @@ BEATS=(
 DETAILS={
     "stairs":("Stairs","You recall the landing outside the apartment. You have no evidence about the sound.",
               (("landing","landing"),)),
-    "night":("Night","You were in your apartment last night. You do not recall hearing that sound.",()),
+    "night":("Night","The neighbor places the sound last night. You cannot establish a more precise time.",()),
     "landing":("Landing","The common passage connects the apartment to the rest of the building.",()),
 }
 INFERENCE="The hesitation may indicate unease; it does not establish whether the speaker is truthful."

@@ -62,7 +62,7 @@ class DialogueTest(unittest.TestCase):
         rev=self.w.revision
         beat=self.send("dialogue_next")
         self.assertIn(b"WORDS 737461697273 6e69676874",beat)
-        self.assertIn("You were".encode().hex().encode(),self.send("dialogue_thread","active.1"))
+        self.assertIn("The neighbor places".encode().hex().encode(),self.send("dialogue_thread","active.1"))
         self.assertIn(b"WORDS 737461697273 6e69676874",self.send("dialogue_next"))
         self.assertIn(b"WORDS 6c616e64696e67",self.send("dialogue_thread","active.0"))
         self.assertIn("common passage".encode().hex().encode(),self.send("dialogue_thread","active.0"))

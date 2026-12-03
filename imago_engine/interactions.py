@@ -106,8 +106,20 @@ class Interactions:
             return {"revision":self.w.revision,"object":result}
     def take_check(self,actor,p,id):
         q,label=self.game._near(p,id)
-        if not label["portable"] or q["layer"]!="objects" or q["size_scaled"] is None or q["size_scaled"]>200:
+        if not label["portable"] or q["layer"]!="objects" or q["size_scaled"] is None or q["size_scaled"]>400:
             raise Invalid("item not portable")
+        from .carrying import held,load_box
+        load=held(self.db,actor)
+        if load:raise Invalid("hands occupied")
+        if q["size_scaled"]>300:
+            if stance(self.db,p["entity"])!="standing":raise Invalid("stand to lift a hand load")
+            # Ignore the item being lifted itself, but not other solid objects.
+            from .gameplay import bounds
+            from .geometry import contains
+            b=load_box(p,q)
+            if not contains(self.game.g._bounds(self.game.g._frame(p["frame"])),b):raise Invalid("hand load outside frame")
+            for eid,obstacle in self.game.t._obstacles(p["frame"],p["plane"],b,p["entity"]):
+                if eid!=id and overlaps(b,obstacle):raise Invalid("hand load obstructed")
         items=self.game.inventory(actor);mass=self.game._mass_grams(id)
         from .gameplay import MAX_ITEMS
         if len(items)>=MAX_ITEMS or mass+sum(self.game._mass_grams(v["id"]) for v in items)>self.game._capacity(actor):

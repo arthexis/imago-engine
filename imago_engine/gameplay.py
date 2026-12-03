@@ -16,6 +16,7 @@ from .routines import Routines
 from .interactions import Interactions
 from .surfaces import Surfaces
 from .postures import Postures,stance,eye,REACH
+from .carrying import held,drop_candidate,nearby_drop
 
 VERSION=1
 REACH_MM=1000
@@ -164,7 +165,7 @@ class Gameplay:
             if op["portable"]:
                 if body["kind"] not in ("object","book","key","item") or p["layer"]!="objects":raise Invalid("nonportable kind")
                 self._mass_grams(id)
-                if p["size_scaled"] is None or p["size_scaled"]>200:raise Invalid("portable size exceeds v1 limit")
+                if p["size_scaled"] is None or p["size_scaled"]>400:raise Invalid("portable size exceeds hand limit")
             old=self._label(id)
             if old:
                 if (old["label"],bool(old["portable"]))==(label,op["portable"]):return None
@@ -184,6 +185,7 @@ class Gameplay:
             if effect["action_effect"]:subjects.update(effect["action_effect"]["subjects"])
         elif ((action in ("crouch","stand") and set(intent)=={"action"}) or
               (action in ("sit","lie") and set(intent)=={"action","target"})):
+            if held(self.db,actor):raise Invalid("release hand load before posture change")
             effect=Postures(self).apply(actor,p,action,intent.get("target"),revision)
             outcome["posture"]=effect["after"]
         elif action=="move" and set(intent)=={"action","position"}:
@@ -216,27 +218,28 @@ class Gameplay:
             if support is not None:subjects.add(support)
             self.db.execute("INSERT INTO ordinary_carried VALUES(?,?,?)",(id,actor,encode(q)))
             self.db.execute("DELETE FROM spatial_placements WHERE entity=?",(id,))
+            mode="hands" if q["size_scaled"]>300 else "inventory"
+            if mode=="hands":self.db.execute("INSERT INTO ordinary_hand_load VALUES(?,?)",(actor,id))
             body=self.w.entity(id)
             body["aspects"]["space"]["properties"]["position"]=property_value("unknown",provenance="ordinary.carried.v1")
             self.w._touch(body,revision)
-            effect={"op":"ordinary.take","subjects":[id,actor,q["frame"]],"before":q,"after":{"carried_by":actor}}
+            effect={"op":"ordinary.take","subjects":[id,actor,q["frame"]],"before":q,"after":{"carried_by":actor,"mode":mode}}
             if support is not None:effect["previous_support"]=support
-            outcome["item"]=id
+            outcome.update({"item":id,"mode":mode})
         elif action=="place_on" and set(intent)=={"action","target","support"}:
             id=identifier(intent["target"]);support=identifier(intent["support"])
             effect=Surfaces(self).place_on(actor,p,id,support,revision)
             outcome.update({"item":id,"support":support})
-        elif action=="drop" and set(intent)=={"action","target","position"}:
-            id=identifier(intent["target"]);subjects.add(id)
+        elif ((action=="drop" and set(intent)=={"action","target","position"}) or
+              (action=="drop_auto" and set(intent)=={"action","target"}) or
+              (action=="drop_held" and set(intent)=={"action"})):
+            load=held(self.db,actor) if action=="drop_held" else None
+            if action=="drop_held" and load is None:raise Invalid("nothing held")
+            id=identifier(load[0] if load else intent["target"]);subjects.add(id)
             row=self.db.execute("SELECT placement FROM ordinary_carried WHERE item=? AND actor=?",(id,actor)).fetchone()
             if row is None:raise Invalid("item not carried")
-            q=json.loads(row[0]);pos=vector(intent["position"]);d=vector(q["dimensions"])
-            b=transformed_box(((0,0,0),d),pos,q["yaw"])
-            if gap_squared(bounds(p),b)>REACH[stance(self.db,p["entity"])]**2:raise Invalid("drop out of reach")
-            # Floor-level placement only; no arbitrary floating or throwing.
-            if stance(self.db,p["entity"]) in ("seated","lying") or pos[2]!=vector(p["position"])[2]:
-                raise Invalid("drop requires floor-level posture")
-            self.t._clear(p["frame"],p["plane"],b,id)
+            q=json.loads(row[0]);pos=vector(intent["position"] if action=="drop" else nearby_drop(self,p,id,q))
+            drop_candidate(self,p,id,q,pos)
             self.db.execute("DELETE FROM ordinary_carried WHERE item=?",(id,))
             effect=self.g.apply({"op":"geometry.place","id":id,"frame":p["frame"],"plane":p["plane"],
                 "layer":q["layer"],"position":metres(pos),"dimensions":q["dimensions"],"yaw":q["yaw"],

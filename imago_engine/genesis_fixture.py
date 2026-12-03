@@ -86,6 +86,9 @@ def playable_apartment_operations():
               ("concept.stairs","Stairs",[{"property":"structure","value":"A series of steps."},{"property":"function","value":"Connects surfaces at different heights."}]),
               ("concept.night","Night",[{"property":"definition","value":"The period between dusk and dawn."}]),
           )],
+        create("crate","object",properties={"matter":{"mass":property_value("known",5,"fixture")}}),
+        place("crate","landing",[1,3,0],[.65,.5,.6],size=400),
+        {"op":"ordinary.present","id":"crate","label":"Crate","portable":True},
         create("book","book",pattern="book.v1",properties={"matter":{"mass":property_value("known",.5,"fixture")}}),
         place("book","bedroom",[1.7,2,0],[.2,.15,.05],solid=False,size=50),
     ])

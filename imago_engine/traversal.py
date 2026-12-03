@@ -148,7 +148,8 @@ class Traversal:
             delta=sub(new,old)
             if delta[2]!=0 or sum(v*v for v in delta)>MAX_STEP_MM**2:
                 raise Invalid("ordinary move exceeds horizontal step limit")
-            self._clear(p["frame"],p["plane"],self._bounds(p),p["entity"],delta)
+            from .carrying import movement_bounds
+            self._clear(p["frame"],p["plane"],movement_bounds(self.db,p),p["entity"],delta)
             return self._relocate(p,p["frame"],new,p["yaw"],revision,action)
         if action=="geometry.portal":
             keys={"op","id","source","target","plane","source_lower","source_upper",
@@ -202,7 +203,8 @@ class Traversal:
             else:raise Invalid("portal not accessible from current frame")
             src=vector(gate[a+"_lower"]),vector(gate[a+"_upper"])
             dst=vector(gate[b+"_lower"]),vector(gate[b+"_upper"])
-            bounds=self._bounds(p)
+            from .carrying import movement_bounds
+            bounds=movement_bounds(self.db,p)
             if not contains(src,bounds):raise Invalid("body not within source aperture or does not fit")
             self._clear(p["frame"],p["plane"],bounds,p["entity"])
             translation=sub(vector(gate[b+"_anchor"]),rotate(vector(gate[a+"_anchor"]),angle))

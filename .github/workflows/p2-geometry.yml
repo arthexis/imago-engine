@@ -25,6 +25,8 @@ on:
       - 'imago_engine/embodiment.py'
       - 'imago_engine/genesis.py'
       - 'imago_engine/gameplay.py'
+      - 'imago_engine/carrying.py'
+      - 'tests/test_carrying.py'
       - 'imago_engine/interactions.py'
       - 'tests/test_interactions.py'
       - 'tests/test_context_bridge.py'

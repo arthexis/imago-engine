@@ -9,6 +9,8 @@ from .traversal import Traversal
 from .embodiment import Embodiment
 from .genesis import Genesis
 from .gameplay import Gameplay
+from .surfaces import Surfaces
+from .postures import managed as posture_managed
 from .ontology import Invalid, identifier, new_aspects, property_value, validate_property, RELATIONS
 
 def encode(value):
@@ -102,7 +104,33 @@ class World:
         if not isinstance(op,dict):
             raise Invalid("invalid operation")
         action = op.get("op")
-        if action in ("ordinary.present","ordinary.action","ordinary.schedule","ordinary.describe"):
+        if action=="period.setup":
+            from .period1967 import setup
+            return setup(self,op,revision)
+        if action in ("simulation.enable","simulation.step"):
+            from .simulation import Simulation
+            service=Simulation(self)
+            return service.enable(op,revision) if action=="simulation.enable" else service.step(op,revision)
+        if action=="time.postcognition":
+            from .postcognition import Postcognition
+            return Postcognition(self).apply(op,revision)
+        if action in ("fate.premonition","fate.compare"):
+            from .premonitions import Premonitions
+            return Premonitions(self).apply(op,revision)
+        if action in ("time.advance","life.tick"):
+            from .physiology import Physiology
+            service=Physiology(self)
+            if action=="time.advance":
+                from .postcognition import before_advance,after_advance
+                anchor=before_advance(self.db,op.get("minute"))
+                change=service.advance(op,revision)
+                after_advance(self.db,anchor,op["minute"],revision)
+                return change
+            return service.tick(op,revision)
+        if action in ("mind.knowledge","mind.think","mind.influence","mind.release"):
+            from .thoughts import Thoughts
+            return Thoughts(self).apply(op,revision)
+        if action in ("ordinary.refillable","ordinary.water_source","ordinary.consumable","ordinary.mobility","ordinary.present","ordinary.action","ordinary.schedule","ordinary.describe","ordinary.surface","ordinary.clearance"):
             return Gameplay(self).apply(op,revision)
         if action=="genesis.sheet":
             return Genesis(self).apply(op,revision)
@@ -113,6 +141,10 @@ class World:
         if action in ("geometry.frame","geometry.place"):
             if action=="geometry.place" and Gameplay(self).carried(op.get("id")):
                 raise Invalid("carried object requires ordinary drop or reviewed transfer")
+            if action=="geometry.place" and Surfaces(Gameplay(self)).managed(op.get("id")):
+                raise Invalid("supported item or loaded furniture requires ordinary transfer")
+            if action=="geometry.place" and posture_managed(self.db,op.get("id")):
+                raise Invalid("posture or clearance geometry requires reviewed transition")
             return Geometry(self).apply(op,revision)
         if action == "create" and set(op) <= {"op","id","kind","properties","pattern","aliases"} and {"id","kind"} <= set(op):
             eid, kind = identifier(op["id"]),identifier(op["kind"])
@@ -130,6 +162,9 @@ class World:
             if "aliases" in op:
                 body["aliases"]=aliases(op["aliases"])
             self.db.execute("INSERT INTO entities VALUES(?,?)",(eid,encode(body)))
+            if kind=="mind":
+                from .thoughts import ensure_self
+                ensure_self(self.db,eid)
             self.db.executemany("INSERT INTO entity_aliases VALUES(?,?)",[(a,eid) for a in body.get("aliases",[])])
             return {"op":"create","subjects":[eid],"before":None,"after":body}
         if action == "set" and set(op) == {"op","id","arcanum","property","value"}:
@@ -195,13 +230,20 @@ class World:
         if self.revision != expected_revision:
             raise Conflict("stale world revision")
         revision = expected_revision+1
-        changes = []
+        changes = []; occurrence_minutes=[]
+        from .postcognition import explicit_minute,index_change,bootstrap
         for op in operations:
             change = self._apply(op,revision)
             if change is not None:
                 changes.append(change)
+                minute=explicit_minute(change)
+                if minute is None:minute=self.db.execute("SELECT minute FROM simulation_clock").fetchone()[0]
+                occurrence_minutes.append(minute)
         # Record even a no-op request for durable idempotency; no entities touched.
         self.db.execute("INSERT INTO events VALUES(?,?,?,?,?)",(revision,request_id,actor,fingerprint,encode(changes)))
         index_subjects(self.db,revision,changes)
         self.db.execute("UPDATE world_meta SET revision=?",(revision,))
+        for ordinal,(change,minute) in enumerate(zip(changes,occurrence_minutes)):
+            index_change(self.db,revision,ordinal,change,minute)
+        bootstrap(self.db,revision)
         return {"revision":revision,"duplicate":False,"changes":changes}

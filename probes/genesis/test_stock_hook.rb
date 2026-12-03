@@ -6,7 +6,8 @@ module Input
   X=:x;Y=:y;B=:b;C=:c
   class << self
     attr_accessor :key,:dir4
-    def trigger?(key);@key==key;end
+    def trigger?(key);Array(@key).include?(key);end
+    def press?(key);Array(@key).include?(key);end
   end
 end
 module SceneManager
@@ -25,13 +26,15 @@ class Scene_Map
   def scene_changing?;!!@changed;end
 end
 class Game_Player
-  attr_accessor :x,:y,:direction,:allowed,:moved,:transfer
+  attr_accessor :x,:y,:direction,:allowed,:moved,:transfer,:through,:graphic
   def initialize;@x=6;@y=5;@direction=6;@allowed=true;@moved=0;end
   def move_by_input;raise "unexpected stock fallback";end
   def movable?;true;end
   def moving?;false;end
   def transfer?;!!@transfer;end
   def passable?(x,y,d);@allowed;end
+  def set_graphic(name,index);@graphic=name;end
+  def character_name;@graphic || "";end
   def set_direction(d);@direction=d;end
   def move_straight(d)
     @moved+=1
@@ -56,7 +59,17 @@ class MapDouble
   def running?;false;end
   def busy?;false;end
 end
+module Audio
+  class << self
+    attr_accessor :calls
+    def bgm_play(*args);(@calls||=[])<<[:bgm,*args];end
+    def bgm_stop;(@calls||=[])<<[:stop];end
+    def se_play(*args);(@calls||=[])<<[:se,*args];end
+  end
+end
+require_relative "native_audio"
 require_relative "context_client"
+require_relative "polar_controls"
 require_relative "stock_context"
 require_relative "stock_map"
 IMAGO_EVENTS={[1,1]=>"door.bedroom",[1,2]=>"book",[2,1]=>"door.bedroom"}
@@ -79,6 +92,261 @@ class StockHookTest < Minitest::Test
   end
   def respond(seq,rev,kind,*lines)
     File.write(File.join(@dir,"response"),"IMAGOC1 #{@runtime} #{seq} #{rev} #{kind}\n"+lines.join("\n")+"\n")
+  end
+  def test_map13_period_projection
+    @client=ImagoContextClient.new(@dir,true,true,true,true,true,true,true,true,true,true,true,true)
+    @client.sync_map
+    assert_match(/sync map13/,File.read(File.join(@dir,"request")))
+    respond(1,3,"map","MAP 2 8 5 0 0 1 0 1 7 5 0 0 1 7 6 8 4 540 0 0 0 0 0 0 0 2 8 6 2 8 7 2 7 6 0 2 8 6 0 0 0 0","AUDIO domestic none")
+    @client.poll
+    assert_equal 42,@client.map_state.size
+    assert_equal [2,8,6,0,0,0,0],@client.map_state[35,7]
+    @client.cancel;@client.start("menu","door.entrance")
+    respond(2,3,"menu","446f6f72","visit_request 416e73776572","AUDIO domestic menu")
+    @client.poll;assert @client.choose(0)
+    assert_match(/visit_request door.entrance/,File.read(File.join(@dir,"request")))
+    respond(3,3,"menu","57617465723f","visit_invite 436f6d6520696e","visit_fetch 4665746368","visit_refuse 4e6f","AUDIO domestic menu")
+    @client.poll;assert @client.choose(1)
+    assert_match(/visit_fetch door.entrance/,File.read(File.join(@dir,"request")))
+  end
+  def test_map12_memory_navigation
+    @client=ImagoContextClient.new(@dir,true,true,true,true,true,true,true,true,true,true,true)
+    @client.start("menu","inner")
+    respond(1,3,"menu","496e6e6572","memories 4d656d6f72696573","AUDIO domestic menu")
+    @client.poll;assert @client.choose(0)
+    assert_match(/menu memories/,File.read(File.join(@dir,"request")))
+    respond(2,3,"menu","4d656d6f72696573","memory:0 596f","memory:1 537461697273","AUDIO domestic menu")
+    @client.poll;assert @client.memory_select(1,true)
+    assert_match(/memory_peek memory.1/,File.read(File.join(@dir,"request")))
+    respond(3,3,"look","537461697273","53746570732e","AUDIO domestic look")
+    @client.poll;assert @client.return_memories
+    respond(4,3,"menu","4d656d6f72696573","memory:0 596f","memory:1 537461697273","AUDIO domestic menu")
+    @client.poll;assert @client.choose(1)
+    assert_match(/memory_recall memory.1/,File.read(File.join(@dir,"request")))
+  end
+  def test_map11_refill_projection
+    @client=ImagoContextClient.new(@dir,true,true,true,true,true,true,true,true,true,true)
+    @client.sync_map
+    assert_match(/sync map11/,File.read(File.join(@dir,"request")))
+    respond(1,3,"map","MAP 3 6 5 0 0 1 0 1 7 5 0 0 3 6 6 8 4 1319 0 0 0 0 0 0 0 0 0 0 0 0 0 3 6 4 0","AUDIO transit none")
+    @client.poll
+    assert_equal 35,@client.map_state.size
+    assert_equal [3,6,4,0],@client.map_state[31,4]
+    @client.cancel
+    assert @client.pulse
+    assert_match(/pulse map11/,File.read(File.join(@dir,"request")))
+  end
+  def test_map10_supplies_projection
+    @client=ImagoContextClient.new(@dir,true,true,true,true,true,true,true,true,true)
+    @client.sync_map
+    assert_match(/sync map10/,File.read(File.join(@dir,"request")))
+    respond(1,3,"map","MAP 2 8 5 0 0 1 0 1 7 5 0 0 3 6 6 8 4 1319 2 7000 6500 0 0 0 0 2 8 6 2 8 7","AUDIO domestic none")
+    @client.poll
+    assert_equal 31,@client.map_state.size
+    assert_equal [0,0,0,2,8,6,2,8,7],@client.map_state[22,9]
+    @client.cancel
+    assert @client.pulse
+    assert_match(/pulse map10/,File.read(File.join(@dir,"request")))
+  end
+  def test_map9_live_projection
+    @client=ImagoContextClient.new(@dir,true,true,true,true,true,true,true,true)
+    @client.sync_map
+    assert_match(/sync map9/,File.read(File.join(@dir,"request")))
+    respond(1,2,"map","MAP 2 8 5 0 0 1 0 1 7 5 0 0 3 6 6 8 4 1319 2 7000 6500 0","AUDIO domestic none")
+    @client.poll
+    assert_equal 22,@client.map_state.size
+    assert_equal [1319,2,7000,6500,0],@client.map_state[17,5]
+    @client.cancel
+    assert @client.pulse
+    assert_match(/pulse map9/,File.read(File.join(@dir,"request")))
+    respond(2,3,"map","MAP 2 8 5 0 0 1 0 1 7 5 0 0 3 6 6 8 4 1320 0 0 0 0","AUDIO domestic none")
+    @client.poll
+    assert_equal [1320,0,0,0,0],@client.map_state[17,5]
+  end
+  def test_map8_slide_protocol
+    @client=ImagoContextClient.new(@dir,true,true,true,true,true,true,true)
+    @client.sync_map
+    assert_match(/sync map8/,File.read(File.join(@dir,"request")))
+    respond(1,1,"map","MAP 2 8 5 0 0 1 0 1 7 5 0 0 3 6 6 8 4","AUDIO domestic none")
+    @client.poll
+    assert_equal 17,@client.map_state.size
+    @client.cancel
+    assert @client.slide_map("chair","up")
+    assert_match(/slide chair:up/,File.read(File.join(@dir,"request")))
+    respond(2,2,"map","MAP 2 8 4 0 0 1 0 1 7 5 0 0 3 6 6 8 3","AUDIO domestic step")
+    @client.poll
+    assert_equal [8,3],@client.map_state[15,2]
+  end
+  def test_map7_inventory_and_release
+    @client=ImagoContextClient.new(@dir,true,true,true,true,true,true)
+    ImagoApartment.install(@client)
+    respond(1,1,"map","MAP 1 6 5 0 0 1 0 1 7 5 0 0 3 6 6","AUDIO restful none")
+    @client.poll
+    assert_equal 15,@client.map_state.size
+    @client.cancel
+    @client.start("menu","inner")
+    respond(2,1,"menu","496e6e6572","inventory 496e76656e746f7279","AUDIO restful menu")
+    @client.poll;assert @client.choose(0)
+    assert_match(/menu inventory/,File.read(File.join(@dir,"request")))
+    respond(3,1,"menu","496e76656e746f7279","item:book 426f6f6b","AUDIO restful menu")
+    @client.poll;assert @client.choose(0)
+    assert_match(/menu book/,File.read(File.join(@dir,"request")))
+    respond(4,1,"menu","426f6f6b","drop_auto 44726f70","AUDIO restful menu")
+    @client.poll;assert @client.choose(0)
+    assert_match(/drop_auto book/,File.read(File.join(@dir,"request")))
+    respond(5,2,"message","44726f707065642e","MAP 1 6 5 0 0 1 0 1 7 5 0 1 0 0 0","AUDIO restful place")
+    @client.poll;@client.cancel
+    assert @client.drop_hand
+    assert_match(/drop_held self/,File.read(File.join(@dir,"request")))
+  end
+  def test_polarity_and_inner_navigation
+    assert_equal Input::C,ImagoControls::DAGGER
+    assert_equal Input::B,ImagoControls::CUP
+    Input.key=Input::B
+    Scene_Map.new.update_scene
+    assert_equal "inner",ImagoContext.pending_target
+    assert_equal "menu",ImagoContext.pending_mode
+    @client=ImagoContextClient.new(@dir,true)
+    @client.start("menu","inner")
+    respond(1,1,"menu","496e6e6572","posture 506f7374757265","inventory 496e76656e746f7279")
+    @client.poll
+    assert_equal "menu",@client.state
+    assert @client.choose(0)
+    assert_match(/menu self/,File.read(File.join(@dir,"request")))
+    refute @client.cancel
+    Input.key=Input::C
+    assert_equal :cancel,ImagoControls.decision
+    Input.key=[Input::B,Input::C,Input::Y]
+    assert_equal :cancel,ImagoControls.decision
+    Input.key=[Input::B,Input::Y]
+    assert_equal :expand,ImagoControls.decision
+    assert_match(/Open this door/,ImagoControls.description("open"))
+  end
+  def test_dagger_stops_repeat_movement_until_neutral
+    Input.dir4=6;Input.key=Input::C
+    $game_player.move_by_input
+    assert_equal 1,@client.sequence
+    Input.key=nil
+    $game_player.move_by_input
+    assert_equal 1,@client.sequence
+    Input.dir4=0;$game_player.move_by_input
+    Input.dir4=6;$game_player.move_by_input
+    assert_equal 2,@client.sequence
+    assert_equal "waiting",@client.state
+  end
+  def test_overlay_sequential_thread_and_neutral
+    @client=ImagoContextClient.new(@dir,true,true,true,true,true)
+    @client.start("menu","neighbor.body")
+    respond(1,1,"menu","4e65696768626f72","talk 54616c6b","AUDIO domestic menu")
+    @client.poll;assert @client.choose(0)
+    beat=["4e65696768626f72","537461697273206e69676874","WORDS 537461697273 6e69676874","AUDIO domestic talk"]
+    respond(2,2,"dialogue",*beat)
+    @client.poll
+    assert_equal 0,@client.focus
+    assert @client.focus_word(-1)
+    assert_equal 2,@client.focus
+    assert @client.focus_word(1)
+    assert_equal 0,@client.focus
+    assert @client.dialogue_action(:expand)
+    assert_match(/dialogue_thread active\.0/,File.read(File.join(@dir,"request")))
+    respond(3,2,"detail","537461697273","4120636c75652e","WORDS -","AUDIO domestic menu")
+    @client.poll
+    assert @client.dialogue_action(:expand)
+    assert_match(/dialogue_next active/,File.read(File.join(@dir,"request")))
+    respond(4,2,"dialogue",*beat)
+    @client.poll
+    assert @client.resumed_dialogue
+    assert_equal 1,@client.focus
+    assert @client.dialogue_action(:expand)
+    assert_match(/dialogue_thread active\.1/,File.read(File.join(@dir,"request")))
+    respond(5,2,"detail","4e69676874","4120636c75652e","WORDS -","AUDIO domestic menu")
+    @client.poll
+    assert @client.dialogue_action(:continue)
+    respond(6,2,"dialogue",*beat)
+    @client.poll
+    assert_equal 2,@client.focus
+    assert @client.dialogue_action(:expand)
+    assert_match(/dialogue_next active/,File.read(File.join(@dir,"request")))
+    respond(7,2,"dialogue","4e65696768626f72","4279652e","WORDS -","AUDIO domestic none")
+    @client.poll
+    assert_equal 0,@client.focus
+    assert @client.dialogue_action(:expand)
+    assert_match(/dialogue_next active/,File.read(File.join(@dir,"request")))
+  end
+  def test_multiple_dialogue_focus
+    @client=ImagoContextClient.new(@dir,true,true,true,true)
+    @client.start("menu","neighbor.body")
+    respond(1,1,"menu","4e65696768626f72","talk 54616c6b","AUDIO domestic menu")
+    @client.poll;assert @client.choose(0)
+    respond(2,2,"dialogue","4e65696768626f72","537461697273206e69676874","WORDS 537461697273 6e69676874","AUDIO domestic talk")
+    @client.poll
+    assert_equal ["Stairs","night"],@client.words
+    assert @client.focus_word(1)
+    assert_equal 1,@client.focus
+    assert @client.dialogue_action(:expand)
+    assert_match(/dialogue_thread active\.1/,File.read(File.join(@dir,"request")))
+  end
+  def test_dialogue_nested_decisions
+    @client=ImagoContextClient.new(@dir,true,true,true)
+    @client.start("menu","neighbor.body")
+    respond(1,1,"menu","4e65696768626f72","talk 54616c6b","AUDIO domestic menu")
+    @client.poll;assert @client.choose(0)
+    respond(2,2,"dialogue","4e65696768626f72","5374616972733f","WORD 537461697273","AUDIO domestic talk")
+    @client.poll
+    assert_equal "Stairs",@client.word
+    assert @client.dialogue_action(:expand)
+    assert_match(/dialogue_thread active/,File.read(File.join(@dir,"request")))
+    respond(3,2,"detail","537461697273","4120636c75652e","AUDIO domestic menu")
+    @client.poll;assert_equal "detail",@client.state
+    refute @client.dialogue_action(:expand)
+    assert @client.dialogue_action(:continue)
+    assert_match(/dialogue_next active/,File.read(File.join(@dir,"request")))
+    respond(4,2,"dialogue","4e65696768626f72","5374616972733f","WORD 537461697273","AUDIO domestic none")
+    @client.poll;assert_equal "dialogue",@client.state
+    assert @client.dialogue_action(:cancel)
+    respond(5,2,"ended","446f6e652e","AUDIO domestic none")
+    @client.poll;assert_equal "ended",@client.state
+  end
+  def test_audio_receipts_and_unchanged_music
+    $game_map.events={}
+    Audio.calls=[]
+    @client=ImagoContextClient.new(@dir,true,true)
+    ImagoApartment.install(@client)
+    assert_match(/sync map3/,File.read(File.join(@dir,"request")))
+    respond(1,1,"map","MAP 1 6 5 0 0 1 0 1 7 5 0","AUDIO restful none")
+    ImagoApartment.update($game_player)
+    assert_equal [[:bgm,"Audio/BGM/Imago_restful",48,100]],Audio.calls
+    ImagoApartment.step($game_player,6)
+    respond(2,2,"map","MAP 1 7 5 0 0 1 0 1 7 5 0","AUDIO restful step")
+    ImagoApartment.update($game_player)
+    ImagoApartment.update($game_player)
+    assert_equal 2,Audio.calls.size
+    assert_equal [:se,"Audio/SE/Imago_step",28,100],Audio.calls.last
+    assert ImagoAudio.apply("domestic","transition")
+    assert_equal [:bgm,"Audio/BGM/Imago_domestic",48,100],Audio.calls[-2]
+    refute ImagoAudio.apply("../bad","step")
+    Audio.calls=[]
+    assert ImagoAudio.apply("apartment","transition")
+    assert ImagoAudio.apply("apartment","step")
+    assert ImagoAudio.apply("apartment","knock")
+    assert_equal [[:bgm,"Audio/BGM/Imago_apartment",48,100]],Audio.calls.select{|c|c[0]==:bgm}
+    assert ImagoAudio.apply("transit","transition")
+    assert_equal [:bgm,"Audio/BGM/Imago_transit",48,100],Audio.calls[-2]
+  end
+  def test_extended_posture_receipt
+    $game_map.events={}
+    @client=ImagoContextClient.new(@dir,true)
+    ImagoApartment.install(@client)
+    respond(1,1,"map","MAP 1 6 5 0 0 1 1 1 7 5 0")
+    ImagoApartment.update($game_player)
+    assert ImagoApartment.crouched?
+    assert_equal "$ImagoResidentCrouched",$game_player.graphic
+    $game_player.allowed=false
+    ImagoApartment.step($game_player,6)
+    respond(2,2,"map","MAP 1 7 5 0 0 1 1 1 7 5 0")
+    ImagoApartment.update($game_player)
+    assert_equal [7,5,1],[$game_player.x,$game_player.y,$game_player.moved]
+    refute $game_player.through
   end
   def test_native_step_is_not_applied_before_receipt
     $game_player.allowed=false

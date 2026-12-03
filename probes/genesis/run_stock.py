@@ -48,7 +48,7 @@ def run(project,frontend,core,output):
             receipt["pid"]=process.pid
             def observe(**expected):
                 nonlocal last
-                fields=("input","sequence","revision","scene","state","map","x","y","direction","moving","blocked","commands","index","door","book")
+                fields=("input","sequence","revision","scene","state","map","x","y","direction","moving","blocked","commands","index","door","book","preview")
                 def check():
                     nonlocal last
                     bridge.poll()
@@ -81,6 +81,11 @@ def run(project,frontend,core,output):
                 return dict(scene="Scene_ImagoContext",state="message",revision=rev)
             try:
                 initial=snap("initial",observe(**mapstate(6,5,1)))
+                # Physical Cup opens internal menu; Thread enters its Posture
+                # branch without executing a posture; Dagger exits the branch.
+                step("confirm","inner-menu",**menu(1,"posture,inventory"))
+                step("interact","inner-posture",**menu(1,"crouch"))
+                step("cancel","inner-exit",**mapstate(6,5,1))
                 # Native initial direction is down. Right input turns and advances
                 # to the book tile, so use the blocked left edge or move back to
                 # face the book from its west neighbor. First approach the door.
@@ -95,6 +100,12 @@ def run(project,frontend,core,output):
                 step("cancel",**mapstate(8,5,3))
                 closed=step("interact","closed-menu",**menu(3,"open"))
                 assert w.revision==3 and ImageChops.difference(look,closed).getbbox()
+                step("interact","door-decision",preview=1,**menu(3,"open"))
+                assert w.revision==3
+                step("cancel","door-decision-cancel",**mapstate(8,5,3))
+                assert w.revision==3
+                step("interact",preview=0,**menu(3,"open"))
+                step("interact",preview=1,**menu(3,"open"))
                 step("confirm","opened",**message(4))
                 assert w.entity("door.bedroom")["aspects"]["space"]["properties"]["traversable"]["value"] is True
                 step("cancel",**mapstate(8,5,4))

@@ -29,7 +29,7 @@ render=lambda do
     end
     b.draw_text(14,145,400,30,"No actions") if client.commands.empty?
   elsif client.state=="idle"
-    b.draw_text(14,43,410,30,"X: Look   Y: Interact")
+    b.draw_text(14,43,410,30,"")
   else
     text=client.state=="waiting" ? "..." : client.state=="uncertain" ? "Waiting..." : client.message
     text.split("\n").each_with_index{|line,i|b.draw_text(14,43+i*29,410,29,line)}

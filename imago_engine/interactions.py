@@ -6,6 +6,8 @@ supplies a target; no global enumeration or client-provided action definitions.
 from .ontology import Invalid,identifier
 from .geometry import vector,contains,overlaps
 from .genesis import Genesis,effective_dots
+from .surfaces import Surfaces
+from .postures import Postures,stance,clearance
 
 CATALOG="ordinary.context.v1"
 COMMANDS={
@@ -14,15 +16,23 @@ COMMANDS={
     "traverse":{"label":"Enter","parameters":[]},
     "take":{"label":"Take","parameters":[]},
     "read":{"label":"Read","parameters":[]},
+    "eat":{"label":"Eat","parameters":[]},
+    "drink":{"label":"Drink","parameters":[]},
+    "refill":{"label":"Refill","parameters":[]},
     "talk":{"label":"Talk","parameters":[]},
     "operate":{"label":"Use","parameters":[]},
     "drop":{"label":"Drop","parameters":["position"]},
+    "place_on":{"label":"Place on","parameters":["support"]},
+    "sit":{"label":"Sit","parameters":[]},
+    "lie":{"label":"Lie down","parameters":[]},
 }
 PROFILES={
     "none":(None,None),
     "book.read.v1":("book","read"),
+    "watch.read.v1":("object","read"),
     "person.greeting.v1":("body","talk"),
     "computer.use.v1":("object","operate"),
+    "stove.no_gas.v1":("object","operate"),
 }
 # Reviewed example of a deterministic ordinary competence check, not a
 # tabletop dice resolver or a global rule for all computer use.
@@ -88,7 +98,21 @@ class Interactions:
             result={"id":id,"label":label["label"],"kind":body["kind"],
                     "description":d["description"] if d else label["label"],
                     "carried":carried}
-            if body["kind"]=="door":
+            if d and d["profile"]=="watch.read.v1":
+                from .consumption import watch_text
+                if carried:result["description"]+=" It reads "+watch_text(self.w)+"."
+                else:
+                    try:self.game._near(p,id)
+                    except Invalid:pass
+                    else:result["description"]+=" It reads "+watch_text(self.w)+"."
+            supply=self.db.execute("SELECT portions FROM ordinary_consumables WHERE item=?",(id,)).fetchone()
+            source=self.db.execute("SELECT units FROM ordinary_water_sources WHERE item=?",(id,)).fetchone()
+            if source:result["description"]+=" It has water." if source[0] else " It is empty."
+            if supply:result["description"]+=" Empty." if not supply[0] else " Portions remaining: "+str(supply[0])+"."
+            profile=Surfaces(self.game).profile(id)
+            if profile is not None:result["surface"]=profile
+            if clearance(self.db,id) is not None:result["has_clearance"]=True
+            if body["kind"]=="door" and id!="stairs.exit":
                 opened=state(body,"space","traversable")
                 result["door_state"]="open" if opened is True else "closed" if opened is False else "unknown"
                 # Reviewed visible condition vocabulary, no numeric integrity,
@@ -98,8 +122,23 @@ class Interactions:
             return {"revision":self.w.revision,"object":result}
     def take_check(self,actor,p,id):
         q,label=self.game._near(p,id)
-        if not label["portable"] or q["layer"]!="objects" or q["size_scaled"] is None or q["size_scaled"]>200:
+        if not label["portable"] or q["layer"]!="objects" or q["size_scaled"] is None or q["size_scaled"]>300:
             raise Invalid("item not portable")
+        from .carrying import held,load_box
+        load=held(self.db,actor)
+        if load:raise Invalid("hands occupied")
+        if q["size_scaled"]>200:
+            if stance(self.db,p["entity"])!="standing":raise Invalid("stand to lift a hand load")
+            # Ignore the item being lifted itself, but not other solid objects.
+            from .gameplay import bounds
+            from .geometry import contains
+            b=load_box(p,q)
+            if not contains(self.game.g._bounds(self.game.g._frame(p["frame"])),b):raise Invalid("hand load outside frame")
+            for eid,obstacle in self.game.t._obstacles(p["frame"],p["plane"],b,p["entity"]):
+                if eid!=id and overlaps(b,obstacle):raise Invalid("hand load obstructed")
+        if q["size_scaled"]<=200:
+            from .carrying import slot_for
+            slot_for(self.game,actor,id,q)
         items=self.game.inventory(actor);mass=self.game._mass_grams(id)
         from .gameplay import MAX_ITEMS
         if len(items)>=MAX_ITEMS or mass+sum(self.game._mass_grams(v["id"]) for v in items)>self.game._capacity(actor):
@@ -120,12 +159,16 @@ class Interactions:
         if not carried:
             self.game._near(p,id)
         elif action!="read":raise Invalid("interaction unavailable while carried")
+        if d["profile"]=="watch.read.v1":
+            from .consumption import watch_text
+            return {"message":watch_text(self.w)}
         if action=="talk":
             if state(body,"life","alive") is not True:raise Invalid("person unavailable")
             # A greeting is a reviewed, literal fixture line, not Mind access.
             row=self.db.execute("SELECT actor FROM embodiment_actors WHERE body=?",(id,)).fetchone()
             if row is None or self.game.e.actor(row[0])["autonomy"]!="volitional":
                 raise Invalid("person unavailable")
+        if d["profile"]=="stove.no_gas.v1":return {"result":"failure","message":d["response"]}
         if action=="operate":
             sheet=Genesis(self.w).sheet(actor)
             if sheet is None:raise Invalid("character sheet required")
@@ -140,12 +183,21 @@ class Interactions:
             p=self.game._body(actor,context)
             body,label,_,carried=self.target(actor,p,id);available=[]
             if carried:
-                available.append("drop")
+                if stance(self.db,p["entity"]) not in ("seated","lying"):available.append("drop")
+                # Only expose placement if an actual nearby surface is usable.
+                rows=self.db.execute("""SELECT s.entity FROM ordinary_surfaces s
+                    JOIN spatial_placements p ON p.entity=s.entity
+                    WHERE p.frame=? AND s.profile=\'tabletop\' ORDER BY s.entity LIMIT 129""",(p["frame"],)).fetchall()
+                if len(rows)>128:raise Invalid("surface search budget exceeded")
+                for row in rows:
+                    try:Surfaces(self.game).candidate(actor,p,id,row[0])
+                    except Invalid:continue
+                    available.append("place_on");break
             elif body["kind"]=="door":
                 try:
                     gate,_,opened=self.gate_check(p,id)
-                    available.append("close" if opened else "open")
-                    if opened:
+                    if id!="stairs.exit":available.append("close" if opened else "open")
+                    if id!="stairs.exit" and opened and stance(self.db,p["entity"])=="standing":
                         side="source" if p["frame"]==gate["source"] else "target"
                         from .gameplay import bounds
                         if contains((vector(gate[side+"_lower"]),vector(gate[side+"_upper"])),bounds(p)):
@@ -157,6 +209,21 @@ class Interactions:
                 try:self.take_check(actor,p,id)
                 except Invalid:pass
                 else:available.append("take")
+            if not carried:
+                action={"seat":"sit","bed":"lie"}.get(Surfaces(self.game).profile(id))
+                if action:
+                    try:Postures(self.game).candidate(p,action,id)
+                    except Invalid:pass
+                    else:available.append(action)
+            from .consumption import available as consumable_available
+            for action in ("eat","drink"):
+                try:consumable_available(self.game,actor,p,id,action)
+                except Invalid:pass
+                else:available.insert(0,action)
+            from .consumption import refill_check
+            try:refill_check(self.game,actor,p,id)
+            except Invalid:pass
+            else:available.insert(0,"refill")
             d=self.details(id)
             if d:
                 _,action=PROFILES.get(d["profile"],(None,None))

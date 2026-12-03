@@ -14,6 +14,9 @@ from .geometry import Geometry,vector,metres,add,sub,overlaps,transformed_box
 from .traversal import Traversal,swept_overlap
 from .routines import Routines
 from .interactions import Interactions
+from .surfaces import Surfaces
+from .postures import Postures,stance,eye,REACH
+from .carrying import held,drop_candidate,nearby_drop,slot_for,mobility,slide,inventory_slots
 
 VERSION=1
 REACH_MM=1000
@@ -64,7 +67,7 @@ class Gameplay:
         # Conservative same-frame line from body center to visible target center.
         # Exact physical occlusion uses the semantic broad phase; no Twilight or
         # hidden blocker identity is returned by this adapter.
-        origin=center(bounds(p));dest=center(bounds(other))
+        origin=eye(self.db,p);dest=center(bounds(other))
         ray=(origin,add(origin,(1,1,1)));delta=sub(dest,origin)
         end=(dest,add(dest,(1,1,1)))
         from .traversal import envelope
@@ -73,7 +76,7 @@ class Gameplay:
         return other,label
     def _near(self,p,id):
         other,label=self._view_target(p,id)
-        if gap_squared(bounds(p),bounds(other))>REACH_MM**2:raise Invalid("target out of reach")
+        if gap_squared(bounds(p),bounds(other))>REACH[stance(self.db,p["entity"])]**2:raise Invalid("target out of reach")
         return other,label
     def _gate_near(self,p,id):
         label=self._label(id)
@@ -100,10 +103,16 @@ class Gameplay:
             raise Invalid("invalid portable mass")
         return int(grams)
     def inventory(self,actor):
-        rows=list(self.db.execute("""SELECT c.item,v.label FROM ordinary_carried c JOIN ordinary_visible v
-            ON v.entity=c.item WHERE c.actor=? ORDER BY c.item LIMIT ?""",(actor,MAX_ITEMS+1)))
+        rows=list(self.db.execute("""SELECT c.item,v.label,s.slot FROM ordinary_carried c JOIN ordinary_visible v
+            ON v.entity=c.item LEFT JOIN ordinary_item_slots s ON s.item=c.item
+            WHERE c.actor=? ORDER BY s.slot IS NULL,s.slot,c.item LIMIT ?""",(actor,MAX_ITEMS+1)))
         if len(rows)>MAX_ITEMS:raise Invalid("inventory limit exceeded")
         return [{"id":r["item"],"label":r["label"]} for r in rows]
+    def slots(self,actor,*,context,role):
+        if role!="adapter":raise Invalid("trusted gameplay adapter required")
+        with self.w.tx():
+            self._body(actor,context)
+            return inventory_slots(self,actor)
     def _capacity(self,actor):
         s=Genesis(self.w).sheet(actor)
         if not s:raise Invalid("character sheet required")
@@ -142,12 +151,21 @@ class Gameplay:
                         "open":known(self.w.entity(r[0]),"space","traversable") is True})
             return {"revision":self.w.revision,"actor":actor,"frame":p["frame"],
                     "tile":self.g.tile(p["frame"],p["position"]),"grid":frame["tile"],
-                    "visible":visible,"inventory":self.inventory(actor)}
+                    "visible":visible,"inventory":self.inventory(actor),"posture":Postures(self).state(p)}
     def apply(self,op,revision):
         """Called only inside a World ledger transaction."""
         if not self.db.in_transaction:raise Invalid("gameplay requires world transaction")
+        if op.get("op") in ("ordinary.refillable","ordinary.water_source"):
+            from .consumption import configure_refill
+            return configure_refill(self,op,revision)
+        if op.get("op")=="ordinary.consumable":
+            from .consumption import configure
+            return configure(self,op,revision)
+        if op.get("op")=="ordinary.mobility":return mobility(self,op,revision)
         if op.get("op")=="ordinary.schedule":return Routines(self).configure(op,revision)
         if op.get("op")=="ordinary.describe":return Interactions(self).configure(op,revision)
+        if op.get("op")=="ordinary.surface":return Surfaces(self).configure(op,revision)
+        if op.get("op")=="ordinary.clearance":return Postures(self).configure(op,revision)
         if op.get("op")=="ordinary.present":
             if set(op)!={"op","id","label","portable"}:raise Invalid("invalid presentation registration")
             id=identifier(op["id"]);body=self.w.entity(id);label=op["label"]
@@ -160,7 +178,7 @@ class Gameplay:
             if op["portable"]:
                 if body["kind"] not in ("object","book","key","item") or p["layer"]!="objects":raise Invalid("nonportable kind")
                 self._mass_grams(id)
-                if p["size_scaled"] is None or p["size_scaled"]>200:raise Invalid("portable size exceeds v1 limit")
+                if p["size_scaled"] is None or p["size_scaled"]>400:raise Invalid("portable size exceeds hand limit")
             old=self._label(id)
             if old:
                 if (old["label"],bool(old["portable"]))==(label,op["portable"]):return None
@@ -178,11 +196,24 @@ class Gameplay:
             effect=Routines(self).step(actor,p,op["context"],intent["minute"],revision)
             outcome["routine"]=effect["after"]
             if effect["action_effect"]:subjects.update(effect["action_effect"]["subjects"])
+        elif ((action in ("crouch","stand") and set(intent)=={"action"}) or
+              (action in ("sit","lie") and set(intent)=={"action","target"})):
+            if held(self.db,actor):raise Invalid("release hand load before posture change")
+            effect=Postures(self).apply(actor,p,action,intent.get("target"),revision)
+            outcome["posture"]=effect["after"]
+        elif action=="slide" and set(intent)=={"action","target","position"}:
+            effect=slide(self,actor,p,identifier(intent["target"]),intent["position"],revision)
         elif action=="move" and set(intent)=={"action","position"}:
             effect=self.t.apply({"op":"geometry.move","id":p["entity"],"position":intent["position"]},revision)
+        elif action in ("visit_invite","visit_fetch","visit_refuse","visit_return","visit_dismiss") and set(intent)=={"action","target"}:
+            from .period1967 import choose
+            effect,message=choose(self,actor,p,op["context"],action,intent["target"],revision)
+            outcome["message"]=message
         elif action in ("open","close","traverse") and set(intent)=={"action","target"}:
             id=identifier(intent["target"]);gate,placed,current=Interactions(self).gate_check(p,id);subjects.add(id)
+            if id=="stairs.exit" and action in ("open","close"):raise Invalid("stairs are not a door")
             if action=="traverse":
+                if id=="stairs.exit" and actor=="sleeper.actor":raise Invalid("lower floors outside demo")
                 effect=self.t.apply({"op":"geometry.traverse","id":p["entity"],"portal":id},revision)
             else:
                 wanted=action=="open"
@@ -199,28 +230,58 @@ class Gameplay:
             id=identifier(intent["target"]);q,label=self._near(p,id);subjects.add(id)
             outcome["object"]={"id":id,"label":label["label"],"kind":self.w.entity(id)["kind"]}
             if self.w.entity(id)["kind"]=="door":outcome["object"]["open"]=known(self.w.entity(id),"space","traversable") is True
+        elif action=="pour_glass" and set(intent)=={"action","target"}:
+            from .period1967 import options,SOURCE
+            from .consumption import refill
+            if intent["target"]!=SOURCE or "pour_glass" not in options(self,actor,p,SOURCE):raise Invalid("glass or jug unavailable")
+            effect=refill(self,actor,p,"water.glass",revision)
+            outcome.update({"item":"water.glass","message":"You tilt the jug and fill the glass.","portions":effect["after"]["portions"]})
+        elif action=="refill" and set(intent)=={"action","target"}:
+            from .consumption import refill
+            id=identifier(intent["target"]);effect=refill(self,actor,p,id,revision)
+            outcome.update({"item":id,"message":"You refill the bottle.","portions":effect["after"]["portions"]})
+        elif action in ("eat","drink") and set(intent)=={"action","target"}:
+            from .consumption import consume
+            id=identifier(intent["target"]);effect=consume(self,actor,p,id,action,revision)
+            outcome.update({"item":id,"message":"You drink." if action=="drink" else "You eat.","portions":effect["after"]["portions"]})
         elif action in ("read","talk","operate") and set(intent)=={"action","target"}:
             id=identifier(intent["target"]);subjects.add(id)
             outcome.update(Interactions(self).profile_action(actor,p,id,action))
+            if action=="talk" and id=="neighbor.body":
+                from .period1967 import state,set_phase
+                visit=state(self.db)
+                if visit:
+                    if visit["phase"]!="chatting":raise Invalid("neighbor not available for chitchat")
+                    set_phase(self.db,"chatting")
         elif action=="take" and set(intent)=={"action","target"}:
             id=identifier(intent["target"]);q=Interactions(self).take_check(actor,p,id);subjects.add(id)
+            support=Surfaces(self).release(id,revision)
+            if support is not None:subjects.add(support)
             self.db.execute("INSERT INTO ordinary_carried VALUES(?,?,?)",(id,actor,encode(q)))
             self.db.execute("DELETE FROM spatial_placements WHERE entity=?",(id,))
+            mode="hands" if q["size_scaled"]>200 else "inventory"
+            if mode=="hands":self.db.execute("INSERT INTO ordinary_hand_load VALUES(?,?)",(actor,id))
+            else:self.db.execute("INSERT INTO ordinary_item_slots VALUES(?,?)",(id,slot_for(self,actor,id,q)))
             body=self.w.entity(id)
             body["aspects"]["space"]["properties"]["position"]=property_value("unknown",provenance="ordinary.carried.v1")
             self.w._touch(body,revision)
-            effect={"op":"ordinary.take","subjects":[id,actor,q["frame"]],"before":q,"after":{"carried_by":actor}}
-            outcome["item"]=id
-        elif action=="drop" and set(intent)=={"action","target","position"}:
-            id=identifier(intent["target"]);subjects.add(id)
+            effect={"op":"ordinary.take","subjects":[id,actor,q["frame"]],"before":q,"after":{"carried_by":actor,"mode":mode}}
+            if support is not None:effect["previous_support"]=support
+            outcome.update({"item":id,"mode":mode})
+        elif action=="place_on" and set(intent)=={"action","target","support"}:
+            id=identifier(intent["target"]);support=identifier(intent["support"])
+            effect=Surfaces(self).place_on(actor,p,id,support,revision)
+            outcome.update({"item":id,"support":support})
+        elif ((action=="drop" and set(intent)=={"action","target","position"}) or
+              (action=="drop_auto" and set(intent)=={"action","target"}) or
+              (action=="drop_held" and set(intent)=={"action"})):
+            load=held(self.db,actor) if action=="drop_held" else None
+            if action=="drop_held" and load is None:raise Invalid("nothing held")
+            id=identifier(load[0] if load else intent["target"]);subjects.add(id)
             row=self.db.execute("SELECT placement FROM ordinary_carried WHERE item=? AND actor=?",(id,actor)).fetchone()
             if row is None:raise Invalid("item not carried")
-            q=json.loads(row[0]);pos=vector(intent["position"]);d=vector(q["dimensions"])
-            b=transformed_box(((0,0,0),d),pos,q["yaw"])
-            if gap_squared(bounds(p),b)>REACH_MM**2:raise Invalid("drop out of reach")
-            # Floor-level placement only; no arbitrary floating or throwing.
-            if pos[2]!=vector(p["position"])[2]:raise Invalid("drop must be at current floor level")
-            self.t._clear(p["frame"],p["plane"],b,id)
+            q=json.loads(row[0]);pos=vector(intent["position"] if action=="drop" else nearby_drop(self,p,id,q))
+            drop_candidate(self,p,id,q,pos)
             self.db.execute("DELETE FROM ordinary_carried WHERE item=?",(id,))
             effect=self.g.apply({"op":"geometry.place","id":id,"frame":p["frame"],"plane":p["plane"],
                 "layer":q["layer"],"position":metres(pos),"dimensions":q["dimensions"],"yaw":q["yaw"],

@@ -75,6 +75,20 @@ def inhabited_apartment_operations():
 def playable_apartment_operations():
     ops=inhabited_apartment_operations()
     ops.extend([
+        create("concept.stairs","concept",aliases=["stairs","staircase"]),
+        create("concept.night","concept",aliases=["night"]),
+        create("concept.sleep","concept",aliases=["sleep","rest"]),
+        create("concept.food","concept",aliases=["food"]),
+        create("concept.water","concept",aliases=["water"]),
+        {"op":"mind.knowledge","mind":"neighbor.mind","subject":"concept.sleep","label":"Sleep","facts":[{"property":"function","value":"Rest in a suitable place."}]},
+        *[{"op":"mind.knowledge","mind":"sleeper.mind","subject":subject,"label":label,"facts":facts}
+          for subject,label,facts in (
+              ("concept.stairs","Stairs",[{"property":"structure","value":"A series of steps."},{"property":"function","value":"Connects surfaces at different heights."}]),
+              ("concept.night","Night",[{"property":"definition","value":"The period between dusk and dawn."}]),
+          )],
+        create("crate","object",properties={"matter":{"mass":property_value("known",5,"fixture")}}),
+        place("crate","landing",[1,3,0],[.65,.5,.6],size=300),
+        {"op":"ordinary.present","id":"crate","label":"Crate","portable":True},
         create("book","book",pattern="book.v1",properties={"matter":{"mass":property_value("known",.5,"fixture")}}),
         place("book","bedroom",[1.7,2,0],[.2,.15,.05],solid=False,size=50),
     ])
@@ -83,6 +97,17 @@ def playable_apartment_operations():
         ("bed","Bed",False),("table","Table",False),("book","Book",True)):
         ops.append({"op":"ordinary.present","id":id,"label":label,"portable":portable})
     ops.extend([
+        *[{"op":"set","id":room,"arcanum":"spirit","property":"resonance",
+            "value":property_value("known",quality,"genesis.public_soundscape.v1")}
+          for room,quality in (("bedroom","restful"),("living","domestic"),("landing","transit"))],
+        {"op":"ordinary.surface","id":"bed","profile":"bed"},
+        {"op":"ordinary.surface","id":"table","profile":"tabletop"},
+        {"op":"ordinary.clearance","id":"table","top":.08,"leg":.08},
+        create("chair","furniture",properties={"matter":{"mass":property_value("known",6,"fixture")}}),place("chair","living",[3.1,.5,0],[.7,.7,.45],size=400),
+        {"op":"ordinary.present","id":"chair","label":"Chair","portable":False},
+        {"op":"ordinary.mobility","id":"chair","friction":600},
+        {"op":"ordinary.surface","id":"chair","profile":"seat"},
+        {"op":"ordinary.describe","id":"chair","description":"A simple wooden chair.","profile":"none","response":None},
         {"op":"link","source":"neighbor.actor","kind":"home","target":"bedroom"},
         {"op":"link","source":"bedroom","kind":"sleep_place","target":"bed"},
         {"op":"ordinary.schedule","actor":"neighbor.actor","sleep_start":1320,"wake_start":420},

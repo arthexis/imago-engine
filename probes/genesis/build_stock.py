@@ -16,7 +16,7 @@ import zipfile
 import zlib
 HERE=Path(__file__).resolve().parent
 sys.path.insert(0,str(HERE.parents[1]))
-from probes.genesis.map_contract import ROOMS,EVENTS,OX,OY,WIDTH,HEIGHT,floor_cells
+from probes.genesis.map_contract import ROOMS,EVENTS,OX,OY,WIDTH,HEIGHT,floor_cells,PERIOD_ROOMS,PERIOD_EVENTS,PERIOD_HEIGHT
 from imago_engine.world import World
 from imago_engine.genesis_fixture import playable_apartment_operations
 
@@ -29,7 +29,24 @@ def assets():
         tx,ty=x//32,y//32;u,v=x%32,y%32
         if ty==0 and tx==0:return (105+(v//8%2)*8,83,65,255)
         if ty==0 and tx==1:return (65+(u//8%2)*8,74,82,255)
-        return (0,0,0,0)
+        n=ty*8+tx
+        if n==7:return (36,41,39,255)
+        if n==8:
+            return (117,115,105,255) if v>=25 else (198,193,174,255) if v>2 else (220,216,197,255)
+        zone={9:2,10:3,11:4,12:5}.get(n,n)
+        grain=((u*17+v*29+u*v*3)%9)-4
+        if zone in (2,5):
+            base=(158,137,109) if zone==2 else (181,167,137)
+            if u%8==0 or (v+(u//8%2)*16)%32==0:return (121,103,84,255)
+        elif zone==3:
+            base=(157,158,149)
+            if u==0 or v==0:return (115,117,110,255)
+            if (u*7+v*11)%19==0:return (99,105,99,255)
+        elif zone==4:
+            base=(195,195,178) if (u//16+v//16)%2==0 else (165,178,164)
+            if u%16==0 or v%16==0:return (132,143,134,255)
+        else:return (0,0,0,0)
+        return (*(max(0,min(255,c+grain)) for c in base),255)
     yield "Graphics/Tilesets/ImagoFloor.png",png(256,512,tiles)
     def skin(x,y):
         if x<64 and y<64:return (25,39,66,255)
@@ -42,16 +59,135 @@ def assets():
     yield "Graphics/System/Shadow.png",png(32,32,lambda x,y:(0,0,0,0))
     yield "Graphics/System/Balloon.png",png(256,320,lambda x,y:(0,0,0,0))
     yield "Graphics/System/IconSet.png",png(384,384,lambda x,y:(0,0,0,0))
-    colors={"Resident":(95,165,193),"Person":(167,108,172),"Door":(158,103,59),"DoorOpen":(96,66,43),
+    colors={"Desk":(125,94,68),"Bookshelf":(111,82,60),"Sofa":(111,133,113),"Radio":(116,79,53),"Counter":(195,194,177),"Stove":(205,200,180),"Toilet":(221,220,208),"Sink":(213,213,200),"Typewriter":(61,63,61),"Thermos":(180,100,64),"GlassJug":(124,178,178),"GlassJugTilted":(124,178,178),"Glass":(181,213,218),"GallonJug":(219,211,183),"PersonJug":(167,108,172),"Stairs":(111,113,107),"StairsDown":(111,113,107),"StairsUp":(111,113,107),"Elevator":(148,150,147),"WaterDispenser":(120,158,181),**{a+b:c for a,c in (("Resident",(95,165,193)),("Person",(167,108,172))) for b in ("Eating","Drinking","Refilling")},"Wristwatch":(145,151,156),"WaterBottle":(88,168,201),"FoodPacket":(204,172,95),"PersonCrouched":(167,108,172),"PersonSeated":(167,108,172),"PersonLying":(167,108,172),"ResidentCarrying":(95,165,193),"Crate":(153,105,61),"ResidentCrouched":(95,165,193),"ResidentSeated":(95,165,193),"ResidentLying":(95,165,193),"BookRaised":(174,67,52),"Chair":(133,95,65),"Resident":(95,165,193),"Person":(167,108,172),"Door":(158,103,59),"DoorOpen":(96,66,43),
             "Book":(174,67,52),"Bed":(113,158,190),"Table":(143,105,70),"Computer":(86,144,112)}
     for name,rgb in colors.items():
         def pix(x,y):
             u,v=x%32,y%32
-            if name in ("Resident","Person"):
+            if name.endswith(("Eating","Drinking","Refilling")):
+                phase=x//32
                 if 9<=u<23 and 3<=v<15:return (224,181,137,255)
+                item_y=14+phase*3
+                if 18<=u<25 and item_y<=v<item_y+8:return (204,172,95,255) if name.endswith("Eating") else (88,168,201,255)
+                if 16<=u<24 and item_y+6<=v<item_y+9:return (224,181,137,255)
                 if 6<=u<26 and 15<=v<28:return (*rgb,255)
+            elif name=="GlassJugTilted":
+                if 5<=u<8 and 12<=v<30 or 24<=u<27 and 12<=v<30 or 5<=u<27 and 26<=v<29:return (87,88,87,255)
+                # A distinct inclined glass silhouette supported by the same cradle.
+                if 6<=v<24 and 5+(v-6)//2<=u<18+(v-6)//2:return (153,205,205,235)
+                if 4<=v<8 and 8<=u<15:return (163,179,174,255)
+            elif name=="GlassJug":
+                if 5<=u<8 and 12<=v<30 or 24<=u<27 and 12<=v<30 or 5<=u<27 and 26<=v<29:return (87,88,87,255)
+                if 9<=u<23 and 5<=v<24:return (153,205,205,235) if 12<=v else (192,223,222,220)
+                if 13<=u<19 and 2<=v<6:return (163,179,174,255)
+            elif name=="Thermos":
+                if 11<=u<21 and 11<=v<16:return (231,218,181,255)
+                if 10<=u<22 and 16<=v<30:return (*rgb,255)
+            elif name=="Typewriter":
+                if 7<=u<25 and 5<=v<15:return (227,220,198,255)
+                if 4<=u<28 and 15<=v<28:return (188,183,170,255) if v>19 and u%4<2 and v%3<2 else (*rgb,255)
+            elif name=="Glass":
+                if 12<=u<21 and 20<=v<29:return (*rgb,220)
+            elif name=="GallonJug":
+                if 11<=u<19 and 10<=v<15:return (111,112,103,255)
+                if 7<=u<25 and 15<=v<29:return (*rgb,255)
+            elif name=="PersonJug":
+                if 9<=u<23 and 3<=v<15:return (224,181,137,255)
+                if 6<=u<26 and 15<=v<25:return (*rgb,255)
+                if 18<=u<29 and 20<=v<29:return (219,211,183,255)
+                if 9<=u<15 and 25<=v<30 or 17<=u<23 and 25<=v<30:return (64,76,92,255)
+            elif name in ("Stairs","StairsDown","StairsUp"):
+                if name=="Stairs":
+                    if 4<=u<28 and 5<=v<31:return (174,174,162,255) if v%5<2 else (*rgb,255)
+                else:
+                    # Entire graphic fits one 32x32 tile. Descending treads
+                    # darken towards the far edge; ascending treads brighten.
+                    step=v//5 if name=="StairsUp" else (31-v)//5
+                    shade=91+step*12
+                    if u in (0,1,30,31):return (83,85,78,255)
+                    if v%5==0:return (min(220,shade+45),min(220,shade+45),min(220,shade+37),255)
+                    return (shade,shade,max(0,shade-5),255)
+            elif name=="Elevator":
+                if u in (0,1,30,31) or v in (0,1,30,31):return (84,88,83,255)
+                if u in (15,16):return (73,76,73,255)
+                if 19<=u<27 and 8<=v<15:return (230,219,187,255) if v%3 else (123,120,105,255)
+                return (145+u%4,149+u%4,145+u%4,255)
+            elif name=="WaterDispenser":
+                if 8<=u<24 and 3<=v<29:return (84,115,140,255) if 12<=u<20 and 15<=v<22 else (*rgb,255)
+            elif name=="Wristwatch":
+                if 14<=u<18 and 16<=v<30:return (*rgb,255)
+                if 11<=u<21 and 20<=v<26:return (224,227,232,255)
+            elif name=="WaterBottle":
+                if 13<=u<19 and 12<=v<16:return (220,225,230,255)
+                if 10<=u<22 and 16<=v<30:return (*rgb,255)
+            elif name=="FoodPacket":
+                if 9<=u<23 and 20<=v<30:return (*rgb,255)
+            elif name=="ResidentCarrying":
+                if 5<=u<27 and 15<=v<30:
+                    if 8<=u<24 and 17<=v<27:return (153,105,61,255)
+                    return (*rgb,255)
+                if 9<=u<23 and 3<=v<15:return (224,181,137,255)
+            elif name=="Crate":
+                if 4<=u<28 and 10<=v<29:
+                    return (111,72,39,255) if u in (4,5,26,27) or v in (10,11,27,28) else (*rgb,255)
+            elif name in ("Resident","Person"):
+                if 9<=u<23 and 3<=v<15:return (224,181,137,255)
+                if 6<=u<26 and 15<=v<25:return (*rgb,255)
+                phase=(x//32)-1
+                if 9<=u<15 and 25<=v<29+phase or 17<=u<23 and 25<=v<29-phase:return (64,76,92,255)
+            elif name in ("ResidentCrouched","PersonCrouched"):
+                if 9<=u<23 and 12<=v<22:return (224,181,137,255)
+                if 6<=u<26 and 22<=v<30:return (*rgb,255)
+            elif name in ("ResidentSeated","PersonSeated"):
+                if 10<=u<22 and 7<=v<17:return (224,181,137,255)
+                if 9<=u<23 and 17<=v<25:return (*rgb,255)
+                if 9<=u<15 and 25<=v<30 or 18<=u<24 and 25<=v<30:return (*rgb,255)
+            elif name in ("ResidentLying","PersonLying"):
+                if 3<=u<12 and 20<=v<30:return (224,181,137,255)
+                if 12<=u<29 and 20<=v<30:return (*rgb,255)
+            elif name=="Table":
+                if 2<=u<30 and 8<=v<15 or (3<=u<7 or 25<=u<29) and 15<=v<30:return (*rgb,255)
+            elif name=="Chair":
+                if 8<=u<24 and 6<=v<19 or 5<=u<27 and 19<=v<23 or (6<=u<10 or 22<=u<26) and 23<=v<30:return (*rgb,255)
+            elif name=="BookRaised":
+                if 9<=u<23 and 3<=v<12:return (*rgb,255)
             elif name=="Door":
-                if 3<=u<29 and 0<=v<32:return (*rgb,255)
+                if 2<=u<30:
+                    if u in (2,3,28,29) or v in (0,1):return (81,77,65,255)
+                    if 23<=u<26 and 18<=v<21:return (195,171,107,255)
+                    return (127+(u//5)%3*3,111,84,255)
+            elif name=="Desk":
+                if 2<=u<30 and 8<=v<18:return (135,101,73,255) if v<15 else (95,71,53,255)
+                if (4<=u<8 or 24<=u<28) and 18<=v<30:return (95,71,53,255)
+            elif name=="Bookshelf":
+                if 5<=u<27 and 1<=v<31:
+                    if u<8 or u>=24 or v%10<2:return (93,70,54,255)
+                    return ((131,80,63),(103,121,103),(188,170,126),(83,101,120))[(u//4+v//10)%4]+(255,)
+            elif name=="Sofa":
+                if 3<=u<29 and 7<=v<29:
+                    if u<7 or u>=25 or v<11:return (82,101,84,255)
+                    return (122+(v%3)*3,142,119,255)
+            elif name=="Radio":
+                if 4<=u<28 and 12<=v<28:
+                    if 7<=u<19 and 15<=v<25:return (75+(u%2)*15,70,58,255)
+                    if 21<=u<25 and 19<=v<23:return (210,199,155,255)
+                    return (*rgb,255)
+            elif name=="Counter":
+                if 2<=u<30 and 9<=v<30:
+                    if 9<=u<23 and 11<=v<18:return (119,134,132,255)
+                    if v>20 and u%14==0:return (105,108,97,255)
+                    return (*rgb,255)
+            elif name=="Stove":
+                if 3<=u<29 and 9<=v<30:
+                    if v<22 and ((u-9)%12)**2+((v-11)%6)**2<15:return (68,70,65,255)
+                    if 8<=u<24 and 24<=v<28:return (93,93,83,255)
+                    return (*rgb,255)
+            elif name=="Toilet":
+                if 8<=u<24 and 6<=v<15:return (*rgb,255)
+                if (u-16)**2+(v-22)**2<83:return (152,162,155,255) if (u-16)**2+(v-22)**2<30 else (*rgb,255)
+            elif name=="Sink":
+                if 4<=u<28 and 10<=v<24:return (144,158,151,255) if 8<=u<24 and 13<=v<21 else (*rgb,255)
+                if 12<=u<20 and 24<=v<30:return (*rgb,255)
             elif name=="DoorOpen":
                 if 3<=u<9 and 0<=v<32:return (*rgb,255)
             elif 4<=u<28 and 10<=v<29:return (*rgb,255)
@@ -63,6 +199,26 @@ def load_helper(project):
     spec=importlib.util.spec_from_file_location("imago_vxace_local_helper",path)
     v=importlib.util.module_from_spec(spec);sys.modules[spec.name]=v;spec.loader.exec_module(v)
     return v
+def map_tiles(world,room,*,acceptance=False):
+    _,w,h=(ROOMS if acceptance else PERIOD_ROOMS)[room]
+    height=HEIGHT if acceptance else h+2*OY
+    floor=floor_cells(world,room,period=not acceptance)
+    architecture=floor_cells(world,room,period=not acceptance,architecture_only=True)
+    values=[0]*(WIDTH*height*4)
+    for y in range(height):
+        for x in range(WIDTH):
+            if acceptance:tile=0 if (x,y) in floor else 1
+            elif not (OX<=x<OX+w and OY<=y<OY+h):
+                # Continuous external facades. Only the four authored
+                # apartment events interrupt the corridor facade.
+                tile=8 if OY<=y<OY+h and x in (OX-1,OX+w) else 7
+            elif (x,y) not in architecture:tile=8
+            else:
+                zone=3 if room=="landing" else 4 if room=="living" and y>=OY+5 else 2 if room=="bedroom" else 5
+                tile=zone if (x,y) in floor else {2:9,3:10,4:11,5:12}[zone]
+            values[x+y*WIDTH]=1536+tile
+    return height,values
+
 def build(project,output,*,acceptance=False):
     project=project.resolve(strict=True);output=output.resolve()
     if project==output or project in output.parents:raise ValueError("output must be outside donor")
@@ -75,19 +231,22 @@ def build(project,output,*,acceptance=False):
     # Only stock sections through Scene_Gameover; do not include Planet AEon
     # custom Materials or Main. Re-encode script arrays without symbol links.
     scripts=[(e.script_id,e.name,zlib.decompress(e.compressed_source)) for e in entries[first:last+1] if e.compressed_source]
+    rooms=ROOMS if acceptance else PERIOD_ROOMS;events_by_room=EVENTS if acceptance else PERIOD_EVENTS
+    height=HEIGHT if acceptance else PERIOD_HEIGHT
     mapping={}
-    for room,events in EVENTS.items():
-        for i,(id,*_) in enumerate(events,1):mapping[(ROOMS[room][0],i)]=id
+    for room,events in events_by_room.items():
+        for i,(id,*_) in enumerate(events,1):mapping[(rooms[room][0],i)]=id
     ruby_map="{"+",".join("[%d,%d]=>'%s'"%(k[0],k[1],id) for k,id in sorted(mapping.items()))+"}"
-    script=b"\n".join((HERE/n).read_bytes() for n in ("context_client.rb","stock_context.rb","stock_map.rb"))
+    script=b"\n".join((HERE/n).read_bytes() for n in ("native_audio.rb","context_client.rb","polar_controls.rb","stock_context.rb","stock_map.rb"))
     script+=("\nIMAGO_EVENTS="+ruby_map+"\n").encode()
     if acceptance:
         script+=b"\n"+(HERE/"stock_acceptance.rb").read_bytes()+b"\n"
+    script+=("\nLIVE_MODE="+("false" if acceptance else "true")+"\n").encode()
     script+=b'''
 DataManager.init
 DataManager.setup_new_game
 root=File.directory?("/Save") ? "/Save/ImagoContext" : "ImagoContext"
-ImagoApartment.install(ImagoContextClient.new(root))
+ImagoApartment.install(ImagoContextClient.new(root,true,true,true,true,true,true,true,LIVE_MODE,LIVE_MODE,LIVE_MODE,LIVE_MODE,LIVE_MODE))
 SceneManager.goto(Scene_Map)
 SceneManager.scene.main while SceneManager.scene
 '''
@@ -102,6 +261,9 @@ SceneManager.scene.main while SceneManager.scene
                    "@party_members":[1],"@game_title":b"Imago Apartment","@opt_followers":False,
                    "@opt_use_midi":False,"@opt_transparent":False})
     for sound in sysdata["@sounds"]:sound["@name"]=b""
+    # Stock Sound handles cursor/confirm/cancel/buzzer for native windows.
+    for i,name in enumerate(("cursor","confirm","cancel","error")):
+        sysdata["@sounds"][i].update({"@name":("Imago_"+name).encode(),"@volume":55,"@pitch":100})
     for name in ("@boat","@ship","@airship"):
         sysdata[name]["@character_name"]=b"";sysdata[name]["@start_map_id"]=0
     actors=v.read_rvdata2(source/"Actors.rvdata2")
@@ -109,6 +271,8 @@ SceneManager.scene.main while SceneManager.scene
     tilesets=v.read_rvdata2(source/"Tilesets.rvdata2")
     t=copy.deepcopy(tilesets[3]);t.update({"@id":1,"@name":b"Imago","@tileset_names":[b"",b"",b"",b"",b"ImagoFloor",b"",b"",b"",b""]})
     flags=[15]*8192;flags[0]=16;flags[1536]=0;flags[1537]=15
+    for n in (2,3,4,5,6):flags[1536+n]=0
+    for n in (7,8,9,10,11,12):flags[1536+n]=15
     t["@flags"]={"__class__":"Table","__dump__":struct.pack("<5I",1,8192,1,1,8192)+struct.pack("<8192H",*flags)}
     def event(i,id,x,y,sprite,through):
         def page(name,sw=None,hidden=False):
@@ -116,27 +280,27 @@ SceneManager.scene.main while SceneManager.scene
                  priority_type=0 if hidden else 1,trigger=0,self_switch_ch=sw)
             p["@through"]=through or hidden
             return p
+        if id=="terminal" and not acceptance:sprite="Typewriter"
         pages=[page(sprite)]
-        if id.startswith("door."):pages.append(page("DoorOpen",b"A"))
-        elif id=="book":pages.append(page("Book",b"A",True))
+        if id in ("door.bedroom","door.entrance"):pages.append(page("DoorOpen",b"A"))
+        elif id in ("book","crate","neighbor.body","wristwatch","water.bottle","food.packet","water.dispenser","water.glass","neighbor.jug","apartment.door.1","apartment.door.2","apartment.door.3","apartment.door.4","stairs.exit","lift.broken","stairs.up"):pages.append(page(sprite,b"A",True))
         return {"__class__":"RPG::Event","@id":i,"@name":id.encode(),"@x":x+OX,"@y":y+OY,"@pages":pages}
     with tempfile.TemporaryDirectory() as d:
         root=Path(d);world=World(root/"world")
         try:
             world.commit("seed","operator",0,playable_apartment_operations(),role="operator")
+            if not acceptance:
+                world.commit("period","operator",world.revision,[{"op":"period.setup","actor":"sleeper.actor","context":{"controller":"sleeper.npc","principal":None,"generation":1}}],role="operator")
             output_data={"System":sysdata,"Actors":actors,"Tilesets":[None,t]}
             infos=[]
-            for room,(mid,w,h) in ROOMS.items():
-                m=copy.deepcopy(template);floor=floor_cells(world,room)
-                values=[0]*(WIDTH*HEIGHT*4)
-                for y in range(HEIGHT):
-                    for x in range(WIDTH):
-                        values[x+y*WIDTH]=1536 if (x,y) in floor else 1537
-                m.update({"@width":WIDTH,"@height":HEIGHT,"@tileset_id":1,"@display_name":room.title().encode(),
+            for room,(mid,w,h) in rooms.items():
+                height,values=map_tiles(world,room,acceptance=acceptance)
+                m=copy.deepcopy(template)
+                m.update({"@width":WIDTH,"@height":height,"@tileset_id":1,"@display_name":room.title().encode(),
                     "@autoplay_bgm":False,"@autoplay_bgs":False,"@parallax_name":b"","@parallax_show":False,
                     "@encounter_list":[],"@scroll_type":0,"@disable_dashing":True,
-                    "@data":{"__class__":"Table","__dump__":v.pack_table_values(WIDTH,HEIGHT,4,values)},
-                    "@events":v.HashPairs([(i,event(i,*entry)) for i,entry in enumerate(EVENTS[room],1)])})
+                    "@data":{"__class__":"Table","__dump__":v.pack_table_values(WIDTH,height,4,values)},
+                    "@events":v.HashPairs([(i,event(i,*entry)) for i,entry in enumerate(events_by_room[room],1)])})
                 output_data["Map%03d"%mid]=m
                 infos.append((mid,{"__class__":"RPG::MapInfo","@name":room.title().encode(),"@order":mid,
                                   "@parent_id":0,"@expanded":False,"@scroll_x":272,"@scroll_y":208}))
@@ -153,6 +317,8 @@ SceneManager.scene.main while SceneManager.scene
                 for name in ("Animations","Armors","Classes","CommonEvents","Enemies","Items","Skills","States","Troops","Weapons"):
                     write("Data/"+name+".rvdata2",(source/(name+".rvdata2")).read_bytes())
                 for name,body in assets():write(name,body)
+                from probes.genesis.audio_assets import assets as audio_assets
+                for name,body in audio_assets():write(name,body)
             # Round-trip script structure and package integrity, without running
             # or redistributing donor sources.
             check=root/"Scripts.rvdata2";check.write_bytes(packed)

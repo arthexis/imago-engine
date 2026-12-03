@@ -19,21 +19,30 @@ class RoutinesTest(unittest.TestCase):
     def move(self,req,pos,actor=None,ctx=None):
         return self.game.execute(req,actor or self.actor,self.w.revision,{"action":"move","position":pos},context=ctx or self.ctx,role="adapter")
     def test_home_sleep_route(self):
+        from imago_engine.thoughts import Thoughts
+        from imago_engine.postures import Postures
         self.assertEqual(self.step(780)["state"],"idle")
         goal=self.step(1320)
         self.assertEqual((goal["state"],goal["target"]),("approach_portal","door.bedroom"))
-        self.move("approach.1",[1,2.5,0]);self.move("approach.2",[0,2,0])
-        self.assertEqual(self.step(1321)["state"],"open")
-        self.assertEqual(self.step(1322)["state"],"traverse")
-        self.assertEqual(self.game.view(self.actor,context=self.ctx,role="adapter")["frame"],"bedroom")
-        # The default landing position is already within the 1 m reach of bed.
-        self.assertEqual(self.step(1323)["state"],"resting")
-        self.move("away",[3,3.5,0])
-        self.assertEqual(self.step(1324)["state"],"approach_sleep_place")
-        self.move("bed.1",[3,2,0])
-        self.assertEqual(self.step(1325)["state"],"resting")
+        self.assertEqual(Thoughts(self.w).recent(self.actor,context=self.ctx,role="adapter")[0]["subject"],"concept.sleep")
+        states=[goal["state"]]
+        for minute in range(1321,1360):
+            states.append(self.step(minute)["state"])
+            if states[-1]=="resting":break
+        self.assertIn("open",states);self.assertIn("traverse",states)
+        self.assertEqual(states[-1],"resting",states)
+        self.assertEqual(Postures(self.game).state(self.game.g.placement("neighbor.body"))["stance"],"lying")
         self.w.close();self.w=World(self.path);self.game=Gameplay(self.w)
         self.assertEqual(self.step(1440+420)["state"],"idle")
+        self.assertEqual(Postures(self.game).state(self.game.g.placement("neighbor.body"))["stance"],"standing")
+    def test_explicit_sleep_thought_in_daytime(self):
+        from imago_engine.thoughts import Thoughts
+        with self.w.tx():
+            Thoughts(self.w).record_locked("daytime",self.actor,self.ctx,self.w.revision,"concept.sleep")
+        self.assertEqual(self.step(780)["state"],"approach_portal")
+        with self.w.tx():
+            Thoughts(self.w).record_locked("self",self.actor,self.ctx,self.w.revision,"neighbor.mind")
+        self.assertEqual(self.step(781)["state"],"idle")
     def test_changed_home_and_no_home(self):
         self.assertEqual(self.step(1320)["target"],"door.bedroom")
         mind=self.w.entity("neighbor.mind")

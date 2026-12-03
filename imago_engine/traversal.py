@@ -7,6 +7,7 @@ from fractions import Fraction
 from .geometry import (Geometry,PLANES,LIMIT,add,sub,rotate,vector,metres,load,dump,
                        yaw,box,contains,overlaps,transformed_box,provenance)
 from .ontology import Invalid,identifier
+from .postures import collision_boxes,stance
 
 MAX_STEP_MM=2000
 MAX_FRAMES=256
@@ -87,8 +88,8 @@ class Traversal:
                 if body["kind"] in ("door","iris"):
                     gate=body["aspects"]["space"]["properties"].get("traversable",{})
                     if gate.get("state")=="known" and gate.get("value") is True:continue
-                pb=(tuple(p["min_"+a] for a in "xyz"),tuple(p["max_"+a] for a in "xyz"))
-                yield p["entity"],inverse(transformed_box(pb,offset,angle),t,r)
+                for pb in collision_boxes(self.db,p):
+                    yield p["entity"],inverse(transformed_box(pb,offset,angle),t,r)
             # Bound even the number of siblings examined; never silently skip.
             children=list(self.db.execute("SELECT * FROM spatial_frames WHERE parent=? ORDER BY id LIMIT ?",(row["id"],MAX_FRAMES+1)))
             if len(children)>MAX_FRAMES or visited+len(queue)+len(children)>MAX_FRAMES:
@@ -108,6 +109,7 @@ class Traversal:
         p=self.g.placement(id)
         if not p or p["layer"]!="inhabitants" or not p["solid"] or self.w.entity(id)["kind"] not in ("body","character"):
             raise Invalid("ordinary traversal requires a placed solid inhabitant body")
+        if stance(self.db,id) in ("seated","lying"):raise Invalid("stand before movement")
         return p
     def _bounds(self,p):return tuple(vector(v) for v in p["bounds"])
     def _relocate(self,p,frame,position,angle,revision,op,subjects=()):
@@ -146,7 +148,8 @@ class Traversal:
             delta=sub(new,old)
             if delta[2]!=0 or sum(v*v for v in delta)>MAX_STEP_MM**2:
                 raise Invalid("ordinary move exceeds horizontal step limit")
-            self._clear(p["frame"],p["plane"],self._bounds(p),p["entity"],delta)
+            from .carrying import movement_bounds
+            self._clear(p["frame"],p["plane"],movement_bounds(self.db,p),p["entity"],delta)
             return self._relocate(p,p["frame"],new,p["yaw"],revision,action)
         if action=="geometry.portal":
             keys={"op","id","source","target","plane","source_lower","source_upper",
@@ -189,6 +192,7 @@ class Traversal:
         if action=="geometry.traverse":
             if set(op)!={"op","id","portal"}:raise Invalid("invalid traversal operation")
             p=self._mover(op["id"]);gate=self.portal(op["portal"])
+            if stance(self.db,p["entity"])!="standing":raise Invalid("stand before portal traversal")
             self._gate(gate["entity"],gate["target"],open_required=True)
             current_gate=self.g.placement(gate["entity"])
             if not current_gate or current_gate["frame"]!=gate["source"] or current_gate["plane"]!=gate["plane"] or not overlaps(self._bounds(current_gate),(vector(gate["source_lower"]),vector(gate["source_upper"]))):
@@ -199,7 +203,8 @@ class Traversal:
             else:raise Invalid("portal not accessible from current frame")
             src=vector(gate[a+"_lower"]),vector(gate[a+"_upper"])
             dst=vector(gate[b+"_lower"]),vector(gate[b+"_upper"])
-            bounds=self._bounds(p)
+            from .carrying import movement_bounds
+            bounds=movement_bounds(self.db,p)
             if not contains(src,bounds):raise Invalid("body not within source aperture or does not fit")
             self._clear(p["frame"],p["plane"],bounds,p["entity"])
             translation=sub(vector(gate[b+"_anchor"]),rotate(vector(gate[a+"_anchor"]),angle))

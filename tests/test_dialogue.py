@@ -89,7 +89,7 @@ class DialogueTest(unittest.TestCase):
         self.assertEqual(self.w.revision,rev+2)
         from imago_engine.thoughts import Thoughts
         recent=Thoughts(self.w).recent("sleeper.actor",context=self.b.context,role="adapter")
-        self.assertEqual([x["subject"] for x in recent],["concept.night","concept.stairs"])
+        self.assertEqual([x["subject"] for x in recent],["concept.night","concept.stairs","sleeper.mind"])
     def test_overlay_rejects_nested_notes(self):
         self.send("sync","map6",0)
         self.send("talk","neighbor.body")

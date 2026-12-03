@@ -139,6 +139,9 @@ class World:
             if "aliases" in op:
                 body["aliases"]=aliases(op["aliases"])
             self.db.execute("INSERT INTO entities VALUES(?,?)",(eid,encode(body)))
+            if kind=="mind":
+                from .thoughts import ensure_self
+                ensure_self(self.db,eid)
             self.db.executemany("INSERT INTO entity_aliases VALUES(?,?)",[(a,eid) for a in body.get("aliases",[])])
             return {"op":"create","subjects":[eid],"before":None,"after":body}
         if action == "set" and set(op) == {"op","id","arcanum","property","value"}:

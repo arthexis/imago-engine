@@ -77,6 +77,8 @@ def playable_apartment_operations():
     ops.extend([
         create("concept.stairs","concept",aliases=["stairs","staircase"]),
         create("concept.night","concept",aliases=["night"]),
+        create("concept.sleep","concept",aliases=["sleep","rest"]),
+        {"op":"mind.knowledge","mind":"neighbor.mind","subject":"concept.sleep","label":"Sleep","facts":[{"property":"function","value":"Rest in a suitable place."}]},
         *[{"op":"mind.knowledge","mind":"sleeper.mind","subject":subject,"label":label,"facts":facts}
           for subject,label,facts in (
               ("concept.stairs","Stairs",[{"property":"structure","value":"A series of steps."},{"property":"function","value":"Connects surfaces at different heights."}]),

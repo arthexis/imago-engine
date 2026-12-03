@@ -77,3 +77,20 @@ The migration folds both v13 tables together and removes them, preserving
 actual recall order and all dormant entries. Own-Mind queries are authorized
 by existing controller context; future magical access to another Mind must
 have a separate spell authorization contract. No spell effects implemented.
+
+## Intrinsic self and thought-directed behavior (schema 15)
+
+Every Mind gets its own semantic identity as subject `Yo` (empty subjective
+facts until authored). It is an ordinary unique stack entry, movable to the
+top, never a second active field. Detached Minds retain the entry. Migration
+adds it at the bottom when missing. Current creature support is reviewed human
+Mind; no artificial Mind is manufactured for mindless bodies.
+
+The NPC scheduler promotes the known sleep concept on entry to the schedule
+window, or the NPC can recall it independently. Active sleep drives the home
+and bed goal, one collision-checked cardinal step, door action or posture
+transition per simulation tick; no teleport or automatic player control.
+Leaving the schedule window can recall Yo, and the routine stands after
+rest. Other active thoughts interrupt the goal. Initial local navigation is
+greedy and may report blocked; complex obstacle routing is deferred. No
+wall-clock driver or native NPC animation added by this increment.

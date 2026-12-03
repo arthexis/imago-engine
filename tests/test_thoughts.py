@@ -18,7 +18,7 @@ class ThoughtTest(unittest.TestCase):
                 def think(key,subject,base=None):
                     with w.tx():return t.record_locked(key,actor,ctx,w.revision if base is None else base,subject)
                 initial=t.stack(actor,context=ctx,role="adapter")
-                self.assertEqual([r["subject"] for r in initial["entries"]],["concept.stairs","concept.night"])
+                self.assertEqual([r["subject"] for r in initial["entries"]],["sleeper.mind","concept.stairs","concept.night"])
                 self.assertTrue(initial["entries"][0]["active"])
                 self.assertIsNone(initial["entries"][0]["last_revision"])
                 self.assertTrue(t.knows(actor,"concept.night",context=ctx,role="adapter"))
@@ -29,12 +29,12 @@ class ThoughtTest(unittest.TestCase):
                 think("second","concept.night")
                 think("third","concept.stairs")
                 rows=t.recent(actor,context=ctx,role="adapter")
-                self.assertEqual([r["subject"] for r in rows],["concept.stairs","concept.night"])
-                self.assertEqual([r["last_revision"] for r in rows],[4,3])
+                self.assertEqual([r["subject"] for r in rows],["concept.stairs","concept.night","sleeper.mind"])
+                self.assertEqual([r["last_revision"] for r in rows],[4,3,None])
                 self.assertEqual(len(w.history("sleeper.mind")),4)
-                self.assertEqual([r["rank"] for r in rows],[1,2])
-                self.assertEqual([r["active"] for r in rows],[True,False])
-                self.assertEqual(t.stack(actor,context=ctx,role="adapter",limit=1,offset=1)["entries"],rows[1:])
+                self.assertEqual([r["rank"] for r in rows],[1,2,3])
+                self.assertEqual([r["active"] for r in rows],[True,False,False])
+                self.assertEqual(t.stack(actor,context=ctx,role="adapter",limit=1,offset=1)["entries"],rows[1:2])
                 self.assertEqual([r["fresh"] for r in t._ranked("sleeper.mind",freshness_depth(1),2,0)],[True,False])
                 self.assertEqual([r["fresh"] for r in t._ranked("sleeper.mind",freshness_depth(2),2,0)],[True,True])
                 self.assertEqual(freshness_depth(0),1)
@@ -42,11 +42,24 @@ class ThoughtTest(unittest.TestCase):
                 self.assertEqual(w.revision,4)
                 with self.assertRaises(Invalid):
                     t.recent("neighbor.actor",context=ctx,role="adapter")
-                self.assertEqual(t.recent("neighbor.actor",context={**ctx,"controller":"neighbor.npc"},role="adapter"),[])
+                self.assertEqual([r["subject"] for r in t.recent("neighbor.actor",context={**ctx,"controller":"neighbor.npc"},role="adapter")],["neighbor.mind","concept.sleep"])
             finally:w.close()
             w=World(path)
             try:
                 self.assertEqual(Thoughts(w).recent(actor,context=ctx,role="adapter"),rows)
+            finally:w.close()
+
+    def test_intrinsic_self_and_subjective_facts(self):
+        with tempfile.TemporaryDirectory() as d:
+            w=World(Path(d)/"world")
+            try:
+                w.commit("mind","operator",0,[{"op":"create","id":"stranger.mind","kind":"mind"}],role="operator")
+                t=Thoughts(w)
+                self.assertEqual(t._subject("stranger.mind","stranger.mind")["label"],"Yo")
+                self.assertEqual(t._subject("stranger.mind","stranger.mind")["facts"],[])
+                w.commit("belief","operator",1,[{"op":"mind.knowledge","mind":"stranger.mind","subject":"stranger.mind","label":"Yo","facts":[{"property":"self_image","value":"I am brave."}]}],role="operator")
+                self.assertEqual(t._subject("stranger.mind","stranger.mind")["text"],"I am brave.")
+                self.assertEqual(w.db.execute("SELECT COUNT(*) FROM mind_stack WHERE mind='stranger.mind'").fetchone()[0],1)
             finally:w.close()
 
     def test_v13_migration_keeps_dormant_entries_and_recency(self):
@@ -58,17 +71,17 @@ class ThoughtTest(unittest.TestCase):
                 w.commit("seed","operator",0,playable_apartment_operations(),role="operator")
                 with w.tx():
                     install(w.db)
-                    w.db.execute("INSERT INTO mind_known_subjects SELECT mind,subject,label,facts FROM mind_stack")
+                    w.db.execute("INSERT INTO mind_known_subjects SELECT mind,subject,label,facts FROM mind_stack WHERE subject<>mind")
                     w.db.execute("INSERT INTO mind_thoughts VALUES('sleeper.mind','concept.night',1)")
                     w.db.execute("DROP TABLE mind_stack")
-                    w.db.execute("DELETE FROM schema_migrations WHERE version=14")
+                    w.db.execute("DELETE FROM schema_migrations WHERE version>=14")
                     w.db.execute("UPDATE world_meta SET schema_version=13")
             finally:w.close()
             w=World(path)
             try:
                 rows=Thoughts(w).recent("sleeper.actor",context={"controller":"sleeper.npc","principal":None,"generation":1},role="adapter")
-                self.assertEqual([r["subject"] for r in rows],["concept.night","concept.stairs"])
-                self.assertEqual([r["last_revision"] for r in rows],[1,None])
+                self.assertEqual([r["subject"] for r in rows],["concept.night","concept.stairs","sleeper.mind"])
+                self.assertEqual([r["last_revision"] for r in rows],[1,None,None])
                 names={r[0] for r in w.db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
                 self.assertIn("mind_stack",names)
                 self.assertNotIn("mind_thoughts",names)

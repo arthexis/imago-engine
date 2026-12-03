@@ -41,6 +41,17 @@ def unify(db):
     db.execute("DROP TABLE mind_thoughts")
     db.execute("DROP TABLE mind_known_subjects")
 
+def ensure_self(db,mind):
+    # The Mind's own stable identity is the subject of its self-image.
+    # Nothing about personality, body or soul is inferred from ontology.
+    bottom=db.execute("SELECT COALESCE(MIN(position),1)-1 FROM mind_stack WHERE mind=?",(mind,)).fetchone()[0]
+    db.execute("INSERT OR IGNORE INTO mind_stack VALUES(?,?,?,?,?,NULL)",
+               (mind,mind,"Yo",encode([]),bottom))
+
+def seed_self(db):
+    for row in db.execute("SELECT id FROM entities WHERE json_extract(body,'$.kind')='mind' ORDER BY id"):
+        ensure_self(db,row[0])
+
 def freshness_depth(intelligence):
     # Provisional policy: one position per effective Intelligence dot.
     # Even a Mind without a sheet retains its first (active) position.
@@ -86,6 +97,7 @@ class Thoughts:
             if self.w.entity(mind)["kind"]!="mind":raise Invalid("knowledge owner must be Mind")
             self.w.entity(subject)
             label=text(op["label"],80)
+            if subject==mind and label!="Yo":raise Invalid("self subject must be Yo")
             raw=op["facts"]
             if not isinstance(raw,list) or not 1<=len(raw)<=6:raise Invalid("invalid known facts")
             facts=[]
@@ -111,6 +123,11 @@ class Thoughts:
                         (top,revision,mind,subject))
         return {"op":"mind.think","subjects":[op["actor"],mind,subject],"before":previous[0] if previous else None,
                 "after":revision,"thought":known}
+
+    def active_locked(self,actor,context):
+        mind=self._mind(actor,context)
+        row=self.db.execute("SELECT subject FROM mind_stack WHERE mind=? ORDER BY position DESC LIMIT 1",(mind,)).fetchone()
+        return row[0] if row else None
 
     def record_locked(self,request,actor,context,base,subject):
         identifier(request)

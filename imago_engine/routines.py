@@ -5,7 +5,9 @@ or autonomous timer. Native navigation owns walking/pathfinding.
 """
 from collections import deque
 from .ontology import Invalid,identifier
-from .geometry import vector,contains
+from .geometry import vector,contains,metres
+from .thoughts import Thoughts
+from .postures import Postures,stance
 
 MAX_ROUTE_EDGES=128
 MAX_ROUTE_FRAMES=64
@@ -65,6 +67,30 @@ class Routines:
                 if dest==target:return step
                 queue.append((dest,step))
         return None
+    def _act(self,actor,context,intent,revision):
+        self.db.execute("SAVEPOINT routine_action")
+        try:
+            effect=self.game.apply({"op":"ordinary.action","actor":actor,"context":context,
+                                    "intent":intent,"version":1},revision)
+        except Invalid:
+            self.db.execute("ROLLBACK TO routine_action")
+            self.db.execute("RELEASE routine_action")
+            return None
+        self.db.execute("RELEASE routine_action")
+        return effect
+
+    def _approach(self,actor,p,context,target,revision):
+        # At most one collision-checked cardinal half-metre step per tick.
+        old=vector(p["position"])
+        axes=sorted((0,1),key=lambda i:(-abs(target[i]-old[i]),i))
+        for axis in axes:
+            delta=target[axis]-old[axis]
+            if not delta:continue
+            new=list(old);new[axis]+=max(-500,min(500,delta))
+            effect=self._act(actor,context,{"action":"move","position":metres(new)},revision)
+            if effect:return effect
+        return None
+
     def step(self,actor,p,context,minute,revision):
         if type(minute) is not int or not 0<=minute<=10**12:raise Invalid("invalid simulation minute")
         if self.e.control(actor)["mode"]!="npc":raise Invalid("routine cannot control a player")
@@ -72,8 +98,30 @@ class Routines:
         if row is None:raise Invalid("no reviewed routine")
         if row["last_minute"] is not None and minute<=row["last_minute"]:raise Invalid("routine minute already processed or stale")
         day=minute%1440;s,w=row["sleep_start"],row["wake_start"]
-        sleeping=(s<=day<w) if s<w else (day>=s or day<w)
+        def sleep_window(m):
+            day=m%1440
+            return (s<=day<w) if s<w else (day>=s or day<w)
+        scheduled=sleep_window(minute)
+        previous=row["last_minute"]
+        thoughts=Thoughts(self.w);mind=thoughts._mind(actor,context)
+        active=thoughts.active_locked(actor,context)
+        thought_effect=None
+        # The clock introduces a thought on entering the window, rather
+        # than independently forcing the NPC to execute sleep every tick.
+        if scheduled and (previous is None or not sleep_window(previous) or minute-previous>=1440):
+            try:thoughts.known_locked(actor,context,"concept.sleep")
+            except Invalid:pass
+            else:
+                thought_effect=thoughts.apply({"op":"mind.think","actor":actor,"context":context,"subject":"concept.sleep"},revision)
+                active="concept.sleep"
+        elif not scheduled and previous is not None and sleep_window(previous) and active=="concept.sleep":
+            thought_effect=thoughts.apply({"op":"mind.think","actor":actor,"context":context,"subject":mind},revision)
+            active=mind
+        sleeping=active=="concept.sleep"
         outcome={"state":"idle"};effect=None
+        if not sleeping and row["state"]=="resting" and stance(self.db,p["entity"])=="lying":
+            effect=self._act(actor,context,{"action":"stand"},revision)
+            if effect is None:outcome={"state":"resting"}
         if sleeping:
             home=relation(self.db,actor,"home")
             if home is None:outcome={"state":"no_home"}
@@ -85,9 +133,20 @@ class Routines:
                     if not q or q["frame"]!=home or q["plane"]!="physical" or not self.game._label(bed):
                         outcome={"state":"no_sleep_place"}
                     else:
-                        try:self.game._near(p,bed)
-                        except Invalid:outcome={"state":"approach_sleep_place","target":bed}
-                        else:outcome={"state":"resting","target":bed}
+                        state=Postures(self.game).state(p)
+                        if state["stance"]=="lying" and state["support"]==bed:
+                            outcome={"state":"resting","target":bed}
+                        elif state["stance"]!="standing":
+                            effect=self._act(actor,context,{"action":"stand"},revision)
+                            outcome={"state":"standing" if effect else "blocked","target":bed}
+                        else:
+                            effect=self._act(actor,context,{"action":"lie","target":bed},revision)
+                            if effect:outcome={"state":"resting","target":bed}
+                            else:
+                                from .gameplay import bounds,center
+                                target=center(bounds(q))
+                                effect=self._approach(actor,p,context,target,revision)
+                                outcome={"state":"approach_sleep_place" if effect else "blocked","target":bed}
             else:
                 route=self._route(p["frame"],home)
                 if route is None:outcome={"state":"no_route"}
@@ -96,7 +155,11 @@ class Routines:
                     aperture=(vector(gate[side+"_lower"]),vector(gate[side+"_upper"]))
                     from .gameplay import bounds
                     if not contains(aperture,bounds(p)):
-                        outcome={"state":"approach_portal","target":id,"lower":gate[side+"_lower"],"upper":gate[side+"_upper"]}
+                        from .gameplay import center
+                        c=center(aperture);body_center=center(bounds(p));old=vector(p["position"])
+                        target=tuple(old[i]+c[i]-body_center[i] for i in range(3))
+                        effect=self._approach(actor,p,context,target,revision)
+                        outcome={"state":"approach_portal" if effect else "blocked","target":id,"lower":gate[side+"_lower"],"upper":gate[side+"_upper"]}
                     else:
                         is_open=self.w.entity(id)["aspects"]["space"]["properties"]["traversable"]["value"]
                         action="traverse" if is_open else "open"
@@ -115,5 +178,7 @@ class Routines:
                             outcome={"state":action,"target":id}
         self.db.execute("UPDATE npc_routines SET last_minute=?,state=? WHERE actor=?",(minute,outcome["state"],actor))
         self.w._touch(self.w.entity(actor),revision)
-        return {"op":"ordinary.routine","subjects":[actor],"before":{"minute":row["last_minute"],"state":row["state"]},
-                "after":{"minute":minute,**outcome},"action_effect":effect}
+        subjects={actor}
+        if thought_effect:subjects.update(thought_effect["subjects"])
+        return {"op":"ordinary.routine","subjects":sorted(subjects),"before":{"minute":row["last_minute"],"state":row["state"]},
+                "after":{"minute":minute,**outcome},"action_effect":effect,"thought_effect":thought_effect}

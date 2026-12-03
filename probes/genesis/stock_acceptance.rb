@@ -7,8 +7,18 @@ module ImagoAcceptance
   DIRS={"up"=>8,"down"=>2,"left"=>4,"right"=>6}
   class << self
     attr_reader :key,:direction,:serial
+    attr_accessor :normal_update
+    def clear_input;@key=nil;@direction=0;end
+    def begin_update;@normal_update=true;@injected=false;end
+    def end_update;@normal_update=false;end
+    def input_update
+      clear_input
+      if @normal_update && !@injected
+        @injected=true;poll
+      end
+    end
     def poll
-      @key=nil;@direction=0;@serial||=0
+      clear_input;@serial||=0
       raw=File.open(File.join(ROOT,"fixture-input"),"rb"){|f|f.read(65)}
       m=/\A([1-9][0-9]{0,5}) (look|interact|cancel|confirm|up|down|left|right)\n\z/.match(raw)
       if m && m[1].to_i==@serial+1
@@ -41,18 +51,27 @@ module Input
     alias imago_accept_repeat repeat?
     alias imago_accept_press press?
     alias imago_accept_dir4 dir4
-    def update;imago_accept_update;ImagoAcceptance.poll;end
+    def update;imago_accept_update;ImagoAcceptance.input_update;end
     def trigger?(key);ImagoAcceptance.key==key || imago_accept_trigger(key);end
     def repeat?(key);ImagoAcceptance.key==key || imago_accept_repeat(key);end
     def press?(key);ImagoAcceptance.key==key || imago_accept_press(key);end
-    def dir4;ImagoAcceptance.direction==0 ? imago_accept_dir4 : ImagoAcceptance.direction;end
+    def dir4;(ImagoAcceptance.direction||0)==0 ? imago_accept_dir4 : ImagoAcceptance.direction;end
   end
 end
 class Scene_Base
+  alias imago_accept_scene_update update
+  def update
+    ImagoAcceptance.begin_update
+    begin
+      imago_accept_scene_update
+    ensure
+      ImagoAcceptance.end_update
+    end
+  end
   alias imago_accept_update_basic update_basic
   def update_basic
     # Stock Graphics.update presents the previous complete frame before Input.update.
     imago_accept_update_basic
-    ImagoAcceptance.observe
+    ImagoAcceptance.observe if ImagoAcceptance.normal_update
   end
 end

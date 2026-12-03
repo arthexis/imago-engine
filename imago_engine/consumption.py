@@ -20,7 +20,7 @@ def configure(game,op,revision):
     label=game._label(id)
     if not label or not label["portable"] or game.w.entity(id)["kind"] not in ("object","item"):
         raise Invalid("consumable requires portable object")
-    if need not in ("hunger","thirst") or type(portions) is not int or not 1<=portions<=100 or type(relief) is not int or not 1<=relief<=100:
+    if need not in ("hunger","thirst") or type(portions) is not int or not 0<=portions<=100 or type(relief) is not int or not 1<=relief<=100:
         raise Invalid("invalid portions or relief")
     if game.db.execute("SELECT 1 FROM ordinary_consumables WHERE item=?",(id,)).fetchone():
         raise Invalid("consumable already configured")

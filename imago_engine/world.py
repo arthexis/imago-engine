@@ -104,6 +104,9 @@ class World:
         if not isinstance(op,dict):
             raise Invalid("invalid operation")
         action = op.get("op")
+        if action=="period.setup":
+            from .period1967 import setup
+            return setup(self,op,revision)
         if action in ("simulation.enable","simulation.step"):
             from .simulation import Simulation
             service=Simulation(self)

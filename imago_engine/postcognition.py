@@ -98,9 +98,9 @@ def _signature(db):
     if db.execute("SELECT 1 FROM sqlite_master WHERE name='ordinary_consumables'").fetchone():
         rows=[list(r) for r in db.execute("SELECT * FROM ordinary_consumables ORDER BY item")]
         if rows:tables["ordinary_consumables"]=rows
-    for table in ("ordinary_refillable","ordinary_water_sources"):
+    for table in ("ordinary_refillable","ordinary_water_sources","period_visit"):
         if db.execute("SELECT 1 FROM sqlite_master WHERE name=?",(table,)).fetchone():
-            rows=[list(r) for r in db.execute("SELECT * FROM "+table+" ORDER BY item")]
+            rows=[list(r) for r in db.execute("SELECT * FROM "+table+" ORDER BY 1")]
             if rows:tables[table]=rows
     return hashlib.sha256(encode([entities,stack,tables]).encode()).hexdigest()
 

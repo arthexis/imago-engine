@@ -1,0 +1,65 @@
+import tempfile
+import unittest
+from pathlib import Path
+from imago_engine.world import World
+from imago_engine.genesis_fixture import playable_apartment_operations,place
+from imago_engine.gameplay import Gameplay
+from imago_engine.period1967 import state,JUG
+from imago_engine.ontology import Invalid
+
+class PeriodTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory();self.w=World(Path(self.tmp.name)/"world")
+        self.n=0;self.ctx={"controller":"sleeper.npc","principal":None,"generation":1}
+        self.commit(playable_apartment_operations())
+        self.commit([{"op":"period.setup","actor":"sleeper.actor","context":self.ctx}])
+        self.game=Gameplay(self.w)
+    def tearDown(self):self.w.close();self.tmp.cleanup()
+    def commit(self,ops):
+        self.n+=1;return self.w.commit("p."+str(self.n),"operator",self.w.revision,ops,role="operator")
+    def tick(self):
+        m=self.w.db.execute("SELECT minute FROM simulation_clock").fetchone()[0]
+        self.commit([{"op":"simulation.step","minute":m+1}])
+    def phase(self):return state(self.w.db)["phase"]
+    def until(self,phase,limit=40):
+        for _ in range(limit):
+            if self.phase()==phase:return
+            self.tick()
+        self.assertEqual(self.phase(),phase)
+    def act(self,action,target):
+        self.n+=1;return self.game.execute("a."+str(self.n),"sleeper.actor",self.w.revision,{"action":action,"target":target},context=self.ctx,role="adapter")
+    def doorway(self):
+        self.commit([place("sleeper.body","living",[4,2,0],[.6,.6,1.75],layer="inhabitants")])
+    def test_period_props_and_refusal(self):
+        self.assertEqual(state(self.w.db)["year"],1967)
+        self.assertEqual(self.game._label("terminal")["label"],"Typewriter")
+        self.assertEqual(self.game._label("water.bottle")["label"],"Thermos")
+        self.assertEqual(self.game.g.placement("water.dispenser")["frame"],"living")
+        self.until("knocking");self.doorway()
+        self.act("visit_refuse","door.entrance")
+        self.until("departed")
+        self.assertEqual(self.game.g.placement("neighbor.body")["frame"],"stairs.lower")
+        self.assertEqual(self.w.db.execute("SELECT units FROM ordinary_water_sources").fetchone()[0],72)
+    def test_fetch_handoff_refill_return(self):
+        self.until("knocking");self.doorway()
+        self.act("visit_fetch","door.entrance")
+        self.assertEqual(self.phase(),"waiting_fetch")
+        self.assertIn(JUG,[x["id"] for x in self.game.inventory("sleeper.actor")])
+        self.commit([place("sleeper.body","living",[3,2,0],[.6,.6,1.75],layer="inhabitants")])
+        self.act("refill",JUG)
+        self.assertEqual(self.w.db.execute("SELECT units FROM ordinary_water_sources").fetchone()[0],57)
+        self.doorway();self.act("visit_return","door.entrance")
+        self.assertNotIn(JUG,[x["id"] for x in self.game.inventory("sleeper.actor")])
+        self.until("departed")
+    def test_invite_then_leave(self):
+        self.until("knocking");self.doorway()
+        self.act("visit_invite","door.entrance")
+        self.commit([place("sleeper.body","living",[2,2,0],[.6,.6,1.75],layer="inhabitants")])
+        self.until("chatting")
+        self.assertEqual(self.game.g.placement("neighbor.body")["frame"],"living")
+        self.assertGreater(self.w.db.execute("SELECT portions FROM ordinary_consumables WHERE item=?",(JUG,)).fetchone()[0],0)
+        self.until("departed")
+    def test_cannot_answer_from_bedroom(self):
+        self.until("knocking")
+        with self.assertRaises(Invalid):self.act("visit_invite","door.entrance")
+if __name__=="__main__":unittest.main()

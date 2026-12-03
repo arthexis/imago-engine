@@ -155,6 +155,9 @@ class Routines:
         row=self.db.execute("SELECT * FROM npc_routines WHERE actor=?",(actor,)).fetchone()
         if row is None:raise Invalid("no reviewed routine")
         if row["last_minute"] is not None and minute<=row["last_minute"]:raise Invalid("routine minute already processed or stale")
+        from .period1967 import tick as visit_tick
+        visit=visit_tick(self,actor,p,context,minute,revision)
+        if visit is not None:return visit
         day=minute%1440;s,w=row["sleep_start"],row["wake_start"]
         def sleep_window(m):
             day=m%1440

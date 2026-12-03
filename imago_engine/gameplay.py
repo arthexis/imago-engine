@@ -205,9 +205,14 @@ class Gameplay:
             effect=slide(self,actor,p,identifier(intent["target"]),intent["position"],revision)
         elif action=="move" and set(intent)=={"action","position"}:
             effect=self.t.apply({"op":"geometry.move","id":p["entity"],"position":intent["position"]},revision)
+        elif action in ("visit_invite","visit_fetch","visit_refuse","visit_return","visit_dismiss") and set(intent)=={"action","target"}:
+            from .period1967 import choose
+            effect,message=choose(self,actor,p,op["context"],action,intent["target"],revision)
+            outcome["message"]=message
         elif action in ("open","close","traverse") and set(intent)=={"action","target"}:
             id=identifier(intent["target"]);gate,placed,current=Interactions(self).gate_check(p,id);subjects.add(id)
             if action=="traverse":
+                if id=="stairs.exit" and actor=="sleeper.actor":raise Invalid("lower floors outside demo")
                 effect=self.t.apply({"op":"geometry.traverse","id":p["entity"],"portal":id},revision)
             else:
                 wanted=action=="open"
@@ -235,6 +240,12 @@ class Gameplay:
         elif action in ("read","talk","operate") and set(intent)=={"action","target"}:
             id=identifier(intent["target"]);subjects.add(id)
             outcome.update(Interactions(self).profile_action(actor,p,id,action))
+            if action=="talk" and id=="neighbor.body":
+                from .period1967 import state,set_phase
+                visit=state(self.db)
+                if visit:
+                    if visit["phase"]!="chatting":raise Invalid("neighbor not available for chitchat")
+                    set_phase(self.db,"chatting")
         elif action=="take" and set(intent)=={"action","target"}:
             id=identifier(intent["target"]);q=Interactions(self).take_check(actor,p,id);subjects.add(id)
             support=Surfaces(self).release(id,revision)

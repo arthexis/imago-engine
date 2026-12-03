@@ -16,15 +16,15 @@ permissions:
 env:
   ENGINE_REV: ef4d336850bf749b531386522109a165c002354b
 jobs:
-  actual-guest:
+  runtime-build:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Install isolated runtime prerequisites
-        run: sudo apt-get update && sudo apt-get install -y retroarch xvfb xauth libgl1-mesa-dri imagemagick python3-pil python3-venv file
+      - name: Install binary verification prerequisites
+        run: sudo apt-get update && sudo apt-get install -y file
       - name: Restore exact compiled runtime
         id: runtime
         uses: actions/cache/restore@v4
@@ -65,8 +65,7 @@ jobs:
         run: bash probes/projection/runtime-build.sh host
       - name: Verify exact runtime identity and checksum
         run: bash probes/projection/runtime-build.sh verify
-      - name: Publish immutable runtime build artifact
-        if: steps.runtime.outputs.cache-hit != 'true'
+      - name: Publish verified runtime for rendering job
         uses: actions/upload-artifact@v4
         with:
           name: imago-native-ubuntu24-x64-${{ hashFiles('probes/projection/runtime-build.sh') }}
@@ -83,6 +82,44 @@ jobs:
         with:
           path: .native-runtime
           key: imago-native-ubuntu24-x64-${{ hashFiles('probes/projection/runtime-build.sh') }}
+  actual-guest:
+    needs: runtime-build
+    # The original passing native test used Ubuntu 26.04/Mesa 26.2.
+    # Ubuntu 24.04's GLX rejects the required OpenGL 4.6 context.
+    # Keep the pinned 24.04 build/cache identity; test the exact binary on
+    # the newer graphics userspace, without faking the GL version.
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install rendering prerequisites
+        run: sudo apt-get update && sudo apt-get install -y retroarch xvfb xauth libgl1-mesa-dri mesa-utils imagemagick python3-pil python3-venv file
+      - uses: actions/download-artifact@v4
+        with:
+          name: imago-native-ubuntu24-x64-${{ hashFiles('probes/projection/runtime-build.sh') }}
+          path: .native-runtime
+      - name: Verify exact artifact and graphics capability
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          set -euo pipefail
+          cat /etc/os-release
+          test "$(uname -m)" = x86_64
+          recipe="$(sha256sum probes/projection/runtime-build.sh | cut -d' ' -f1)"
+          for f in mkxp-z_libretro.so BUILD-IDENTITY SHA256SUMS; do
+            test -f ".native-runtime/$f" && test ! -L ".native-runtime/$f"
+          done
+          (cd .native-runtime; sha256sum mkxp-z_libretro.so BUILD-IDENTITY | diff -u SHA256SUMS -)
+          grep -Fx "engine=$ENGINE_REV" .native-runtime/BUILD-IDENTITY
+          grep -Fx "recipe=$recipe" .native-runtime/BUILD-IDENTITY
+          grep -Fx 'host=ubuntu-24.04-x86_64' .native-runtime/BUILD-IDENTITY
+          deps="$(ldd .native-runtime/mkxp-z_libretro.so)"
+          printf '%s\n' "$deps"
+          if grep -q 'not found' <<< "$deps"; then exit 1; fi
+          xvfb-run -a -s '-screen 0 1024x768x24' glxinfo -B | tee graphics.txt
+          grep -E 'OpenGL core profile version string: (4\.[6-9]|[5-9]\.)' graphics.txt
       - name: Verify semantic sprite manifestation in one running WASI guest
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
@@ -107,6 +144,7 @@ jobs:
         with:
           name: imago-native-manifestation-evidence
           path: |
+            graphics.txt
             evidence/receipt.json
             evidence/runtime.log
             evidence/intact.png
@@ -117,4 +155,6 @@ jobs:
             session-evidence/delta-reconnected.png
             session-evidence/broker-restarted.png
             session-evidence/fresh-launch.png
+            session-evidence/frontend-*.log
+            session-evidence/launcher.log
           if-no-files-found: ignore

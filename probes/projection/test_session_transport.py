@@ -28,7 +28,10 @@ mail=root/"mkxp-z/Saves/Imago Session Projection-/ImagoSession"
 (mail/"child.pid").write_text(str(os.getpid()))
 if os.environ.get("IMAGO_REAL_FRONTEND"):
     frontend=os.environ["IMAGO_REAL_FRONTEND"]
-    os.execv(frontend,[frontend]+sys.argv[1:])
+    out=pathlib.Path(os.environ["IMAGO_SESSION_EVIDENCE"])/("frontend-"+str(os.getpid())+".log")
+    fd=os.open(str(out),os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+    os.dup2(fd,1);os.dup2(fd,2);os.close(fd)
+    os.execv(frontend,[frontend,"--verbose"]+sys.argv[1:])
 os.execvp("ruby",["ruby","-e","require ARGV[0]; root=ARGV[1]; id=File.read(File.join(root,'runtime')).strip; count=0; renderer=lambda{|c| count+=1;File.write(File.join(root,'render_count'),count.to_s)}; g=ImagoSessionProjection.new(root,id,{}, {'intact'=>ARGV[2],'cracked'=>ARGV[3]},renderer); loop { g.poll unless File.exist?(File.join(root,'pause')); sleep 0.025 }",os.environ["IMAGO_TEST_RUBY"],str(mail),os.environ["INTACT"],os.environ["CRACKED"]])
 '''
 class Transport(unittest.IsolatedAsyncioTestCase):
@@ -72,8 +75,9 @@ class Transport(unittest.IsolatedAsyncioTestCase):
             server=await listener(broker);port=server.sockets[0].getsockname()[1]
             (root/"relay.url").write_text(f"wss://127.0.0.1:{port}/imago/projection\n")
             proc=None;paused_child=None;result_status="failed"
+            launch_log=(evidence/"launcher.log").open("wb") if real else None
             try:
-                proc=await asyncio.create_subprocess_exec(str(launcher),env=env)
+                proc=await asyncio.create_subprocess_exec(str(launcher),env=env,stdout=launch_log,stderr=launch_log)
                 await until(lambda:broker.pairing is not None)
                 launch=broker.pairing.launch
                 mail=next(home.glob(".imago-p1-session/run-*/saves/mkxp-z/Saves/Imago Session Projection-/ImagoSession"))
@@ -135,7 +139,7 @@ class Transport(unittest.IsolatedAsyncioTestCase):
                     record("native_broker_restart",pid=child,render_count=2)
                 proc.terminate();await asyncio.wait_for(proc.wait(),5)
                 await until(lambda:broker.active is None)
-                proc=await asyncio.create_subprocess_exec(str(launcher),env=env)
+                proc=await asyncio.create_subprocess_exec(str(launcher),env=env,stdout=launch_log,stderr=launch_log)
                 await until(lambda:broker.pairing is not None)
                 fresh=broker.pairing.launch;self.assertNotEqual(fresh,launch)
                 broker.approve(fresh,retire=launch)
@@ -163,4 +167,5 @@ class Transport(unittest.IsolatedAsyncioTestCase):
                 if proc is not None and proc.returncode is None:
                     proc.terminate();await asyncio.wait_for(proc.wait(),5)
                 server.close();await server.wait_closed();w.close();l.close()
+                if launch_log is not None:launch_log.close()
 if __name__=="__main__":unittest.main()

@@ -10,6 +10,7 @@ on:
       - 'tests/test_projection.py'
       - 'tests/test_relational.py'
       - 'tests/test_dependencies.py'
+      - 'tests/test_session_projection.py'
       - 'probes/projection/**'
       - '.github/workflows/p1-semantic.yml'
 permissions:

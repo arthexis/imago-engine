@@ -99,6 +99,7 @@ static void event(struct mg_connection *c,int ev,void *data){
         char receipt[128];snprintf(receipt,sizeof receipt,"%u:%u:%s:%s",seq,rev,condition,hash);
         /* Exact duplicate is already manifested in this live process. */
         if(s->last[0]&&!strcmp(receipt,s->last)){
+            if((seq==1&&strcmp(kind,"snapshot"))||(seq>1&&strcmp(kind,"delta"))){reject(c);return;}
             mg_ws_printf(c,WEBSOCKET_OP_TEXT,"IMAGOP2 ACK %s %s %u %s",s->world,s->ident,g,s->last);return;
         }
         if(seq!=s->sequence+1||rev<=s->revision||

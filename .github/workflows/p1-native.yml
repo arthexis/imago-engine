@@ -24,7 +24,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install isolated runtime prerequisites
-        run: sudo apt-get update && sudo apt-get install -y retroarch xvfb xauth libgl1-mesa-dri imagemagick python3-pil file
+        run: sudo apt-get update && sudo apt-get install -y retroarch xvfb xauth libgl1-mesa-dri imagemagick python3-pil python3-venv file
       - name: Restore exact compiled runtime
         id: runtime
         uses: actions/cache/restore@v4
@@ -88,6 +88,19 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE: '1'
         run: |
           xvfb-run -a -s '-screen 0 1024x768x24' /usr/bin/python3 probes/projection/run_libretro.py --frontend "$(command -v retroarch)" --core .native-runtime/mkxp-z_libretro.so --output evidence --timeout 30
+      - name: Verify native WSS recovery and fresh-launch snapshot
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          bash probes/projection/build_session_client.sh "$RUNNER_TEMP/session-client"
+          /usr/bin/python3 -m venv --system-site-packages "$RUNNER_TEMP/session-venv"
+          "$RUNNER_TEMP/session-venv/bin/pip" install websockets==15.0.1
+          export IMAGO_SESSION_CLIENT="$RUNNER_TEMP/session-client/session-client"
+          export IMAGO_REAL_FRONTEND="$(command -v retroarch)"
+          export IMAGO_REAL_CORE="$PWD/.native-runtime/mkxp-z_libretro.so"
+          export IMAGO_SESSION_EVIDENCE="$PWD/session-evidence"
+          export PYTHONPATH="$PWD"
+          xvfb-run -a -s '-screen 0 1024x768x24' "$RUNNER_TEMP/session-venv/bin/python" -m unittest discover -s probes/projection -p test_session_transport.py -v
       - name: Publish bounded private runtime evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -99,4 +112,9 @@ jobs:
             evidence/intact.png
             evidence/cracked.png
             evidence/recovered.png
+            session-evidence/receipt.json
+            session-evidence/snapshot-intact.png
+            session-evidence/delta-reconnected.png
+            session-evidence/broker-restarted.png
+            session-evidence/fresh-launch.png
           if-no-files-found: ignore

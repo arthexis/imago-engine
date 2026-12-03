@@ -125,6 +125,9 @@ class Sessions:
             row=self.w.db.execute("SELECT revision,entity FROM sprite_projections WHERE revision>? ORDER BY revision LIMIT 1",(last["revision"],)).fetchone()
             if row is None:return None
             if row["entity"]!=ENTITY:raise Conflict("unbound projection target")
+            current=self.w.entity(ENTITY)["aspects"]["matter"]["properties"]
+            if current.get("condition",{}).get("state")!="known" or current["condition"]["value"]!="cracked" or current["material"]["state"]!="known" or current["material"]["value"]!="oak":
+                raise Conflict("canonical condition diverged from reviewed projection; explicit snapshot required")
             p=self.queue.for_revision(row["revision"])
             if p["representation"]!=resolve_sprite(self.l,"cracked") or self.queue.bytes_for(row["revision"])!=door_sprite("cracked"):
                 raise Conflict("unreviewed delta")

@@ -24,6 +24,7 @@ class Link:
     generation:int=0
     approval:object=None
     waiter:object=None
+    waiting_sequence:int=0
 
 class Broker:
     def __init__(self,sessions,peer="127.0.0.1"):
@@ -47,7 +48,15 @@ class Broker:
                 if self.s.w.db.execute("SELECT 1 FROM projection_sessions WHERE launch=?",(launch,)).fetchone():return
                 if receipt!="-" or self.pairing is not None:return
                 link.approval=asyncio.get_running_loop().create_future();self.pairing=link
-                retire=await asyncio.wait_for(link.approval,120)
+                closed=asyncio.create_task(ws.wait_closed())
+                try:
+                    done,_=await asyncio.wait((link.approval,closed),timeout=120,return_when=asyncio.FIRST_COMPLETED)
+                    if link.approval not in done or closed in done:return
+                    retire=link.approval.result()
+                finally:
+                    for future in (link.approval,closed):
+                        future.cancel()
+                    await asyncio.gather(link.approval,closed,return_exceptions=True)
                 if self.active is not None:return  # old launch must be stopped first
                 self.s.enroll(launch,digest,retire=retire)
                 self.pairing=None
@@ -62,7 +71,7 @@ class Broker:
                 m=ACK.fullmatch(message) if isinstance(message,str) else None
                 if not m or (m[1],m[2],int(m[3]))!=(self.s.world_id,launch,link.generation) or m[4]=="-":return
                 row=self.s.acknowledge(launch,link.generation,m[4])
-                if link.waiter is not None and not link.waiter.done():
+                if link.waiter is not None and not link.waiter.done() and (row is None or row["sequence"]==link.waiting_sequence):
                     link.waiter.set_result(row)
                 if row is None:return
         except (TimeoutError,OSError,ConnectionClosed,Conflict,Invalid):
@@ -83,6 +92,7 @@ class Broker:
         row=self.s.next(c.launch,c.generation)
         if row is None:return {"status":"idle"}
         c.waiter=asyncio.get_running_loop().create_future()
+        c.waiting_sequence=row["sequence"]
         try:
             await c.ws.send(self.s.command(row,c.generation))
             r=await asyncio.wait_for(asyncio.shield(c.waiter),25)
@@ -90,4 +100,4 @@ class Broker:
         except (TimeoutError,OSError,ConnectionClosed):
             await c.ws.close()
             return {"status":"uncertain"}
-        finally:c.waiter=None
+        finally:c.waiter=None;c.waiting_sequence=0

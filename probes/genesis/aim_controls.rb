@@ -11,6 +11,9 @@ module ImagoAim
     attr_reader :held,:bearing
     def sample
       @held=0;@analog_available=false;@bearing=nil
+      if defined?(ImagoControllerLifecycle) && ImagoControllerLifecycle.blocked?
+        @last_held=0;return
+      end
       return unless defined?(Input::Controller)
       axes=if Input::Controller.respond_to?(:raw_axes)
         Input::Controller.raw_axes
@@ -31,7 +34,7 @@ module ImagoAim
       @held=0;@last_held=0;@analog_available=false;@bearing=nil
     end
     def movement
-      return 0 if @held.to_i>0
+      return 0 if @held.to_i>0 || (defined?(ImagoControllerLifecycle) && ImagoControllerLifecycle.blocked?)
       if defined?(Input::Controller) && Input::Controller.respond_to?(:pressex?)
         [[2,:DPAD_DOWN],[4,:DPAD_LEFT],[6,:DPAD_RIGHT],[8,:DPAD_UP]].each do |dir,key|
           return dir if Input::Controller.pressex?(key)

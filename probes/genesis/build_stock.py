@@ -116,6 +116,8 @@ def build(project,output,*,acceptance=False,tv_pairing=False,input_trace=False,a
         script+=b"\n"+(HERE/"stock_acceptance.rb").read_bytes()+b"\n"
     if aim_controls:
         script+=b"\n"+(HERE/"aim_controls.rb").read_bytes()+b"\n"
+    if tv_pairing:
+        script+=b"\n"+(HERE/"controller_lifecycle.rb").read_bytes()+b"\n"
     if input_trace:
         if not tv_pairing:raise ValueError("input tracing is lab-only and requires TV pairing")
         script+=b"\n"+(HERE/"input_trace.rb").read_bytes()+b"\n"

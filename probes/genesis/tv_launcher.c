@@ -135,7 +135,7 @@ int main(void){
     path(cfg,run,"retroarch.cfg");path(core,app,"cores/mkxp-z_libretro.so");
     path(frontend,app,"retroarch");path(content,app,"Imago-Apartment.mkxpz");path(lib,app,"lib");
     f=fopen(cfg,"wx");if(!f)die("config");
-    if(fprintf(f,"system_directory = \"%s\"\nsavefile_directory = \"%s\"\nsavestate_directory = \"%s\"\nvideo_driver = \"gl\"\nvideo_fullscreen = \"true\"\nvideo_font_enable = \"false\"\nvideo_smooth = \"false\"\naudio_enable = \"false\"\nconfig_save_on_exit = \"false\"\nsort_savefiles_enable = \"false\"\nsort_savefiles_by_content_enable = \"false\"\nsavefiles_in_content_dir = \"false\"\nsavestates_in_content_dir = \"false\"\nsavestate_auto_load = \"false\"\nsavestate_auto_save = \"false\"\n",system,saves,states)<0||fclose(f)!=0)die("config");
+    if(fprintf(f,"system_directory = \"%s\"\nsavefile_directory = \"%s\"\nsavestate_directory = \"%s\"\ninput_autodetect_enable = \"true\"\ninput_player1_joypad_index = \"0\"\nvideo_driver = \"gl\"\nvideo_fullscreen = \"true\"\nvideo_font_enable = \"false\"\nvideo_smooth = \"false\"\naudio_enable = \"false\"\nconfig_save_on_exit = \"false\"\nsort_savefiles_enable = \"false\"\nsort_savefiles_by_content_enable = \"false\"\nsavefiles_in_content_dir = \"false\"\nsavestates_in_content_dir = \"false\"\nsavestate_auto_load = \"false\"\nsavestate_auto_save = \"false\"\n",system,saves,states)<0||fclose(f)!=0)die("config");
     if(setenv("LD_LIBRARY_PATH",lib,1)<0||chdir(app)<0)die("environment");
     unsetenv("AEON_VOICE_FD");
     signal(SIGTERM,stop);signal(SIGINT,stop);

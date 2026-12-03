@@ -28,6 +28,14 @@ module ImagoInputTrace
       frame=Graphics.frame_count
       dir4=Input.dir4;dir8=Input.dir8
       rows=[]
+      if defined?(ImagoControllerLifecycle)
+        state=ImagoControllerLifecycle.state || "unknown"
+        generation=ImagoControllerLifecycle.generation || 0
+        if [state,generation]!=@connection
+          rows << ["connection","port1",state,generation]
+          @connection=[state,generation]
+        end
+      end
       @logical.each do |name,key|
         pressed=!!Input.press?(key)
         triggered=!!Input.trigger?(key)
@@ -37,14 +45,17 @@ module ImagoInputTrace
         begin
           states=Input::Controller.raw_button_states
           raise "unexpected raw controller data" unless states.is_a?(Array) && states.size<=256
+          @raw_error=false
           states.each_with_index{|pressed,i|edge(rows,"raw",i.to_s,!!pressed,false,ms)}
           # Treat disappearance of a formerly exposed button as a release.
           @previous.keys.select{|k|k[0]=="raw" && k[1].to_i>=states.size}.each do |k|
             edge(rows,k[0],k[1],false,false,ms)
           end
         rescue StandardError => e
-          @file.write("# raw unavailable: #{e.class}\n")
-          @raw=false
+          # A transient unplug must not disable raw tracing permanently.
+          @file.write("# raw unavailable: #{e.class}\n") unless @raw_error
+          @raw_error=true
+          @previous.keys.select{|k|k[0]=="raw"}.each{|k|edge(rows,k[0],k[1],false,false,ms)}
         end
       end
       if defined?(ImagoAim)

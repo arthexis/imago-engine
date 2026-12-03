@@ -30,7 +30,7 @@ POLICIES={POLICY:{"attribute_pool":(5,4,3),"skill_pool":(11,7,4),"scale":SCALE,
 # Fixed cue IDs and bounded effects. Context-only lenses do not grant points,
 # relationships, inventory, magic or executable behavior.
 CUES={
-    "strong":("life",("strength","stamina"),("athletics",),r"\b(strong|strength|weightlift(?:er|ing))\b"),
+    "strong":("life",("strength","strength","strength","stamina"),("athletics",),r"\b(strong|strength|weightlift(?:er|ing))\b"),
     "agile":("life",("dexterity",),("athletics",),r"\b(agile|nimble|gymnast)\b"),
     "enduring":("life",("stamina",),("survival",),r"\b(endurance|resilient|runner)\b"),
     "studious":("mind",("intelligence","resolve"),("academics","science"),r"\b(studious|scholar|scientist|researcher)\b"),
@@ -63,6 +63,9 @@ SCHEMA=(
     """CREATE TABLE character_sheets(
         actor TEXT PRIMARY KEY REFERENCES embodiment_actors(actor),
         policy TEXT NOT NULL, body TEXT NOT NULL)""",
+    """CREATE TABLE character_profiles(
+        actor TEXT PRIMARY KEY REFERENCES embodiment_actors(actor),
+        display_name TEXT NOT NULL, provenance TEXT NOT NULL)""",
     """CREATE TABLE genesis_previews(
         id TEXT PRIMARY KEY, principal TEXT NOT NULL, body TEXT NOT NULL,
         state TEXT NOT NULL CHECK(state IN ('pending','cancelled','committed')),
@@ -157,16 +160,26 @@ class Genesis:
         Embodiment(self.w)._row(actor)
         r=self.db.execute("SELECT body FROM character_sheets WHERE actor=?",(actor,)).fetchone()
         return validate_sheet(json.loads(r[0])) if r else None
+    def profile(self,actor):
+        Embodiment(self.w)._row(actor)
+        row=self.db.execute("SELECT display_name,provenance FROM character_profiles WHERE actor=?",(actor,)).fetchone()
+        return dict(row) if row else None
     def apply(self,op,revision):
-        if not self.db.in_transaction or op.get("op")!="genesis.sheet" or set(op)!={"op","actor","sheet"}:
+        if not self.db.in_transaction or op.get("op")!="genesis.sheet" or set(op) not in ({"op","actor","sheet"},{"op","actor","sheet","display_name"}):
             raise Invalid("invalid initial sheet operation")
         actor=identifier(op["actor"]);a=Embodiment(self.w).actor(actor)
         sheet=validate_sheet(op["sheet"])
         if self.sheet(actor) is not None:raise Invalid("initial sheet already assigned; no rebalance")
         if a["species"]!="human" or a["autonomy"]!="volitional":raise Invalid("ordinary human character required")
         self.db.execute("INSERT INTO character_sheets VALUES(?,?,?)",(actor,sheet["policy"],encode(sheet)))
+        profile=None
+        if "display_name" in op:
+            name=text(op["display_name"],80)
+            if any(ord(c)<32 for c in name):raise Invalid("invalid display name")
+            self.db.execute("INSERT INTO character_profiles VALUES(?,?,?)",(actor,name,"genesis.v1"))
+            profile={"display_name":name,"provenance":"genesis.v1"}
         self.w._touch(self.w.entity(actor),revision)
-        return {"op":"genesis.sheet","subjects":[actor],"before":None,"after":sheet}
+        return {"op":"genesis.sheet","subjects":[actor],"before":None,"after":sheet,**({"profile":profile} if profile else {})}
     def preview(self,description,*,answers,principal,actor,frame,position,controller,name,normal_human,role):
         if role!="operator":raise Invalid("trusted Genesis adapter required")
         principal,actor,frame,controller=map(identifier,(principal,actor,frame,controller))
@@ -192,6 +205,8 @@ class Genesis:
             self.db.execute("INSERT OR IGNORE INTO genesis_previews VALUES(?,?,?,'pending',NULL)",(id,principal,encode(body)))
             row=self.db.execute("SELECT state,body FROM genesis_previews WHERE id=?",(id,)).fetchone()
             if row["state"]!="pending" or row["body"]!=encode(body):raise Invalid("preview unavailable; use revised input")
+            # One current pending proposal per principal; revisions invalidate older approvals.
+            self.db.execute("UPDATE genesis_previews SET state='cancelled' WHERE principal=? AND state='pending' AND id<>?",(principal,id))
             return {"status":"preview","preview_id":id,"proposal":body,"committed":False}
     def _available(self,actor,principal,controller):
         for id in (actor,actor+".body",actor+".mind",actor+".soul"):
@@ -243,7 +258,7 @@ class Genesis:
                  "position":p["position"],"dimensions":p["body_dimensions"],"yaw":0,"size_scaled":p["size_scaled"],"solid":True,"provenance":"genesis.v1"},
                 {"op":"embodiment.bind","actor":actor,"body":body,"mind":mind,"controller":actor+".npc","selectable":True},
                 {"op":"embodiment.recognize_soul","actor":actor,"soul":soul,"origin":"natural_development","provenance":"approved fictional adult natural history; Genesis v1"},
-                {"op":"genesis.sheet","actor":actor,"sheet":sheet},
+                {"op":"genesis.sheet","actor":actor,"sheet":sheet,"display_name":p["display_name"]},
                 {"op":"embodiment.claim","actor":actor,"controller":p["controller"],"principal":principal,"generation":1},
             ]
             if self.db.execute("SELECT 1 FROM events WHERE request_id=?",(request,)).fetchone():raise Invalid("Genesis request already occupied")

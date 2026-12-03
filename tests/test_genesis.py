@@ -50,6 +50,9 @@ class GenesisTest(unittest.TestCase):
         self.assertEqual(self.w.revision,before)
         revised=self.preview(name="Revised")
         self.assertNotEqual(p["preview_id"],revised["preview_id"])
+        newest=self.preview(name="Newest")
+        with self.assertRaises(Invalid):self.g.confirm(revised["preview_id"],principal="acct.new",role="operator")
+        self.assertEqual(newest["status"],"preview")
     def test_commit_and_replay(self):
         p=self.preview()
         id=p["preview_id"];before=self.w.revision
@@ -59,6 +62,7 @@ class GenesisTest(unittest.TestCase):
         self.assertEqual((a["body"],a["mind"],a["soul"]),("new.actor.body","new.actor.mind","new.actor.soul"))
         self.assertEqual(a["control"]["principal"],"acct.new")
         self.assertEqual(self.g.sheet("new.actor"),p["proposal"]["sheet"])
+        self.assertEqual(self.g.profile("new.actor")["display_name"],"Alex")
         self.assertEqual(Geometry(self.w).placement(a["body"])["position"],[3,1,0])
         self.assertEqual(self.w.db.execute("SELECT count(*) FROM natural_souls WHERE origin_actor='new.actor'").fetchone()[0],1)
         self.w.close();self.w=World(self.path);self.g=Genesis(self.w)

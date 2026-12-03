@@ -63,7 +63,7 @@ def load_helper(project):
     spec=importlib.util.spec_from_file_location("imago_vxace_local_helper",path)
     v=importlib.util.module_from_spec(spec);sys.modules[spec.name]=v;spec.loader.exec_module(v)
     return v
-def build(project,output,*,acceptance=False,tv_pairing=False):
+def build(project,output,*,acceptance=False,tv_pairing=False,input_trace=False):
     project=project.resolve(strict=True);output=output.resolve()
     if project==output or project in output.parents:raise ValueError("output must be outside donor")
     v=load_helper(project);source=project/"Data"
@@ -84,6 +84,9 @@ def build(project,output,*,acceptance=False,tv_pairing=False):
     if acceptance and tv_pairing:raise ValueError("separate acceptance and TV pairing builds")
     if acceptance:
         script+=b"\n"+(HERE/"stock_acceptance.rb").read_bytes()+b"\n"
+    if input_trace:
+        if not tv_pairing:raise ValueError("input tracing is lab-only and requires TV pairing")
+        script+=b"\n"+(HERE/"input_trace.rb").read_bytes()+b"\n"
     if tv_pairing:
         script+=b"\n"+(HERE/"tv_pairing.rb").read_bytes()+b"\n"
     script+=b'''
@@ -167,5 +170,5 @@ SceneManager.scene.main while SceneManager.scene
                 "maps":list(ROOMS),"events":len(mapping),"donor_scripts_sha256":hashlib.sha256((source/"Scripts.rvdata2").read_bytes()).hexdigest()}
         finally:world.close()
 if __name__=="__main__":
-    p=argparse.ArgumentParser();p.add_argument("--project",required=True,type=Path);p.add_argument("--output",required=True,type=Path);p.add_argument("--tv-pairing",action="store_true")
-    a=p.parse_args();print(json.dumps(build(a.project,a.output,tv_pairing=a.tv_pairing),indent=2))
+    p=argparse.ArgumentParser();p.add_argument("--project",required=True,type=Path);p.add_argument("--output",required=True,type=Path);p.add_argument("--tv-pairing",action="store_true");p.add_argument("--input-trace",action="store_true")
+    a=p.parse_args();print(json.dumps(build(a.project,a.output,tv_pairing=a.tv_pairing,input_trace=a.input_trace),indent=2))

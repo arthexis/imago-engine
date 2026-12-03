@@ -74,6 +74,13 @@ def inhabited_apartment_operations():
 
 def playable_apartment_operations():
     ops=inhabited_apartment_operations()
+    # Authored floor surfaces, independent of tile art and objects above them.
+    # Non-solid thin surface at the existing walking plane; no new collision.
+    for room,width,material in (("bedroom",4,"wood"),("living",5,"ceramic tile"),("landing",3,"concrete")):
+        id=room+".floor"
+        ops.extend([create(id,"floor",properties={"matter":{"material":property_value("known",material,"fixture")}}),
+                    place(id,room,[0,0,0],[width,5,.01],layer="terrain",solid=False),
+                    {"op":"link","source":id,"kind":"part_of","target":"building"}])
     ops.extend([
         create("book","book",pattern="book.v1",properties={"matter":{"mass":property_value("known",.5,"fixture")}}),
         place("book","bedroom",[1.7,2,0],[.2,.15,.05],solid=False,size=50),

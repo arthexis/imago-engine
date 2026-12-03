@@ -61,6 +61,7 @@ module ImagoInputTrace
       if defined?(ImagoAim)
         # Trace the sampled stick direction independently of logical movement.
         ImagoAim.sample
+        edge(rows,"modifier","ground",!!ImagoAim.ground?,false,ms)
         %w[downleft down downright left right upleft up upright].zip([1,2,3,4,6,7,8,9]).each{|name,dir|edge(rows,"aim",name,ImagoAim.held==dir,false,ms)}
       end
       unless rows.empty?

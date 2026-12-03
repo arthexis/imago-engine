@@ -8,7 +8,7 @@ from imago_engine.interactions import Interactions
 from imago_engine.ontology import Invalid
 from imago_engine.projection import atomic_write,bounded_read
 
-REQUEST=re.compile(rb"IMAGOC1 ([0-9a-f]{32}) ([1-9][0-9]{0,5}) ([0-9]{1,9}) (look|menu|open|close|traverse|take|read|talk|operate|sync|move|survey|tilemenu) ([A-Za-z0-9][A-Za-z0-9_.:-]{0,127})\n")
+REQUEST=re.compile(rb"IMAGOC1 ([0-9a-f]{32}) ([1-9][0-9]{0,5}) ([0-9]{1,9}) (look|menu|open|close|traverse|take|read|talk|operate|sync|move|survey|tilemenu|groundlook|groundmenu|groundtouch) ([A-Za-z0-9][A-Za-z0-9_.:-]{0,127})\n")
 MAX_RESPONSE=8192
 def hx(s):return s.encode("utf-8").hex()
 
@@ -27,7 +27,7 @@ class Bridge:
         seq,base=int(m[2]),int(m[3]);verb,target=m[4].decode(),m[5].decode()
         if seq==self.sequence:return self.response if data==self.last else None
         if seq!=self.sequence+1:return None
-        if verb in ("sync","move","survey","tilemenu") and not self.native_map:return None
+        if verb in ("sync","move","survey","tilemenu","groundlook","groundmenu","groundtouch") and not self.native_map:return None
         kind="message";lines=[]
         try:
             if verb in ("sync","move"):
@@ -38,6 +38,21 @@ class Bridge:
                     intent=move_intent(self.game,self.actor,self.context,target)
                     self.game.execute(self.runtime+"."+str(seq),self.actor,base,intent,context=self.context,role="adapter")
                 s=snapshot(self.game,self.actor,self.context);revision=s["revision"];kind="map";lines=[wire(s)]
+            elif verb in ("groundlook","groundmenu","groundtouch"):
+                from probes.genesis.ground import resolve
+                g=resolve(self.game,self.actor,self.context,target,touch=verb=="groundtouch")
+                revision=g["revision"]
+                if self.w.revision!=revision:raise Invalid("selection changed")
+                if verb=="groundtouch":
+                    if base!=revision or not g["reachable"]:raise Invalid("ground out of reach or stale")
+                    kind="look";lines=[hx(g["title"]),hx(g["feel"])]
+                elif verb=="groundlook":
+                    kind="look";lines=[hx(g["title"]),hx(g["description"]),
+                        "GROUND %s %d %d"%(g["id"],*g["cell"])]
+                else:
+                    kind="menu";lines=[hx(g["title"])]
+                    if g["reachable"]:lines.append("groundtouch "+hx("Touch"))
+                    lines.append("TARGET "+g["patch"])
             elif verb in ("survey","tilemenu"):
                 from probes.genesis.map_contract import select_tile
                 revision,obj,distance,reason=select_tile(self.game,self.actor,self.context,target,survey=verb=="survey")

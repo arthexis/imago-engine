@@ -123,15 +123,21 @@ class Scene_Map
     imago_context_update_scene
     return if scene_changing?
     return unless ImagoContext.client && ImagoContext.client.state=="idle"
-    mode=Input.trigger?(ImagoContext::LOOK_KEY) ? "look" : Input.trigger?(ImagoContext::INTERACT_KEY) ? "menu" : nil
-    return unless mode
     if defined?(ImagoAim)
       return if $game_player.moving? || $game_map.interpreter.running? || $game_message.busy? || $game_player.transfer?
       ImagoAim.sample
       ImagoAim.face($game_player)
-      target=ImagoAim.selection($game_player,mode=="look")
-      mode=mode=="look" ? "survey" : "tilemenu"
+      mode=ImagoAim.command
+      return unless mode
+      if %w[groundlook groundmenu].include?(mode)
+        target=ImagoAim.ground_selection($game_player)
+      else
+        target=ImagoAim.selection($game_player,mode=="look")
+        mode=mode=="look" ? "survey" : "tilemenu"
+      end
     else
+      mode=Input.trigger?(ImagoContext::LOOK_KEY) ? "look" : Input.trigger?(ImagoContext::INTERACT_KEY) ? "menu" : nil
+      return unless mode
       target=ImagoContext.facing_target
       return unless target
     end

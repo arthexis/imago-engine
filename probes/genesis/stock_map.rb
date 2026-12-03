@@ -82,7 +82,7 @@ class Game_Player
         return
       end
       # Context commands win over simultaneous walking.
-      return if Input.trigger?(ImagoContext::LOOK_KEY) || Input.trigger?(ImagoContext::INTERACT_KEY)
+      return if ImagoAim.ground? || Input.trigger?(ImagoContext::LOOK_KEY) || Input.trigger?(ImagoContext::INTERACT_KEY) || ImagoAim.raw_trigger?(3)
       d=ImagoAim.movement
     else
       d=Input.dir4

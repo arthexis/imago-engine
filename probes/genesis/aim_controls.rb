@@ -9,6 +9,41 @@ module ImagoAim
   ANGLES={2=>900,4=>1800,6=>0,8=>2700}
   class << self
     attr_reader :held,:bearing
+    def ground?
+      return false if defined?(ImagoControllerLifecycle) && ImagoControllerLifecycle.blocked?
+      defined?(Input::Controller) && Input::Controller.respond_to?(:pressex?) && Input::Controller.pressex?(7) # SDL LEFTSTICK
+    rescue StandardError
+      false
+    end
+    def raw_trigger?(index)
+      defined?(Input::Controller) && Input::Controller.respond_to?(:triggerex?) && Input::Controller.triggerex?(index)
+    rescue StandardError
+      false
+    end
+    def command
+      # L3 is a held modifier. A centered tap/release without a chord also
+      # looks underfoot; the press itself must not open the aliased Y menu.
+      if defined?(ImagoControllerLifecycle) && ImagoControllerLifecycle.blocked?
+        @ground_down=false;@ground_tap=false;return nil
+      end
+      down=ground?
+      if down
+        @ground_tap=(@held.to_i==0) unless @ground_down
+        @ground_down=true
+        @ground_tap=false if @held.to_i>0
+        mode=(Input.trigger?(ImagoContext::LOOK_KEY) || raw_trigger?(2)) ? "groundlook" : raw_trigger?(3) ? "groundmenu" : nil
+        @ground_tap=false if mode
+        return mode
+      end
+      if @ground_down
+        tap=@ground_tap;@ground_down=false;@ground_tap=false
+        return "groundlook" if tap && @held.to_i==0
+      end
+      Input.trigger?(ImagoContext::LOOK_KEY) ? "look" : (Input.trigger?(ImagoContext::INTERACT_KEY) || raw_trigger?(3)) ? "menu" : nil
+    end
+    def ground_selection(player)
+      (NAMES[@held.to_i>0 ? @held : direction(player)] || "down")+"."+(@held.to_i>0 ? "aim" : "here")
+    end
     def sample
       @held=0;@analog_available=false;@bearing=nil
       if defined?(ImagoControllerLifecycle) && ImagoControllerLifecycle.blocked?
@@ -34,7 +69,7 @@ module ImagoAim
       @held=0;@last_held=0;@analog_available=false;@bearing=nil
     end
     def movement
-      return 0 if @held.to_i>0 || (defined?(ImagoControllerLifecycle) && ImagoControllerLifecycle.blocked?)
+      return 0 if ground? || @held.to_i>0 || (defined?(ImagoControllerLifecycle) && ImagoControllerLifecycle.blocked?)
       if defined?(Input::Controller) && Input::Controller.respond_to?(:pressex?)
         [[2,:DPAD_DOWN],[4,:DPAD_LEFT],[6,:DPAD_RIGHT],[8,:DPAD_UP]].each do |dir,key|
           return dir if Input::Controller.pressex?(key)

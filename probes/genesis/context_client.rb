@@ -1,6 +1,6 @@
 # RGSS3 contextual protocol. No eval, Marshal.load or executable wire data.
 class ImagoContextClient
-  VERBS=%w[open close traverse take read talk operate]
+  VERBS=%w[open close traverse take read talk operate groundtouch]
   attr_reader :state,:title,:message,:commands,:revision,:sequence,:target,:map_state,:last_observation
   def initialize(root)
     @root=root
@@ -13,7 +13,7 @@ class ImagoContextClient
   def start(mode,target)
     return false unless @state=="idle"
     raise "invalid context target" unless /\A[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}\z/.match(target)
-    raise "invalid context mode" unless %w[look menu survey tilemenu].include?(mode)
+    raise "invalid context mode" unless %w[look menu survey tilemenu groundlook groundmenu].include?(mode)
     @target=target;@title="";@commands=[];@message=""
     send_request(mode,0)
   end
@@ -60,7 +60,11 @@ class ImagoContextClient
     return unless m && m[1]==@runtime && m[2].to_i==@sequence
     rev=m[3].to_i;kind=m[4];return if rev<@revision
     title="";message="";commands=[];map=nil;seen=nil;selected=nil
-    if kind=="look" && lines.last && lines.last.start_with?("SEENM ")
+    if kind=="look" && lines.last && lines.last.start_with?("GROUND ")
+      m=/\AGROUND ([A-Za-z0-9][A-Za-z0-9_.:-]{0,127}) ([0-9]) ([0-9])\z/.match(lines.pop)
+      raise "bad ground observation" unless m
+      seen={:id=>m[1],:cell=>[m[2].to_i,m[3].to_i],:layer=>"terrain",:revision=>rev}
+    elsif kind=="look" && lines.last && lines.last.start_with?("SEENM ")
       m=/\ASEENM ([A-Za-z0-9][A-Za-z0-9_.:-]{0,127}) ([0-9]{1,5})\z/.match(lines.pop)
       raise "bad metric observation" unless m && m[2].to_i<=22000
       seen={:id=>m[1],:distance_mm=>m[2].to_i,:revision=>rev}

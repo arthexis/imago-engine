@@ -12,6 +12,8 @@ on:
       - 'imago_engine/thoughts.py'
       - 'imago_engine/physiology.py'
       - 'imago_engine/simulation.py'
+      - 'imago_engine/consumption.py'
+      - 'tests/test_consumption.py'
       - 'tests/test_simulation.py'
       - 'imago_engine/premonitions.py'
       - 'imago_engine/postcognition.py'

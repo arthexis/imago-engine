@@ -122,6 +122,28 @@ class Routines:
         if not sleeping and row["state"]=="resting" and stance(self.db,p["entity"])=="lying":
             effect=self._act(actor,context,{"action":"stand"},revision)
             if effect is None:outcome={"state":"resting"}
+        if active in ("concept.food","concept.water") and effect is None and stance(self.db,p["entity"])=="standing":
+            need="hunger" if active=="concept.food" else "thirst";action="eat" if need=="hunger" else "drink"
+            from .gameplay import known,bounds,center
+            pressure=known(self.w.entity(p["entity"]),"life",need)
+            if type(pressure) is int and pressure>40:
+                rows=self.db.execute("""SELECT c.item FROM ordinary_consumables c
+                    LEFT JOIN ordinary_carried i ON i.item=c.item LEFT JOIN spatial_placements q ON q.entity=c.item
+                    WHERE c.need=? AND c.portions>0 AND (i.actor=? OR (q.frame=? AND q.plane=?)) ORDER BY c.item LIMIT 129""",
+                    (need,actor,p["frame"],p["plane"])).fetchall()
+                if len(rows)>128:raise Invalid("consumable search budget exceeded")
+                outcome={"state":"seeking_"+need}
+                for row in rows:
+                    id=row[0]
+                    try:
+                        if not self.game.carried(id):self.game._view_target(p,id)
+                    except Invalid:continue
+                    effect=self._act(actor,context,{"action":action,"target":id},revision)
+                    if effect:outcome={"state":action,"target":id};break
+                    q=self.g.placement(id)
+                    if q:
+                        effect=self._approach(actor,p,context,center(bounds(q)),revision)
+                        if effect:outcome={"state":"approach_"+need,"target":id};break
         if sleeping:
             home=relation(self.db,actor,"home")
             if home is None:outcome={"state":"no_home"}

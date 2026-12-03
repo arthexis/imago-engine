@@ -16,6 +16,8 @@ COMMANDS={
     "traverse":{"label":"Enter","parameters":[]},
     "take":{"label":"Take","parameters":[]},
     "read":{"label":"Read","parameters":[]},
+    "eat":{"label":"Eat","parameters":[]},
+    "drink":{"label":"Drink","parameters":[]},
     "talk":{"label":"Talk","parameters":[]},
     "operate":{"label":"Use","parameters":[]},
     "drop":{"label":"Drop","parameters":["position"]},
@@ -26,6 +28,7 @@ COMMANDS={
 PROFILES={
     "none":(None,None),
     "book.read.v1":("book","read"),
+    "watch.read.v1":("object","read"),
     "person.greeting.v1":("body","talk"),
     "computer.use.v1":("object","operate"),
 }
@@ -93,6 +96,15 @@ class Interactions:
             result={"id":id,"label":label["label"],"kind":body["kind"],
                     "description":d["description"] if d else label["label"],
                     "carried":carried}
+            if d and d["profile"]=="watch.read.v1":
+                from .consumption import watch_text
+                if carried:result["description"]+=" It reads "+watch_text(self.w)+"."
+                else:
+                    try:self.game._near(p,id)
+                    except Invalid:pass
+                    else:result["description"]+=" It reads "+watch_text(self.w)+"."
+            supply=self.db.execute("SELECT portions FROM ordinary_consumables WHERE item=?",(id,)).fetchone()
+            if supply:result["description"]+=" Empty." if not supply[0] else " Portions remaining: "+str(supply[0])+"."
             profile=Surfaces(self.game).profile(id)
             if profile is not None:result["surface"]=profile
             if clearance(self.db,id) is not None:result["has_clearance"]=True
@@ -143,6 +155,9 @@ class Interactions:
         if not carried:
             self.game._near(p,id)
         elif action!="read":raise Invalid("interaction unavailable while carried")
+        if d["profile"]=="watch.read.v1":
+            from .consumption import watch_text
+            return {"message":watch_text(self.w)}
         if action=="talk":
             if state(body,"life","alive") is not True:raise Invalid("person unavailable")
             # A greeting is a reviewed, literal fixture line, not Mind access.
@@ -195,6 +210,11 @@ class Interactions:
                     try:Postures(self.game).candidate(p,action,id)
                     except Invalid:pass
                     else:available.append(action)
+            from .consumption import available as consumable_available
+            for action in ("eat","drink"):
+                try:consumable_available(self.game,actor,p,id,action)
+                except Invalid:pass
+                else:available.insert(0,action)
             d=self.details(id)
             if d:
                 _,action=PROFILES.get(d["profile"],(None,None))

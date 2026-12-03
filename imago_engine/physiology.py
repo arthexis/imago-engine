@@ -24,6 +24,9 @@ class Physiology:
         return {"op":"time.advance","subjects":subjects,"before":old,"after":minute,"effects":changes}
 
     def tick(self,op,revision):
+        return self.apply_needs(op,revision,scheduled=True)
+
+    def apply_needs(self,op,revision,*,scheduled):
         if set(op)!={"op","body","minute","needs"}:raise Invalid("invalid physiology tick")
         body=identifier(op["body"]);entity=self.w.entity(body)
         if entity["kind"]!="body":raise Invalid("Life requires creature body")
@@ -33,7 +36,7 @@ class Physiology:
         minute=op["minute"];clock=self.db.execute("SELECT minute FROM simulation_clock").fetchone()[0]
         if type(minute) is not int or not 0<=minute<=clock:raise Invalid("physiology time outside simulation")
         last=self.db.execute("SELECT last_minute FROM life_pressure WHERE body=?",(body,)).fetchone()
-        if last and minute<=last[0]:raise Invalid("stale physiology tick")
+        if scheduled and last and minute<=last[0]:raise Invalid("stale physiology tick")
         needs=op["needs"]
         if not isinstance(needs,dict) or not needs or not set(needs)<=set(NEEDS)|{"diseases"}:raise Invalid("invalid Life needs")
         changes=[];subjects={body}
@@ -62,5 +65,5 @@ class Physiology:
             else:effect=None
             if effect:changes.append(effect);subjects.update(effect["subjects"])
         self.w._touch(entity,revision)
-        self.db.execute("INSERT INTO life_pressure VALUES(?,?) ON CONFLICT(body) DO UPDATE SET last_minute=excluded.last_minute",(body,minute))
+        if scheduled:self.db.execute("INSERT INTO life_pressure VALUES(?,?) ON CONFLICT(body) DO UPDATE SET last_minute=excluded.last_minute",(body,minute))
         return {"op":"life.tick","subjects":sorted(subjects),"minute":minute,"effects":changes}

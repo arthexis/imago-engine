@@ -95,6 +95,9 @@ def _signature(db):
     if db.execute("SELECT 1 FROM sqlite_master WHERE name='simulation_profile'").fetchone():
         enabled=db.execute("SELECT enabled FROM simulation_profile").fetchone()[0]
         if enabled:tables["simulation_profile"]=[[1,1]]
+    if db.execute("SELECT 1 FROM sqlite_master WHERE name='ordinary_consumables'").fetchone():
+        rows=[list(r) for r in db.execute("SELECT * FROM ordinary_consumables ORDER BY item")]
+        if rows:tables["ordinary_consumables"]=rows
     return hashlib.sha256(encode([entities,stack,tables]).encode()).hexdigest()
 
 def before_advance(db,minute):

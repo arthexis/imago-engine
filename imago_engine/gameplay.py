@@ -155,6 +155,9 @@ class Gameplay:
     def apply(self,op,revision):
         """Called only inside a World ledger transaction."""
         if not self.db.in_transaction:raise Invalid("gameplay requires world transaction")
+        if op.get("op")=="ordinary.consumable":
+            from .consumption import configure
+            return configure(self,op,revision)
         if op.get("op")=="ordinary.mobility":return mobility(self,op,revision)
         if op.get("op")=="ordinary.schedule":return Routines(self).configure(op,revision)
         if op.get("op")=="ordinary.describe":return Interactions(self).configure(op,revision)
@@ -218,6 +221,10 @@ class Gameplay:
             id=identifier(intent["target"]);q,label=self._near(p,id);subjects.add(id)
             outcome["object"]={"id":id,"label":label["label"],"kind":self.w.entity(id)["kind"]}
             if self.w.entity(id)["kind"]=="door":outcome["object"]["open"]=known(self.w.entity(id),"space","traversable") is True
+        elif action in ("eat","drink") and set(intent)=={"action","target"}:
+            from .consumption import consume
+            id=identifier(intent["target"]);effect=consume(self,actor,p,id,action,revision)
+            outcome.update({"item":id,"message":"You drink." if action=="drink" else "You eat.","portions":effect["after"]["portions"]})
         elif action in ("read","talk","operate") and set(intent)=={"action","target"}:
             id=identifier(intent["target"]);subjects.add(id)
             outcome.update(Interactions(self).profile_action(actor,p,id,action))

@@ -39,3 +39,7 @@ on reconnect. Legacy seed placeholder metadata is not an intended
 historical event of the fictional setting. Full visual realism, nuanced
 social AI, directional animations, real plumbing and stairs geometry are
 deferred. Physical controller/TV validation remains separate.
+
+The glass jug also offers Fill a glass when both vessels are physically accessible. A confirmed pour uses the same refill resolver and plays a short inclined-jug sprite animation. This is a discrete water transfer, not rigid-body fluid dynamics.
+
+Until a period-specific prehistory authoring pass, Postcognition before the 09:00 bootstrap is indeterminate rather than exposing the old technical seed's placeholder history.

@@ -12,6 +12,7 @@ module ImagoControls
     "posture"=>"Choose how to position your body.",
     "inventory"=>"Review the objects you are carrying.",
     "memories"=>"Review your memories.",
+    "pour_glass"=>"Tilt the glass jug to fill a nearby glass.",
     "visit_invite"=>"Invite the neighbor inside.",
     "visit_fetch"=>"Borrow the jug and fill it yourself.",
     "visit_refuse"=>"Tell the neighbor you have no water.",

@@ -137,6 +137,13 @@ def options(game,actor,p,target):
         if phase=="knocking":return ["visit_request"]
         if phase=="waiting_fetch" and game.db.execute("SELECT 1 FROM ordinary_carried WHERE item=? AND actor=?",(JUG,RESIDENT)).fetchone():
             return ["visit_return"]
+    if target==SOURCE:
+        from .consumption import refill_check
+        try:
+            game._near(p,SOURCE)
+            _,source=refill_check(game,actor,p,"water.glass")
+            if source["item"]==SOURCE:return ["pour_glass"]
+        except Invalid:pass
     if target=="neighbor.body" and phase=="chatting":
         try:game._near(p,target)
         except Invalid:return []

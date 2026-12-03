@@ -42,7 +42,7 @@ def assets():
     yield "Graphics/System/Shadow.png",png(32,32,lambda x,y:(0,0,0,0))
     yield "Graphics/System/Balloon.png",png(256,320,lambda x,y:(0,0,0,0))
     yield "Graphics/System/IconSet.png",png(384,384,lambda x,y:(0,0,0,0))
-    colors={"Typewriter":(61,63,61),"Thermos":(180,100,64),"GlassJug":(124,178,178),"Glass":(181,213,218),"GallonJug":(219,211,183),"PersonJug":(167,108,172),"Stairs":(111,113,107),"Elevator":(148,150,147),"WaterDispenser":(120,158,181),**{a+b:c for a,c in (("Resident",(95,165,193)),("Person",(167,108,172))) for b in ("Eating","Drinking","Refilling")},"Wristwatch":(145,151,156),"WaterBottle":(88,168,201),"FoodPacket":(204,172,95),"PersonCrouched":(167,108,172),"PersonSeated":(167,108,172),"PersonLying":(167,108,172),"ResidentCarrying":(95,165,193),"Crate":(153,105,61),"ResidentCrouched":(95,165,193),"ResidentSeated":(95,165,193),"ResidentLying":(95,165,193),"BookRaised":(174,67,52),"Chair":(133,95,65),"Resident":(95,165,193),"Person":(167,108,172),"Door":(158,103,59),"DoorOpen":(96,66,43),
+    colors={"Typewriter":(61,63,61),"Thermos":(180,100,64),GlassJug":(124,178,178),"GlassJugTilted":(124,178,178),"Glass":(181,213,218),"GallonJug":(219,211,183),"PersonJug":(167,108,172),"Stairs":(111,113,107),"Elevator":(148,150,147),"WaterDispenser":(120,158,181),**{a+b:c for a,c in (("Resident",(95,165,193)),("Person",(167,108,172))) for b in ("Eating","Drinking","Refilling")},"Wristwatch":(145,151,156),"WaterBottle":(88,168,201),"FoodPacket":(204,172,95),"PersonCrouched":(167,108,172),"PersonSeated":(167,108,172),"PersonLying":(167,108,172),"ResidentCarrying":(95,165,193),"Crate":(153,105,61),"ResidentCrouched":(95,165,193),"ResidentSeated":(95,165,193),"ResidentLying":(95,165,193),"BookRaised":(174,67,52),"Chair":(133,95,65),"Resident":(95,165,193),"Person":(167,108,172),"Door":(158,103,59),"DoorOpen":(96,66,43),
             "Book":(174,67,52),"Bed":(113,158,190),"Table":(143,105,70),"Computer":(86,144,112)}
     for name,rgb in colors.items():
         def pix(x,y):
@@ -54,6 +54,11 @@ def assets():
                 if 18<=u<25 and item_y<=v<item_y+8:return (204,172,95,255) if name.endswith("Eating") else (88,168,201,255)
                 if 16<=u<24 and item_y+6<=v<item_y+9:return (224,181,137,255)
                 if 6<=u<26 and 15<=v<28:return (*rgb,255)
+            elif name=="GlassJugTilted":
+                if 5<=u<8 and 12<=v<30 or 24<=u<27 and 12<=v<30 or 5<=u<27 and 26<=v<29:return (87,88,87,255)
+                # A distinct inclined glass silhouette supported by the same cradle.
+                if 6<=v<24 and 5+(v-6)//2<=u<18+(v-6)//2:return (153,205,205,235)
+                if 4<=v<8 and 8<=u<15:return (163,179,174,255)
             elif name=="GlassJug":
                 if 5<=u<8 and 12<=v<30 or 24<=u<27 and 12<=v<30 or 5<=u<27 and 26<=v<29:return (87,88,87,255)
                 if 9<=u<23 and 5<=v<24:return (153,205,205,235) if 12<=v else (192,223,222,220)

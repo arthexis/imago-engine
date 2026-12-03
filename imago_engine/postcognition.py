@@ -224,6 +224,10 @@ class Postcognition:
         minute=op["minute"]
         if type(minute) is not int or not -10**12<=minute<_clock(self.db):
             raise Invalid("postcognition requires a past minute")
+        from .period1967 import state as period_state
+        if period_state(self.db) and minute<540:
+            return {"op":"time.postcognition","subjects":sorted({owner,target}),"before":None,
+                    "after":{"status":"indeterminate","minute":minute},"policy":POLICY}
         result=self._known(target,minute)
         if result is None:
             anchor=self.db.execute("""SELECT * FROM time_gap_anchors

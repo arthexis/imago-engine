@@ -229,6 +229,12 @@ class Gameplay:
             id=identifier(intent["target"]);q,label=self._near(p,id);subjects.add(id)
             outcome["object"]={"id":id,"label":label["label"],"kind":self.w.entity(id)["kind"]}
             if self.w.entity(id)["kind"]=="door":outcome["object"]["open"]=known(self.w.entity(id),"space","traversable") is True
+        elif action=="pour_glass" and set(intent)=={"action","target"}:
+            from .period1967 import options,SOURCE
+            from .consumption import refill
+            if intent["target"]!=SOURCE or "pour_glass" not in options(self,actor,p,SOURCE):raise Invalid("glass or jug unavailable")
+            effect=refill(self,actor,p,"water.glass",revision)
+            outcome.update({"item":"water.glass","message":"You tilt the jug and fill the glass.","portions":effect["after"]["portions"]})
         elif action=="refill" and set(intent)=={"action","target"}:
             from .consumption import refill
             id=identifier(intent["target"]);effect=refill(self,actor,p,id,revision)

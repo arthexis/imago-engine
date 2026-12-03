@@ -1,6 +1,6 @@
 # RGSS3 contextual protocol. No eval, Marshal.load or executable wire data.
 class ImagoContextClient
-  VERBS=%w[open close traverse take read eat drink refill talk operate sit lie stand crouch under place_book posture inventory memories drop_auto visit_request visit_invite visit_fetch visit_refuse visit_return visit_dismiss]
+  VERBS=%w[open close traverse take read eat drink refill talk operate sit lie stand crouch under place_book posture inventory memories drop_auto pour_glass visit_request visit_invite visit_fetch visit_refuse visit_return visit_dismiss]
   attr_reader :state,:title,:message,:commands,:revision,:sequence,:target,:map_state,:word,:words,:focus,:overlay_dialogue,:resumed_dialogue,:carrying,:manipulation,:live,:supplies,:refills,:memories,:period,:last_verb
   def initialize(root,extended=false,audio=false,dialogues=false,multiple=false,overlay=false,carrying=false,manipulation=false,live=false,supplies=false,refills=false,memories=false,period=false)
     @period=period;memories=memories || period

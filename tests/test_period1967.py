@@ -59,6 +59,15 @@ class PeriodTest(unittest.TestCase):
         self.assertEqual(self.game.g.placement("neighbor.body")["frame"],"living")
         self.assertGreater(self.w.db.execute("SELECT portions FROM ordinary_consumables WHERE item=?",(JUG,)).fetchone()[0],0)
         self.until("departed")
+    def test_glass_and_water_conservation(self):
+        self.commit([place("sleeper.body","living",[2,2,0],[.6,.6,1.75],layer="inhabitants")])
+        self.act("pour_glass","water.dispenser")
+        self.assertEqual(self.w.db.execute("SELECT portions FROM ordinary_consumables WHERE item='water.glass'").fetchone()[0],1)
+        self.assertEqual(self.w.db.execute("SELECT units FROM ordinary_water_sources").fetchone()[0],71)
+        with self.assertRaises(Invalid):self.act("pour_glass","water.dispenser")
+        self.act("drink","water.glass")
+        self.act("pour_glass","water.dispenser")
+        self.assertEqual(self.w.db.execute("SELECT units FROM ordinary_water_sources").fetchone()[0],70)
     def test_cannot_answer_from_bedroom(self):
         self.until("knocking")
         with self.assertRaises(Invalid):self.act("visit_invite","door.entrance")

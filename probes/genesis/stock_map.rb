@@ -77,7 +77,8 @@ module ImagoApartment
           if shown
             nx,ny=@confirmed[32,2]
             event.moveto(nx,ny) if [event.x,event.y]!=[nx,ny]
-            graphic=period? ? "$ImagoGlassJug" : "$ImagoWaterDispenser"
+            tilt=period? && ((using_item? && @player_use==3) || (refills? && @confirmed[34]==3))
+            graphic=period? ? (tilt ? "$ImagoGlassJugTilted" : "$ImagoGlassJug") : "$ImagoWaterDispenser"
             event.set_graphic(graphic,0) unless event.character_name==graphic
           else
             event.set_graphic("",0) unless event.character_name.empty?
@@ -167,8 +168,8 @@ module ImagoApartment
       ImagoContext.event_targets=IMAGO_EVENTS
       ImagoContext.on_result=lambda do |target,revision|
         ok=project(client.map_state)
-        if ok && refills? && client.state=="message" && %w[eat drink refill].include?(client.last_verb) && @player_use_revision!=revision
-          @player_use_revision=revision;@player_use=%w[eat drink refill].index(client.last_verb)+1;@player_use_frames=40
+        if ok && refills? && client.state=="message" && %w[eat drink refill pour_glass].include?(client.last_verb) && @player_use_revision!=revision
+          @player_use_revision=revision;@player_use=client.last_verb=="pour_glass" ? 3 : %w[eat drink refill].index(client.last_verb)+1;@player_use_frames=40
         end
       end
       @client.sync_map

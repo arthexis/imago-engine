@@ -9,7 +9,7 @@ from imago_engine.interactions import Interactions
 from imago_engine.ontology import Invalid
 from imago_engine.projection import atomic_write,bounded_read
 
-REQUEST=re.compile(rb"IMAGOC1 ([0-9a-f]{32}) ([1-9][0-9]{0,5}) ([0-9]{1,9}) (look|menu|open|close|traverse|take|read|eat|drink|refill|talk|operate|sync|pulse|move|slide|sit|lie|stand|crouch|under|place_book|drop_auto|drop_held|visit_request|visit_invite|visit_fetch|visit_refuse|visit_return|visit_dismiss|memory_peek|memory_recall|dialogue_next|dialogue_observe|dialogue_thread|dialogue_interrupt) ([A-Za-z0-9][A-Za-z0-9_.:-]{0,127})\n")
+REQUEST=re.compile(rb"IMAGOC1 ([0-9a-f]{32}) ([1-9][0-9]{0,5}) ([0-9]{1,9}) (look|menu|open|close|traverse|take|read|eat|drink|refill|talk|operate|sync|pulse|move|slide|sit|lie|stand|crouch|under|place_book|drop_auto|drop_held|pour_glass|visit_request|visit_invite|visit_fetch|visit_refuse|visit_return|visit_dismiss|memory_peek|memory_recall|dialogue_next|dialogue_observe|dialogue_thread|dialogue_interrupt) ([A-Za-z0-9][A-Za-z0-9_.:-]{0,127})\n")
 MAX_RESPONSE=8192
 def hx(s):return s.encode("utf-8").hex()
 
@@ -37,7 +37,7 @@ class Bridge:
         if verb in ("eat","drink") and not self.supplies:return None
         if verb=="refill" and not self.refills:return None
         if verb in ("memory_peek","memory_recall") and not self.memories:return None
-        if verb.startswith("visit_") and not self.period:return None
+        if (verb.startswith("visit_") or verb=="pour_glass") and not self.period:return None
         dialogue_request=verb.startswith("dialogue_")
         if dialogue_request and not self.dialogues:return None
         if not dialogue_request:self.conversation=None
@@ -221,7 +221,7 @@ class Bridge:
                         with self.w.tx():
                             p=self.game._body(self.actor,self.context)
                             actions=options(self.game,self.actor,p,target)
-                        labels={"visit_request":"Answer the knock","visit_return":"Return the jug","visit_dismiss":"Say goodbye"}
+                        labels={"pour_glass":"Fill a glass","visit_request":"Answer the knock","visit_return":"Return the jug","visit_dismiss":"Say goodbye"}
                         lines.extend(a+" "+hx(labels[a]) for a in actions)
                     for cmd in result["commands"]:
                         if self.period and target=="stairs.exit" and cmd["intent"]["action"]=="traverse":continue

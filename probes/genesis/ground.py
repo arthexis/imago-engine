@@ -5,10 +5,8 @@ invented per-tile entities. Surface interaction is non-mutating tactile
 inspection, not a spell, mining, or a generic geometry write.
 """
 import re
-import math
 from imago_engine.ontology import Invalid
 from imago_engine.gameplay import known,bounds,gap_squared,REACH_MM
-from imago_engine.geometry import vector
 from probes.genesis.map_contract import snapshot,ROOMS,ADJACENT,OX,OY
 
 MATERIALS={

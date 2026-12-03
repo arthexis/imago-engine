@@ -29,6 +29,11 @@ def assets():
         tx,ty=x//32,y//32;u,v=x%32,y%32
         if ty==0 and tx==0:return (105+(v//8%2)*8,83,65,255)
         if ty==0 and tx==1:return (65+(u//8%2)*8,74,82,255)
+        if ty==0 and tx==2:
+            return (94,107,110,255) if u%16==0 or v%16==0 else (177,187,181,255)
+        if ty==0 and tx==3:
+            shade=113+((u*17+v*31)%13)-6
+            return (shade,shade+1,shade+3,255)
         return (0,0,0,0)
     yield "Graphics/Tilesets/ImagoFloor.png",png(256,512,tiles)
     def skin(x,y):
@@ -148,7 +153,7 @@ SceneManager.scene.main while SceneManager.scene
     actors[1].update({"@name":b"Resident","@character_name":b"$ImagoResident","@character_index":0,"@face_name":b""})
     tilesets=v.read_rvdata2(source/"Tilesets.rvdata2")
     t=copy.deepcopy(tilesets[3]);t.update({"@id":1,"@name":b"Imago","@tileset_names":[b"",b"",b"",b"",b"ImagoFloor",b"",b"",b"",b""]})
-    flags=[15]*8192;flags[0]=16;flags[1536]=0;flags[1537]=15
+    flags=[15]*8192;flags[0]=16;flags[1536]=0;flags[1537]=15;flags[1538]=0;flags[1539]=0
     t["@flags"]={"__class__":"Table","__dump__":struct.pack("<5I",1,8192,1,1,8192)+struct.pack("<8192H",*flags)}
     def event(i,id,x,y,sprite,through):
         def page(name,sw=None,hidden=False):
@@ -171,7 +176,7 @@ SceneManager.scene.main while SceneManager.scene
                 values=[0]*(WIDTH*HEIGHT*4)
                 for y in range(HEIGHT):
                     for x in range(WIDTH):
-                        values[x+y*WIDTH]=1536 if (x,y) in floor else 1537
+                        values[x+y*WIDTH]={"bedroom":1536,"living":1538,"landing":1539}[room] if (x,y) in floor else 1537
                 m.update({"@width":WIDTH,"@height":HEIGHT,"@tileset_id":1,"@display_name":room.title().encode(),
                     "@autoplay_bgm":False,"@autoplay_bgs":False,"@parallax_name":b"","@parallax_show":False,
                     "@encounter_list":[],"@scroll_type":0,"@disable_dashing":True,

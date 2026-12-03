@@ -11,9 +11,10 @@ from copy import deepcopy
 from .compiler import classify, _plan, Unresolved
 from .ontology import Invalid, identifier, new_aspects, property_value, validate_property
 from .world import Conflict, encode
+from .representation import verify_crack, ProjectionQueue
 
 PREVIEW = re.compile(r"[0-9a-f]{64}")
-PLANNER_VERSION = 1
+PLANNER_VERSION = 2
 
 def digest(value):
     return hashlib.sha256(encode(value).encode()).hexdigest()
@@ -46,6 +47,11 @@ def expected_state(before, imago, plan, revision):
         if ops != expected_ops:
             raise Conflict("scalar operation violates frame")
         entities[s]["aspects"]["matter"]["properties"][prop] = p
+        touched(entities[s],revision)
+    elif imago.capability == "crack_material":
+        # Verify the semantic frame independently of the sprite selection.
+        verify_crack(entities[s],plan)
+        entities[s]["aspects"]["matter"]["properties"]["condition"] = property_value("known","cracked","imago.proposal")
         touched(entities[s],revision)
     elif imago.capability == "redirect":
         entity = entities[s]
@@ -86,6 +92,7 @@ class Casting:
     def __init__(self,world,library=None):
         self.world=world
         self.library=library
+        self.projections=ProjectionQueue(world)
         world.db.execute("""CREATE TABLE IF NOT EXISTS imago_previews(
           id TEXT PRIMARY KEY, actor TEXT NOT NULL, body TEXT NOT NULL,
           committed_revision INTEGER REFERENCES events(revision)
@@ -141,8 +148,10 @@ class Casting:
                 event=w.db.execute("SELECT request_id,actor FROM events WHERE revision=?",(row["committed_revision"],)).fetchone()
                 if not event or (event["request_id"],event["actor"])!=(request,actor):
                     raise Conflict("receipt integrity failure")
+                projection=self.projections.for_revision(row["committed_revision"])
                 return {"status":"committed","revision":row["committed_revision"],"preview_id":preview_id,
-                        "duplicate":True,"manifestation":"not_integrated"}
+                        "duplicate":True,"manifestation":"pending_projection" if projection else "not_integrated",
+                        **({"projection":projection} if projection else {})}
             if body["version"]!=PLANNER_VERSION:
                 raise Conflict("planner changed; prepare a new preview")
             approved=body["plan"]
@@ -165,5 +174,10 @@ class Casting:
             receipt=w._commit_locked(request,actor,base,ops,fingerprint)
             if snapshot(w)!=expected or receipt["revision"]!=base+1 or w.revision!=base+1:
                 raise Conflict("postcondition or preservation invariant failed")
+            projection=None
+            if i.capability=="crack_material":
+                projection=self.projections.enqueue(receipt["revision"],i.subject,fresh["representation"],self.library)
             w.db.execute("UPDATE imago_previews SET committed_revision=? WHERE id=?",(receipt["revision"],preview_id))
-            return {**receipt,"status":"committed","preview_id":preview_id,"manifestation":"not_integrated"}
+            return {**receipt,"status":"committed","preview_id":preview_id,
+                    "manifestation":"pending_projection" if projection else "not_integrated",
+                    **({"projection":projection} if projection else {})}

@@ -51,7 +51,7 @@ FIELDS = {
     "fate": {"obligations": refs, "probability_bias": number},
     "forces": {"velocity": vector, "acceleration": vector, "applied_force": vector, "angular_velocity": vector},
     "life": {"alive": boolean, "organic_origin": string, "health": nonnegative, "hunger": nonnegative},
-    "matter": {"material": string, "mass": nonnegative, "integrity": nonnegative, "fracture_resistance": nonnegative, "hinge_resistance": nonnegative},
+    "matter": {"condition": lambda x: isinstance(x,str) and x in ("intact","cracked","broken"), "material": string, "mass": nonnegative, "integrity": nonnegative, "fracture_resistance": nonnegative, "hinge_resistance": nonnegative},
     "mind": {"sentient": boolean, "attention": string, "intent": string, "memories": refs},
     "prime": {"enchanted": boolean, "enchantments": refs},
     "space": {"position": vector, "orientation": vector, "dimensions": dimensions, "traversable": boolean},

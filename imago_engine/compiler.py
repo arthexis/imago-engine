@@ -7,6 +7,7 @@ from dataclasses import asdict, dataclass
 import re
 from .ontology import Classification, Invalid, FIELDS, DERIVED, identifier, property_value, validate_property
 from .world import encode
+from .representation import crack_plan
 
 NUMBER = r"(?:0|[1-9][0-9]{0,8})(?:\.[0-9]{1,6})?"
 TOKEN = r"[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}"
@@ -96,7 +97,7 @@ CAPABILITIES = {
     "redirect": ("weaving","relationship"),
     "instantiate_pattern": ("making","entity"),
     "brittleness_threshold": ("weaving","gap"),
-    "crack_material": ("fraying","gap"),
+    "crack_material": ("fraying","property+representation"),
     "impulse_simulation": ("ruling","gap"),
 }
 
@@ -116,7 +117,7 @@ def _plan(world, i, library=None):
     if i.capability=="brittleness_threshold":
         return gap("matter.fracture_threshold_model","interaction.break_by_hand")
     if i.capability=="crack_material":
-        return gap("matter.crack_condition_model","representation.damage_variant_selection")
+        return _result(i,**crack_plan(e,library))
     if i.capability=="impulse_simulation":
         return gap("forces.impulse_integration","matter.constraint_failure","space.motion_and_collision")
     if i.capability=="directed_scalar":

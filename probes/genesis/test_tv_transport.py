@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from websockets.asyncio.server import serve
 from websockets.asyncio.client import connect
+from websockets.exceptions import ConnectionClosed
 from imago_engine.world import World
 from imago_engine.genesis_fixture import playable_apartment_operations
 from probes.genesis.tv_broker import TVBroker
@@ -82,10 +83,12 @@ class TVTransport(unittest.IsolatedAsyncioTestCase):
                     self.assertTrue(broker.used)
                     # No second connection may inherit approved authority.
                     async with connect(url,ssl=ssl.create_default_context(cafile=str(cert)),server_hostname="localhost") as bad:
-                        await bad.send("IMAGOC-TV HELLO "+id)
+                        try:await bad.send("IMAGOC-TV HELLO "+id)
+                        except ConnectionClosed:pass
                         await asyncio.wait_for(bad.wait_closed(),5)
                     self.assertEqual(w.revision,5)
                 finally:
                     if proc and proc.returncode is None:proc.terminate();await asyncio.wait_for(proc.wait(),6)
+                    if broker.pending is not None:await until(lambda:broker.pending is None)
                     w.close()
 if __name__=="__main__":unittest.main()

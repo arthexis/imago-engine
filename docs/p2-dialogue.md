@@ -28,3 +28,15 @@ The native text window draws highlighted words literally, no RGSS escape
 evaluation. Audio feedback uses the existing cue catalog; no new music
 state. Actual stock runtime and physical controller acceptance remain
 separate from host and Ruby interface tests.
+
+## Discovery-first extension
+
+The production native window contains no button legends or tutorial prompts.
+Literal narrative highlights remain an in-world affordance, with a brighter
+underlined focus among multiple words. Directional left/right changes focus;
+Thread explores the focused word. Cup unwinds one frame at a time; Dagger
+interrupts the entire conversation. map5 adds ordered bounded WORDS lists
+and a checked ordinal target; map4 preserves its single-word contract.
+The host never transmits child text until requested. The stack is capped at
+four details and the reviewed fixture has a two-level association chain.
+No arbitrary query text, persistent memory grants, or hidden truth leakage.

@@ -56,6 +56,25 @@ class DialogueTest(unittest.TestCase):
         old=self.w.revision
         self.w.commit("away","operator",old,[place("sleeper.body","bedroom",[1,2,0],[.6,.6,1.75],layer="inhabitants")],role="operator")
         self.assertIn(b"error\n",self.send("dialogue_observe",base=old))
+    def test_multiple_associations_and_nested_return(self):
+        self.send("sync","map5",0)
+        self.assertIn(b"WORDS -",self.send("talk","neighbor.body"))
+        rev=self.w.revision
+        beat=self.send("dialogue_next")
+        self.assertIn(b"WORDS 737461697273 6e69676874",beat)
+        self.assertIn("You were".encode().hex().encode(),self.send("dialogue_thread","active.1"))
+        self.assertIn(b"WORDS 737461697273 6e69676874",self.send("dialogue_next"))
+        self.assertIn(b"WORDS 6c616e64696e67",self.send("dialogue_thread","active.0"))
+        self.assertIn("common passage".encode().hex().encode(),self.send("dialogue_thread","active.0"))
+        self.assertIn(b"WORDS 6c616e64696e67",self.send("dialogue_next"))
+        self.assertIn(b"WORDS 737461697273 6e69676874",self.send("dialogue_next"))
+        self.assertIn(b"ended\n",self.send("dialogue_interrupt"))
+        self.assertEqual(self.w.revision,rev)
+    def test_invalid_focus_is_not_a_query(self):
+        self.send("sync","map5",0)
+        self.send("talk","neighbor.body")
+        self.send("dialogue_next")
+        self.assertIn(b"error\n",self.send("dialogue_thread","active.3"))
     def test_old_protocol_still_returns_literal_greeting(self):
         self.send("sync","map3",0)
         self.assertIn(b"message\n",self.send("talk","neighbor.body"))

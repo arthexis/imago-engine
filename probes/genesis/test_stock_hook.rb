@@ -127,6 +127,19 @@ class StockHookTest < Minitest::Test
     assert_equal 2,@client.sequence
     assert_equal "waiting",@client.state
   end
+  def test_multiple_dialogue_focus
+    @client=ImagoContextClient.new(@dir,true,true,true,true)
+    @client.start("menu","neighbor.body")
+    respond(1,1,"menu","4e65696768626f72","talk 54616c6b","AUDIO domestic menu")
+    @client.poll;assert @client.choose(0)
+    respond(2,2,"dialogue","4e65696768626f72","537461697273206e69676874","WORDS 537461697273 6e69676874","AUDIO domestic talk")
+    @client.poll
+    assert_equal ["Stairs","night"],@client.words
+    assert @client.focus_word(1)
+    assert_equal 1,@client.focus
+    assert @client.dialogue_action(:expand)
+    assert_match(/dialogue_thread active\.1/,File.read(File.join(@dir,"request")))
+  end
   def test_dialogue_nested_decisions
     @client=ImagoContextClient.new(@dir,true,true,true)
     @client.start("menu","neighbor.body")

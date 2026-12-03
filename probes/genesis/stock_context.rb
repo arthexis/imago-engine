@@ -50,9 +50,9 @@ class Window_ImagoContextCommands < Window_Command
 end
 
 class Window_ImagoContextText < Window_Base
-  def initialize(title,message,word=nil)
+  def initialize(title,message,words=[],focus=0)
     super(0,Graphics.height-144,Graphics.width,144)
-    @word=word
+    @words=Array(words);@focus=focus
     # Literal text; do not invoke draw_text_ex escape processing.
     lines=[]
     message.split("\n").each do |paragraph|
@@ -78,14 +78,17 @@ class Window_ImagoContextText < Window_Base
     end
     count=[(contents.height-y)/line_height,1].max
     (@lines[@offset,count] || []).each do |line|
-      if @word
+      unless @words.empty?
         x=0
         # Literal segments only. Never interpret text as RGSS escape codes.
         line.scan(/\s+|\S+/).each do |part|
-          highlight=part.gsub(/\A[^A-Za-z0-9_]+|[^A-Za-z0-9_]+\z/,"")==@word
-          change_color(highlight ? Color.new(235,192,92) : normal_color)
+          token=part.gsub(/\A[^A-Za-z0-9_]+|[^A-Za-z0-9_]+\z/,"")
+          index=@words.index(token)
+          change_color(index.nil? ? normal_color : index==@focus ? Color.new(255,216,126) : Color.new(190,150,79))
           w=text_size(part).width
-          draw_text(x,y,w+4,line_height,part);x+=w
+          draw_text(x,y,w+4,line_height,part)
+          contents.fill_rect(x,y+line_height-2,w,1,Color.new(255,216,126)) if index==@focus && @words.size>1
+          x+=w
         end
         change_color(normal_color)
       else
@@ -93,6 +96,9 @@ class Window_ImagoContextText < Window_Base
       end
       y+=line_height
     end
+  end
+  def focus_word(index)
+    @focus=index;draw_page
   end
   def advance
     count=[(contents.height-(@title.empty? ? 0 : line_height))/line_height,1].max
@@ -122,7 +128,7 @@ class Scene_ImagoContext < Scene_MenuBase
       @commands.set_handler(:inspect,lambda{expand(true)})
       @commands.activate
     when "dialogue","detail"
-      @details=Window_ImagoContextText.new(@client.title,@client.message,@client.word)
+      @details=Window_ImagoContextText.new(@client.title,@client.message,@client.words,@client.focus)
     when "look","message","error"
       @details=Window_ImagoContextText.new(@client.title,@client.message)
       if %w[message error].include?(@client.state) && ImagoContext.on_result
@@ -150,8 +156,7 @@ class Scene_ImagoContext < Scene_MenuBase
     @preview=[i,inspect]
     @commands.deactivate
     explanation=ImagoControls.description(entry[0])
-    @details=Window_ImagoContextText.new(entry[1],explanation+"\n"+
-      (inspect ? "B: continue. A: cancel." : "B: continue with this choice. A: cancel interaction."))
+    @details=Window_ImagoContextText.new(entry[1],explanation)
   end
   def finish
     @preview=nil
@@ -184,6 +189,12 @@ class Scene_ImagoContext < Scene_MenuBase
     end
     if was_dialogue && %w[dialogue detail].include?(@client.state)
       decision=ImagoControls.decision
+      if decision.nil?
+        delta=Input.trigger?(Input::LEFT) ? -1 : Input.trigger?(Input::RIGHT) ? 1 : 0
+        if delta!=0 && @client.focus_word(delta)
+          @details.focus_word(@client.focus);Sound.play_cursor
+        end
+      end
       case decision
       when :cancel
         Sound.play_cancel;finish

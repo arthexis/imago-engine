@@ -7,10 +7,11 @@ module ImagoControls
   DAGGER=Input::C     # physical A: interrupt / cancel
   CUP=Input::B        # physical B: internal / continue
 
-  NAVIGATION=%w[posture inventory].freeze
+  NAVIGATION=%w[posture inventory memories].freeze
   DETAILS={
     "posture"=>"Choose how to position your body.",
     "inventory"=>"Review the objects you are carrying.",
+    "memories"=>"Review your memories.",
     "open"=>"Open this door if it is available.",
     "close"=>"Close this door if it is available.",
     "traverse"=>"Pass through the opening into the connected space.",
@@ -38,7 +39,7 @@ module ImagoControls
       return :continue if Input.trigger?(CUP)
       nil
     end
-    def navigates?(verb);NAVIGATION.include?(verb) || verb.start_with?("item:");end
+    def navigates?(verb);NAVIGATION.include?(verb) || verb.start_with?("item:") || verb.start_with?("memory:") || verb.start_with?("mempage:");end
     def description(verb);DETAILS[verb] || "Review the selected option.";end
   end
 end

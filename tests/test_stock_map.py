@@ -8,6 +8,39 @@ from probes.genesis.context_bridge import Bridge
 from probes.genesis.map_contract import floor_cells,OX,OY
 
 class StockMapTest(unittest.TestCase):
+    def test_map12_memories_peek_recall_and_isolation(self):
+        from imago_engine.thoughts import Thoughts
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);mail=root/"mail";mail.mkdir(mode=0o700);w=World(root/"world")
+            try:
+                w.commit("seed","operator",0,playable_apartment_operations(),role="operator")
+                ctx={"controller":"sleeper.npc","principal":None,"generation":1}
+                b=Bridge(w,mail,"sleeper.actor",ctx,native_map=True,clock=lambda:0.0)
+                n=0
+                def send(verb,target,base=None):
+                    nonlocal n
+                    n+=1
+                    return b.process(f"IMAGOC1 {b.runtime} {n} {w.revision if base is None else base} {verb} {target}\n".encode())
+                send("sync","map12",0)
+                self.assertIn(b"memories ",send("menu","inner",0))
+                menu=send("menu","memories",0)
+                self.assertIn(b"memory:1 ",menu)
+                self.assertNotIn(b"536c656570",menu)
+                old=w.revision
+                preview=send("memory_peek","memory.1")
+                self.assertIn(b"look\n",preview)
+                self.assertEqual(w.revision,old)
+                before=Thoughts(w).recent("sleeper.actor",context=ctx,role="adapter")
+                self.assertIn(b"message\n",send("memory_recall","memory.1"))
+                after=Thoughts(w).recent("sleeper.actor",context=ctx,role="adapter")
+                self.assertEqual(after[0]["subject"],before[1]["subject"])
+                self.assertEqual(len(after),len(before))
+                self.assertEqual(w.revision,old+1)
+                self.assertIn(b"error\n",send("memory_recall","memory.1",old))
+                self.assertEqual(w.revision,old+1)
+                send("menu","memories",0)
+                self.assertIn(b"error\n",send("memory_recall","memory.99"))
+            finally:w.close()
     def test_map11_refill_projection(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);mail=root/"mail";mail.mkdir(mode=0o700);w=World(root/"world")

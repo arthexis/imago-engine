@@ -93,6 +93,21 @@ class StockHookTest < Minitest::Test
   def respond(seq,rev,kind,*lines)
     File.write(File.join(@dir,"response"),"IMAGOC1 #{@runtime} #{seq} #{rev} #{kind}\n"+lines.join("\n")+"\n")
   end
+  def test_map12_memory_navigation
+    @client=ImagoContextClient.new(@dir,true,true,true,true,true,true,true,true,true,true,true)
+    @client.start("menu","inner")
+    respond(1,3,"menu","496e6e6572","memories 4d656d6f72696573","AUDIO domestic menu")
+    @client.poll;assert @client.choose(0)
+    assert_match(/menu memories/,File.read(File.join(@dir,"request")))
+    respond(2,3,"menu","4d656d6f72696573","memory:0 596f","memory:1 537461697273","AUDIO domestic menu")
+    @client.poll;assert @client.memory_select(1,true)
+    assert_match(/memory_peek memory.1/,File.read(File.join(@dir,"request")))
+    respond(3,3,"look","537461697273","53746570732e","AUDIO domestic look")
+    @client.poll;assert @client.return_memories
+    respond(4,3,"menu","4d656d6f72696573","memory:0 596f","memory:1 537461697273","AUDIO domestic menu")
+    @client.poll;assert @client.choose(1)
+    assert_match(/memory_recall memory.1/,File.read(File.join(@dir,"request")))
+  end
   def test_map11_refill_projection
     @client=ImagoContextClient.new(@dir,true,true,true,true,true,true,true,true,true,true)
     @client.sync_map

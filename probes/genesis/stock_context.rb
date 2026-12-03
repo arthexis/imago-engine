@@ -202,6 +202,9 @@ class Scene_ImagoContext < Scene_MenuBase
     return unless i && i>=0
     entry=@client.commands[i]
     return finish unless entry
+    if @client.memory_menu?
+      Sound.play_ok;@client.memory_select(i,inspect);refresh;return
+    end
     if !inspect && ImagoControls.navigates?(entry[0])
       Sound.play_ok;choose(i);return
     end
@@ -277,9 +280,14 @@ class Scene_ImagoContext < Scene_MenuBase
       when :cancel
         Sound.play_cancel;finish
       when :continue
-        Sound.play_ok;finish unless @details.advance
+        Sound.play_ok
+        unless @details.advance
+          @client.return_memories ? refresh : finish
+        end
       when :expand
-        if @client.state=="look"
+        if @client.return_memories
+          refresh
+        elsif @client.state=="look"
           target=@client.target=="inventory" ? "inner" : @client.target
           if @client.cancel
             @client.start("menu",target);refresh

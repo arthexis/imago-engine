@@ -1,8 +1,9 @@
 # RGSS3 contextual protocol. No eval, Marshal.load or executable wire data.
 class ImagoContextClient
-  VERBS=%w[open close traverse take read eat drink refill talk operate sit lie stand crouch under place_book posture inventory drop_auto]
-  attr_reader :state,:title,:message,:commands,:revision,:sequence,:target,:map_state,:word,:words,:focus,:overlay_dialogue,:resumed_dialogue,:carrying,:manipulation,:live,:supplies,:refills,:last_verb
-  def initialize(root,extended=false,audio=false,dialogues=false,multiple=false,overlay=false,carrying=false,manipulation=false,live=false,supplies=false,refills=false)
+  VERBS=%w[open close traverse take read eat drink refill talk operate sit lie stand crouch under place_book posture inventory memories drop_auto]
+  attr_reader :state,:title,:message,:commands,:revision,:sequence,:target,:map_state,:word,:words,:focus,:overlay_dialogue,:resumed_dialogue,:carrying,:manipulation,:live,:supplies,:refills,:memories,:last_verb
+  def initialize(root,extended=false,audio=false,dialogues=false,multiple=false,overlay=false,carrying=false,manipulation=false,live=false,supplies=false,refills=false,memories=false)
+    @memories=memories;refills=refills || memories
     @refills=refills;supplies=supplies || refills
     @supplies=supplies;live=live || supplies
     @live=live;manipulation=manipulation || live
@@ -29,11 +30,11 @@ class ImagoContextClient
   end
   def sync_map
     return false unless @state=="idle"
-    @target=@refills ? "map11" : @supplies ? "map10" : @live ? "map9" : @manipulation ? "map8" : @carrying ? "map7" : @overlay_dialogue ? "map6" : @multiple ? "map5" : @dialogues ? "map4" : @audio ? "map3" : @extended ? "map2" : "map";send_request("sync",0)
+    @target=@memories ? "map12" : @refills ? "map11" : @supplies ? "map10" : @live ? "map9" : @manipulation ? "map8" : @carrying ? "map7" : @overlay_dialogue ? "map6" : @multiple ? "map5" : @dialogues ? "map4" : @audio ? "map3" : @extended ? "map2" : "map";send_request("sync",0)
   end
   def pulse
     return false unless @live && @state=="idle"
-    @target=@refills ? "map11" : @supplies ? "map10" : "map9";send_request("pulse",@revision)
+    @target=@memories ? "map12" : @refills ? "map11" : @supplies ? "map10" : "map9";send_request("pulse",@revision)
   end
   def move_map(direction)
     return false unless @state=="idle" && %w[up down left right].include?(direction)
@@ -47,9 +48,32 @@ class ImagoContextClient
     return false unless @carrying && @state=="idle"
     @target="self";send_request("drop_held",@revision)
   end
+  def memory_menu?
+    @memories && @state=="menu" && /\Amemories(?:\.[0-9]{1,6})?\z/.match(@target)
+  end
+  def memory_select(index,inspect=false)
+    return false unless memory_menu? && index.is_a?(Integer) && index>=0 && index<@commands.size
+    verb=@commands[index][0]
+    if /\Amemory:[0-9]{1,2}\z/.match(verb)
+      @target="memory."+verb.split(":")[1]
+      return send_request(inspect ? "memory_peek" : "memory_recall",@revision)
+    elsif /\Amempage:[0-9]{1,6}\z/.match(verb)
+      @target="memories."+verb.split(":")[1]
+      return send_request("menu",0)
+    end
+    false
+  end
+  def return_memories
+    return false unless @memories && %w[look message].include?(@state) && %w[memory_peek memory_recall].include?(@last_verb)
+    @target="memories";send_request("menu",0)
+  end
   def choose(index)
     return false unless @state=="menu" && index.is_a?(Integer) && index>=0 && index<@commands.size
+    return memory_select(index) if memory_menu?
     verb=@commands[index][0]
+    if @memories && @target=="inner" && verb=="memories"
+      @target="memories";return send_request("menu",0)
+    end
     if @carrying && @target=="inventory" && verb.start_with?("item:")
       @target=verb[5..-1];return send_request("menu",0)
     end
@@ -223,12 +247,13 @@ class ImagoContextClient
       raise "bad look" unless lines.size==2
       title=decode(lines[0],320);message=decode(lines[1],2304)
     when "menu"
-      raise "bad menu" unless lines.size>=1 && lines.size<=(@carrying && @target=="inventory" ? 17 : 8)
+      raise "bad menu" unless lines.size>=1 && lines.size<=(@memories && /\Amemories(?:\.[0-9]{1,6})?\z/.match(@target) ? 15 : @carrying && @target=="inventory" ? 17 : 8)
       title=decode(lines.shift,320)
       lines.each do |line|
         verb,hex=line.split(" ",2)
         item=@carrying && @target=="inventory" && /\Aitem:[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}\z/.match(verb || "")
-        raise "bad command" unless (VERBS.include?(verb) || item) && !commands.any?{|c|c[0]==verb}
+        memory=@memories && /\Amemories(?:\.[0-9]{1,6})?\z/.match(@target) && /\A(?:memory:[0-9]{1,2}|mempage:[0-9]{1,6})\z/.match(verb || "")
+        raise "bad command" unless (VERBS.include?(verb) || item || memory) && !commands.any?{|c|c[0]==verb}
         commands << [verb,decode(hex,80)]
       end
     else

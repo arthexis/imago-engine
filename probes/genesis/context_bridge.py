@@ -9,7 +9,7 @@ from imago_engine.interactions import Interactions
 from imago_engine.ontology import Invalid
 from imago_engine.projection import atomic_write,bounded_read
 
-REQUEST=re.compile(rb"IMAGOC1 ([0-9a-f]{32}) ([1-9][0-9]{0,5}) ([0-9]{1,9}) (look|menu|open|close|traverse|take|read|eat|drink|refill|talk|operate|sync|pulse|move|slide|sit|lie|stand|crouch|under|place_book|drop_auto|drop_held|dialogue_next|dialogue_observe|dialogue_thread|dialogue_interrupt) ([A-Za-z0-9][A-Za-z0-9_.:-]{0,127})\n")
+REQUEST=re.compile(rb"IMAGOC1 ([0-9a-f]{32}) ([1-9][0-9]{0,5}) ([0-9]{1,9}) (look|menu|open|close|traverse|take|read|eat|drink|refill|talk|operate|sync|pulse|move|slide|sit|lie|stand|crouch|under|place_book|drop_auto|drop_held|memory_peek|memory_recall|dialogue_next|dialogue_observe|dialogue_thread|dialogue_interrupt) ([A-Za-z0-9][A-Za-z0-9_.:-]{0,127})\n")
 MAX_RESPONSE=8192
 def hx(s):return s.encode("utf-8").hex()
 
@@ -19,7 +19,7 @@ class Bridge:
         self.root=Path(root).resolve(strict=True)
         if not self.root.is_dir() or self.root.stat().st_uid!=os.getuid() or self.root.stat().st_mode&0o077:raise Invalid("private mailbox required")
         self.actor=actor;self.context=dict(context);self.runtime=secrets.token_hex(16);self.native_map=native_map
-        self.sequence=0;self.last=None;self.response=None;self.extended=False;self.audio=False;self.dialogues=False;self.multiple=False;self.overlay=False;self.carrying=False;self.manipulation=False;self.live=False;self.supplies=False;self.refills=False;self.conversation=None
+        self.sequence=0;self.last=None;self.response=None;self.extended=False;self.audio=False;self.dialogues=False;self.multiple=False;self.overlay=False;self.carrying=False;self.manipulation=False;self.live=False;self.supplies=False;self.refills=False;self.memories=False;self.memory_page=None;self.conversation=None
         self.clock=clock;self.minute_seconds=minute_seconds;self.last_tick=None
         atomic_write(self.root/"runtime",(self.runtime+"\n").encode())
     def process(self,data):
@@ -36,6 +36,7 @@ class Bridge:
         if verb=="pulse" and not self.live:return None
         if verb in ("eat","drink") and not self.supplies:return None
         if verb=="refill" and not self.refills:return None
+        if verb in ("memory_peek","memory_recall") and not self.memories:return None
         dialogue_request=verb.startswith("dialogue_")
         if dialogue_request and not self.dialogues:return None
         if not dialogue_request:self.conversation=None
@@ -54,43 +55,45 @@ class Bridge:
             elif verb in ("sync","pulse","move","drop_held","slide"):
                 from probes.genesis.map_contract import snapshot,move_intent,wire
                 if verb=="sync":
-                    if target not in ("map","map2","map3","map4","map5","map6","map7","map8","map9","map10","map11"):raise Invalid("invalid sync target")
-                    if self.refills and target!="map11":raise Invalid("cannot downgrade refill session")
-                    if self.supplies and target not in ("map10","map11"):raise Invalid("cannot downgrade supplies session")
-                    if self.live and target not in ("map9","map10","map11"):raise Invalid("cannot downgrade live session")
-                    if self.manipulation and target not in ("map8","map9","map10","map11"):raise Invalid("cannot downgrade manipulation session")
-                    if self.carrying and target not in ("map7","map8","map9","map10","map11"):raise Invalid("cannot downgrade carrying session")
-                    if self.overlay and target not in ("map6","map7","map8","map9","map10","map11"):raise Invalid("cannot downgrade overlay dialogue session")
-                    if self.multiple and target not in ("map5","map6","map7","map8","map9","map10","map11"):raise Invalid("cannot downgrade nested dialogue session")
-                    if self.dialogues and target not in ("map4","map5","map6","map7","map8","map9","map10","map11"):raise Invalid("cannot downgrade dialogue session")
-                    if self.audio and target not in ("map3","map4","map5","map6","map7","map8","map9","map10","map11"):raise Invalid("cannot downgrade audio session")
-                    if target in ("map2","map3","map4","map5","map6","map7","map8","map9","map10","map11"):self.extended=True
+                    if target not in ("map","map2","map3","map4","map5","map6","map7","map8","map9","map10","map11","map12"):raise Invalid("invalid sync target")
+                    if self.memories and target!="map12":raise Invalid("cannot downgrade memories session")
+                    if self.refills and target not in ("map11","map12"):raise Invalid("cannot downgrade refill session")
+                    if self.supplies and target not in ("map10","map11","map12"):raise Invalid("cannot downgrade supplies session")
+                    if self.live and target not in ("map9","map10","map11","map12"):raise Invalid("cannot downgrade live session")
+                    if self.manipulation and target not in ("map8","map9","map10","map11","map12"):raise Invalid("cannot downgrade manipulation session")
+                    if self.carrying and target not in ("map7","map8","map9","map10","map11","map12"):raise Invalid("cannot downgrade carrying session")
+                    if self.overlay and target not in ("map6","map7","map8","map9","map10","map11","map12"):raise Invalid("cannot downgrade overlay dialogue session")
+                    if self.multiple and target not in ("map5","map6","map7","map8","map9","map10","map11","map12"):raise Invalid("cannot downgrade nested dialogue session")
+                    if self.dialogues and target not in ("map4","map5","map6","map7","map8","map9","map10","map11","map12"):raise Invalid("cannot downgrade dialogue session")
+                    if self.audio and target not in ("map3","map4","map5","map6","map7","map8","map9","map10","map11","map12"):raise Invalid("cannot downgrade audio session")
+                    if target in ("map2","map3","map4","map5","map6","map7","map8","map9","map10","map11","map12"):self.extended=True
                     elif self.extended:raise Invalid("cannot downgrade native session")
-                    if target in ("map3","map4","map5","map6","map7","map8","map9","map10","map11"):self.audio=True
-                    if target in ("map4","map5","map6","map7","map8","map9","map10","map11"):self.dialogues=True
-                    if target in ("map5","map6","map7","map8","map9","map10","map11"):self.multiple=True
-                    if target in ("map6","map7","map8","map9","map10","map11"):self.overlay=True
-                    if target in ("map7","map8","map9","map10","map11"):self.carrying=True
-                    if target in ("map8","map9","map10","map11"):self.manipulation=True
-                    if target in ("map10","map11"):
+                    if target in ("map3","map4","map5","map6","map7","map8","map9","map10","map11","map12"):self.audio=True
+                    if target in ("map4","map5","map6","map7","map8","map9","map10","map11","map12"):self.dialogues=True
+                    if target in ("map5","map6","map7","map8","map9","map10","map11","map12"):self.multiple=True
+                    if target in ("map6","map7","map8","map9","map10","map11","map12"):self.overlay=True
+                    if target in ("map7","map8","map9","map10","map11","map12"):self.carrying=True
+                    if target in ("map8","map9","map10","map11","map12"):self.manipulation=True
+                    if target in ("map10","map11","map12"):
                         from imago_engine.consumption import live_items
                         if not self.supplies and not self.w.db.execute("SELECT 1 FROM entities WHERE id='wristwatch'").fetchone():
                             if self.actor!="sleeper.actor":raise Invalid("unsupported demo inventory")
                             self.w.commit("supplies."+self.runtime,"operator",self.w.revision,live_items(self.game,self.actor,self.context),role="operator")
                         self.supplies=True
-                    if target=="map11":
+                    if target in ("map11","map12"):
                         from imago_engine.consumption import live_refills
                         if not self.refills and not self.w.db.execute("SELECT 1 FROM entities WHERE id='water.dispenser'").fetchone():
                             self.w.commit("refills."+self.runtime,"operator",self.w.revision,live_refills(self.game),role="operator")
                         self.refills=True
-                    if target in ("map9","map10","map11"):
+                    if target=="map12":self.memories=True
+                    if target in ("map9","map10","map11","map12"):
                         from imago_engine.simulation import Simulation
                         if not self.live:
                             if not Simulation(self.w).enabled():
                                 self.w.commit("live."+self.runtime,"operator",self.w.revision,[{"op":"simulation.enable"}],role="operator")
                             self.live=True;self.last_tick=self.clock()
                 elif verb=="pulse":
-                    if target!=("map11" if self.refills else "map10" if self.supplies else "map9"):raise Invalid("invalid live pulse")
+                    if target!=("map12" if self.memories else "map11" if self.refills else "map10" if self.supplies else "map9"):raise Invalid("invalid live pulse")
                     now=self.clock()
                     if now-self.last_tick>=self.minute_seconds:
                         from imago_engine.simulation import Simulation
@@ -120,6 +123,29 @@ class Bridge:
                 names=[v["label"] for v in result["visible"]]
                 text="Underneath: "+(", ".join(names) if names else "Nothing visible.")
                 kind="look";revision=result["revision"];lines=[hx("Underneath"),hx(text)]
+            elif verb in ("memory_peek","memory_recall"):
+                from imago_engine.thoughts import Thoughts
+                thoughts=Thoughts(self.w)
+                with self.w.tx():
+                    page=self.memory_page
+                    if not page or base!=page[0] or base!=self.w.revision or not re.fullmatch(r"memory\.[0-9]{1,2}",target):raise Invalid("stale memory selection")
+                    index=int(target.split(".")[1])
+                    if not 0<=index<len(page[1]):raise Invalid("unknown memory selection")
+                    subject=page[1][index]
+                    if verb=="memory_recall":
+                        receipt=thoughts.record_locked(self.runtime+"."+str(seq),self.actor,self.context,base,subject)
+                        thought=receipt["thought"];revision=receipt["revision"]
+                    else:
+                        thought=thoughts.known_locked(self.actor,self.context,subject);revision=self.w.revision
+                text=thought["text"] or "No further details come to mind."
+                if verb=="memory_peek":
+                    kind="look";lines=[hx(thought["label"]),hx(text)]
+                else:
+                    kind="message";lines=[hx(thought["label"]+"\n"+text)]
+                    from probes.genesis.map_contract import snapshot,wire
+                    s=snapshot(self.game,self.actor,self.context,extended=self.extended,carrying=self.carrying,manipulation=self.manipulation,live=self.live,supplies=self.supplies,refills=self.refills)
+                    if s["revision"]!=revision:raise Invalid("memory projection changed")
+                    lines.append(wire(s));self.memory_page=None
             elif verb=="look" and target=="inventory" and self.extended:
                 with self.w.tx():
                     self.game._body(self.actor,self.context)
@@ -136,6 +162,23 @@ class Bridge:
                     with self.w.tx():
                         self.game._body(self.actor,self.context);revision=self.w.revision
                     kind="menu";lines=[hx("Inner menu"),"posture "+hx("Posture"),"inventory "+hx("Inventory")]
+                    if self.memories:lines.append("memories "+hx("Memories"))
+                elif self.memories and (target=="memories" or re.fullmatch(r"memories\.[0-9]{1,6}",target)):
+                    from imago_engine.thoughts import Thoughts
+                    offset=0 if target=="memories" else int(target.split(".")[1])
+                    if offset%12:raise Invalid("invalid memory page")
+                    with self.w.tx():
+                        thoughts=Thoughts(self.w);mind=thoughts._mind(self.actor,self.context)
+                        entries=thoughts._ranked(mind,thoughts._depth(self.actor),13,offset)
+                        revision=self.w.revision
+                    if offset and not entries:raise Invalid("empty memory page")
+                    self.memory_page=(revision,[e["subject"] for e in entries[:12]])
+                    kind="menu";lines=[hx("Memories")]
+                    for i,e in enumerate(entries[:12]):
+                        label=e["label"].encode("utf-8")[:80].decode("utf-8",errors="ignore")
+                        lines.append("memory:"+str(i)+" "+hx(label))
+                    if offset:lines.append("mempage:"+str(offset-12)+" "+hx("Previous"))
+                    if len(entries)>12:lines.append("mempage:"+str(offset+12)+" "+hx("Next"))
                 elif target=="inventory" and self.carrying:
                     with self.w.tx():
                         self.game._body(self.actor,self.context)

@@ -14,6 +14,7 @@ ACTION_CUES = {
     "talk": "talk", "operate": "computer", "sit": "fabric",
     "lie": "fabric", "stand": "fabric", "crouch": "fabric",
     "move": "step", "slide": "step", "look": "look", "under": "look", "menu": "menu",
+    "memory_peek": "look", "memory_recall": "menu",
     "dialogue_next": "none", "dialogue_observe": "look",
     "dialogue_thread": "menu", "dialogue_interrupt": "none",
 }

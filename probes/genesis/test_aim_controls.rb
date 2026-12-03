@@ -28,6 +28,11 @@ class AimTest < Minitest::Test
     Input::Controller.raw_axes=[0.1,0];ImagoAim.sample
     assert_equal 0,ImagoAim.held
     assert_equal "right.here",ImagoAim.selection(Player.new(6))
+    Input::Controller.raw_axes=[0.8,0.6];ImagoAim.sample
+    assert_equal 3,ImagoAim.held
+    assert_equal "downright.aim",ImagoAim.selection(Player.new(6))
+    assert_equal "ray369.aim",ImagoAim.selection(Player.new(6),true)
+    Input::Controller.raw_axes=[0,0];ImagoAim.sample
     Input::Controller.dpad=:DPAD_UP
     assert_equal 8,ImagoAim.movement
   end

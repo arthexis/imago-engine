@@ -139,11 +139,11 @@ class StockHookTest < Minitest::Test
     Input.key=Input::X
     Scene_Map.new.update_scene
     assert_equal "survey",ImagoContext.pending_mode
-    assert_equal "right.here",ImagoContext.pending_target
-    @client.start("survey","right.here")
-    respond(4,2,"look","446f6f72","44697374616e6365","SEEN door.bedroom 3")
+    assert_equal "ray0.here",ImagoContext.pending_target
+    @client.start("survey","ray0.here")
+    respond(4,2,"look","446f6f72","44697374616e6365","SEENM door.bedroom 2300")
     @client.poll
-    assert_equal({:id=>"door.bedroom",:tiles=>3,:revision=>2},@client.last_observation)
+    assert_equal({:id=>"door.bedroom",:distance_mm=>2300,:revision=>2},@client.last_observation)
   ensure
     Object.send(:remove_const,:ImagoAim) if defined?(ImagoAim)
     Input.send(:remove_const,:Controller) if Input.const_defined?(:Controller)

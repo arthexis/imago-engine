@@ -128,8 +128,8 @@ class Scene_Map
     if defined?(ImagoAim)
       return if $game_player.moving? || $game_map.interpreter.running? || $game_message.busy? || $game_player.transfer?
       ImagoAim.sample
-      $game_player.set_direction(ImagoAim.held) if ImagoAim.held.to_i>0
-      target=ImagoAim.selection($game_player)
+      ImagoAim.face($game_player)
+      target=ImagoAim.selection($game_player,mode=="look")
       mode=mode=="look" ? "survey" : "tilemenu"
     else
       target=ImagoContext.facing_target

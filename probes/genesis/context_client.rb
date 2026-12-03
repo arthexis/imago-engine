@@ -60,7 +60,11 @@ class ImagoContextClient
     return unless m && m[1]==@runtime && m[2].to_i==@sequence
     rev=m[3].to_i;kind=m[4];return if rev<@revision
     title="";message="";commands=[];map=nil;seen=nil;selected=nil
-    if kind=="look" && lines.last && lines.last.start_with?("SEEN ")
+    if kind=="look" && lines.last && lines.last.start_with?("SEENM ")
+      m=/\ASEENM ([A-Za-z0-9][A-Za-z0-9_.:-]{0,127}) ([0-9]{1,5})\z/.match(lines.pop)
+      raise "bad metric observation" unless m && m[2].to_i<=22000
+      seen={:id=>m[1],:distance_mm=>m[2].to_i,:revision=>rev}
+    elsif kind=="look" && lines.last && lines.last.start_with?("SEEN ")
       m=/\ASEEN ([A-Za-z0-9][A-Za-z0-9_.:-]{0,127}) ([0-9]{1,2})\z/.match(lines.pop)
       raise "bad observation" unless m && m[2].to_i<=17
       seen={:id=>m[1],:tiles=>m[2].to_i,:revision=>rev}

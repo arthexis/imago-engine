@@ -44,16 +44,21 @@ def assets():
     yield "Graphics/System/IconSet.png",png(384,384,lambda x,y:(0,0,0,0))
     colors={"Resident":(95,165,193),"Person":(167,108,172),"Door":(158,103,59),"DoorOpen":(96,66,43),
             "Book":(174,67,52),"Bed":(113,158,190),"Table":(143,105,70),"Computer":(86,144,112)}
+    colors["ResidentDiagonal"]=colors["Resident"]
     for name,rgb in colors.items():
         def pix(x,y):
             u,v=x%32,y%32
-            if name in ("Resident","Person"):
+            if name in ("Resident","Person","ResidentDiagonal"):
                 # RGSS rows are down, left, right, up; columns are walking phases.
                 row=y//32;phase=x//32
+                diagonal=name=="ResidentDiagonal"
+                if diagonal:
+                    # Four rows: SW, SE, NW, NE; offset face and shoulder.
+                    u+=2 if row in (0,2) else -2
                 skin=(224,181,137,255);hair=(62,43,37,255);eye=(24,30,38,255)
                 if 9<=u<23 and 3<=v<15:
-                    if row==3 or v<6:return hair
-                    if v in (9,10) and ((row==0 and u in (12,19)) or (row==1 and u==10) or (row==2 and u==21)):return eye
+                    if (row==3 if not diagonal else row in (2,3)) or v<6:return hair
+                    if v in (9,10) and ((not diagonal and ((row==0 and u in (12,19)) or (row==1 and u==10) or (row==2 and u==21))) or (diagonal and ((row==0 and u==12) or (row==1 and u==19)))):return eye
                     if row==1 and u>=19 or row==2 and u<=12:return hair
                     return skin
                 if 6<=u<26 and 15<=v<25:
@@ -66,6 +71,11 @@ def assets():
                 if 10<=u<=14 and 25<=v<30+stride:return (42,51,72,255)
                 if 18<=u<=22 and 25<=v<32-stride:return (42,51,72,255)
                 # Small yellow directional chevron, part of the sprite itself.
+                if diagonal:
+                    # Corner marker independent of face, easily seen on TV.
+                    corner=[(4,29),(27,29),(4,2),(27,2)][row]
+                    if abs(x%32-corner[0])+abs(v-corner[1])<=2:return (255,213,80,255)
+                    return (0,0,0,0)
                 if row==0 and v==31 and 15<=u<=17:return (255,213,80,255)
                 if row==1 and u==2 and 14<=v<=17:return (255,213,80,255)
                 if row==2 and u==29 and 14<=v<=17:return (255,213,80,255)

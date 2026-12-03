@@ -50,9 +50,15 @@ class Bridge:
                         if "condition" in obj:text+="\nIt looks "+obj["condition"]+"."
                     else:title="Look";text=reason
                     if distance is not None:
-                        text+="\nHere (0 tiles)." if distance==0 else "\nDistance: %d tile%s (~%d m)."%(distance,"" if distance==1 else "s",distance)
+                        if distance==0:text+="\nRight here."
+                        else:
+                            # Approximate natural-language metric distance.
+                            n=max(0.1,round(distance,1)) if distance<1 else int(distance+0.5)
+                            text+="\nAbout %s meter%s away."%(n,"" if n==1 else "s")
                     lines=[hx(title),hx(text)]
-                    if obj:lines.append("SEEN %s %d"%(obj["id"],distance))
+                    if obj:
+                        if target.startswith("ray"):lines.append("SEENM %s %d"%(obj["id"],round(distance*1000)))
+                        else:lines.append("SEEN %s %d"%(obj["id"],distance))
                 else:
                     kind="menu"
                     if obj:

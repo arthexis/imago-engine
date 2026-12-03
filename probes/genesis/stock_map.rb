@@ -78,7 +78,7 @@ class Game_Player
     if defined?(ImagoAim)
       ImagoAim.sample
       if ImagoAim.held.to_i>0
-        set_direction(ImagoAim.held)
+        ImagoAim.face(self)
         return
       end
       # Context commands win over simultaneous walking.
@@ -87,7 +87,10 @@ class Game_Player
     else
       d=Input.dir4
     end
-    ImagoApartment.step(self,d) if d>0
+    if d>0
+      ImagoAim.walking if defined?(ImagoAim)
+      ImagoApartment.step(self,d)
+    end
   end
 end
 class Scene_Map

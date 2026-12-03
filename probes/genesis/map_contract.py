@@ -1,4 +1,6 @@
 """Reviewed native apartment projection. Fixed fixture, not arbitrary world export."""
+import math
+import re
 from imago_engine.geometry import Geometry,vector,add,overlaps
 from imago_engine.traversal import Traversal
 from imago_engine.gameplay import known
@@ -16,6 +18,7 @@ EVENTS={
 }
 DOORS=("door.bedroom","door.entrance")
 MOVES={"up":(0,-1),"down":(0,1),"left":(-1,0),"right":(1,0)}
+ADJACENT={**MOVES,"upleft":(-1,-1),"upright":(1,-1),"downleft":(-1,1),"downright":(1,1)}
 def snapshot(game,actor,context):
     with game.w.tx():
         p=game._body(actor,context);room=p["frame"]
@@ -68,9 +71,15 @@ def select_tile(game,actor,context,selection,*,survey):
     """
     try:direction,mode=selection.split(".")
     except ValueError:raise Invalid("invalid directional selection") from None
-    if direction not in MOVES or mode not in ("here","aim"):raise Invalid("invalid directional selection")
+    if mode not in ("here","aim"):raise Invalid("invalid directional selection")
+    if direction.startswith("ray"):
+        if not survey or not re.fullmatch(r"ray(?:0|[1-9][0-9]{0,3})",direction):raise Invalid("invalid sight bearing")
+        bearing=int(direction[3:])
+        if bearing>=3600:raise Invalid("invalid sight bearing")
+        return survey_ray(game,actor,context,bearing,here=mode=="here")
+    if direction not in ADJACENT:raise Invalid("invalid directional selection")
     s=snapshot(game,actor,context);room=next(k for k,v in ROOMS.items() if v[0]==s["map"])
-    dx,dy=MOVES[direction];x,y=s["x"]-OX,s["y"]-OY
+    dx,dy=ADJACENT[direction];x,y=s["x"]-OX,s["y"]-OY
     start=1 if mode=="aim" else 0
     stop=max(WIDTH,HEIGHT) if survey else start+1
     _,w,h=ROOMS[room]
@@ -95,3 +104,78 @@ def select_tile(game,actor,context,selection,*,survey):
                       (distance>0 and (xx+OX,yy+OY) not in floor)):
             return s["revision"],None,distance,"A wall or other obstruction blocks your view."
     return s["revision"],None,None,"Nothing of interest." if survey else "Nothing to interact with."
+
+
+def ray_interval(origin,direction,box):
+    """Planar ray/AABB slab interval in metres; inclusive face hit."""
+    lo,hi=0.0,float("inf")
+    for p,d,a,b in zip(origin,direction,*box):
+        if abs(d)<1e-12:
+            if not a<=p<=b:return None
+            continue
+        t1,t2=sorted(((a-p)/d,(b-p)/d))
+        lo=max(lo,t1);hi=min(hi,t2)
+        if hi<lo:return None
+    return lo,hi
+
+def survey_ray(game,actor,context,bearing,*,here):
+    """Continuous top-down sightline in the fixed native room projection.
+
+    The visible room is the screen, no cross-map disclosure. Candidate
+    footprints are canonical physical AABBs, not sprite rectangles. Solid
+    foreground geometry blocks even if not registered for presentation.
+    """
+    from imago_engine.interactions import Interactions
+    s=snapshot(game,actor,context);rev=s["revision"]
+    room=next(k for k,v in ROOMS.items() if v[0]==s["map"])
+    x,y=s["x"]-OX,s["y"]-OY;_,w,h=ROOMS[room]
+    events={id:(ex,ey) for id,ex,ey,_,__ in EVENTS[room] if id!="book" or s["book"]}
+    if here:
+        ids=[id for id,cell in events.items() if cell==(x,y)]
+        if len(ids)>1:return rev,None,0,"Several objects are there."
+        if ids:
+            try:result=Interactions(game).look(actor,ids[0],context=context,role="adapter")
+            except Invalid:return rev,None,0,"You cannot see anything clearly there."
+            if result["revision"]!=rev:raise Invalid("selection changed")
+            return rev,result["object"],0,None
+    with game.w.tx():
+        if game.w.revision!=rev:raise Invalid("selection changed")
+        p=game._body(actor,context)
+        origin=tuple((a+b)/2 for a,b in zip(p["bounds"][0][:2],p["bounds"][1][:2]))
+        angle=math.radians(bearing/10)
+        direction=(math.cos(angle),math.sin(angle))
+        boundary=ray_interval(origin,direction,((0,0),(w,h)))
+        if not boundary:return rev,None,None,"Nothing of interest."
+        limit=min(boundary[1],math.hypot(WIDTH,HEIGHT))
+        rows=list(game.db.execute("""SELECT * FROM spatial_placements
+            WHERE frame=? AND plane='physical' AND layer<>'overhead' AND entity<>?
+            ORDER BY entity LIMIT 129""",(room,p["entity"])))
+        if len(rows)>128:raise Invalid("sightline budget exceeded")
+        hits=[];same_tile={id for id,cell in events.items() if cell==(x,y)}
+        for row in rows:
+            id=row["entity"];q=game.g._placement(row)
+            if not row["solid"] and id not in events:continue
+            # Open door leaves a selectable frame but no opaque blocker.
+            opened=game.w.entity(id)["kind"]=="door" and known(game.w.entity(id),"space","traversable") is True
+            interval=ray_interval(origin,direction,(q["bounds"][0][:2],q["bounds"][1][:2]))
+            if interval is None or interval[0]>limit+1e-9:continue
+            selectable=id in events and id not in same_tile
+            if selectable or (row["solid"] and not opened):
+                hits.append((interval[0],0 if not selectable else 1,id if selectable else None))
+        # Reverse-side door is a reviewed projection at the room boundary.
+        # Do not expose the remote room or look through its portal.
+        for id,(ex,ey) in events.items():
+            if id not in DOORS or ex!=-1:continue
+            interval=ray_interval(origin,direction,((0,ey),(0,ey+1)))
+            if interval and interval[0]<=limit+1e-9:hits.append((interval[0],1,id))
+        hits.sort(key=lambda hit:(hit[0],hit[1],hit[2] or ""))
+        if not hits:return rev,None,limit,"A wall or other obstruction blocks your view."
+        distance,_,id=hits[0]
+        if id is None:return rev,None,distance,"A wall or other obstruction blocks your view."
+        # Equal-distance candidates are ambiguous, never arbitrarily ordered.
+        if len(hits)>1 and abs(hits[1][0]-distance)<1e-9:
+            return rev,None,distance,"Several objects overlap your view."
+    try:result=Interactions(game).look(actor,id,context=context,role="adapter")
+    except Invalid:return rev,None,distance,"You cannot see anything clearly there."
+    if result["revision"]!=rev:raise Invalid("selection changed")
+    return rev,result["object"],distance,None

@@ -77,8 +77,14 @@ class Bridge:
                             try:Surfaces(self.game).candidate(self.actor,self.game._body(self.actor,self.context),"book",target)
                             except Invalid:pass
                             else:lines.append("place_book "+hx("Place book"))
+                        # Standing must remain reachable even while facing furniture.
+                        options=Postures(self.game).options(self.actor,context=self.context,role="adapter")
+                        if {"action":"stand"} in options["intents"]:
+                            lines.append("stand "+hx("Stand up"))
             else:
                 intent={"action":verb,"target":target}
+                if verb in ("sit","lie") and target!={"sit":"chair","lie":"bed"}[verb]:
+                    raise Invalid("unsupported native furniture anchor")
                 if verb in ("stand","crouch"):
                     if target!="self":raise Invalid("invalid posture target")
                     intent={"action":verb}

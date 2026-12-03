@@ -12,7 +12,7 @@ WIDTH,HEIGHT=17,13
 EVENTS={
     "bedroom":[("door.bedroom",4,2,"Door",True),("book",2,2,"Book",True),("bed",1,1,"Bed",True)],
     "living":[("door.bedroom",-1,2,"Door",True),("door.entrance",5,2,"Door",True),
-              ("neighbor.body",2,3,"Person",False),("table",1,1,"Table",True),("terminal",4,3,"Computer",True),("book",1,1,"Book",True)],
+              ("neighbor.body",2,3,"Person",False),("table",1,1,"Table",True),("terminal",4,3,"Computer",True),("book",1,1,"Book",True),("chair",3,1,"Chair",True)],
     "landing":[("door.entrance",-1,2,"Door",True),("book",1,1,"Book",True)],
 }
 DOORS=("door.bedroom","door.entrance")
@@ -26,7 +26,14 @@ def snapshot(game,actor,context,*,extended=False):
         if room not in ROOMS or (posture in ("standing","crouched") and p["position"][2]!=0):raise Invalid("unsupported native map placement")
         x,y,z=vector(p["position"])
         if posture in ("standing","crouched") and (x%1000 or y%1000):raise Invalid("native fixture requires grid-aligned actor")
-        mid,w,h=ROOMS[room];x//=1000;y//=1000
+        mid,w,h=ROOMS[room]
+        if posture in ("seated","lying"):
+            from imago_engine.postures import Postures
+            support=Postures(game).state(p)["support"]
+            anchors=[(ex,ey) for eid,ex,ey,_,_ in EVENTS[room] if eid==support]
+            if len(anchors)!=1:raise Invalid("unsupported native posture anchor")
+            x,y=anchors[0]
+        else:x//=1000;y//=1000
         if not 0<=x<w or not 0<=y<h:raise Invalid("native position outside room")
         flags=[]
         for id in DOORS:

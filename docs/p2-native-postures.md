@@ -21,3 +21,10 @@ restored. This is a bounded fixture, not generic dynamic entity projection:
 the current sprites are original placeholders, depth is approximate and only
 the book and reviewed furniture are supported. No licensed donor content
 is added. Host and Ruby interface tests do not prove physical TV acceptance.
+
+The fixture includes a chair; supported postures project to the mapped furniture
+anchor rather than truncating metric body coordinates. Table graphics distinguish
+top and legs; when crouched, the table event uses foreground priority. A raised
+book uses a separate graphic and foreground priority. This is coarse tile depth,
+not pixel-accurate occlusion. Standing is also offered in a contextual menu when
+possible. Legacy map clients retain their original six-field response.

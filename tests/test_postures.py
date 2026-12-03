@@ -60,12 +60,12 @@ class PostureTest(unittest.TestCase):
         self.assertEqual(self.p()["dimensions"],[.6,.6,1.75])
         self.assertEqual(self.p()["position"],[2.4,.7,0])
     def test_sitting_and_blocked_exit(self):
-        self.commit("chair",[create("chair","furniture"),
-            place("chair","bedroom",[2.4,2.8,0],[.7,.7,.45]),
-            {"op":"ordinary.present","id":"chair","label":"Chair","portable":False},
-            {"op":"ordinary.surface","id":"chair","profile":"seat"},
+        self.commit("test.chair",[create("test.chair","furniture"),
+            place("test.chair","bedroom",[2.4,2.8,0],[.7,.7,.45]),
+            {"op":"ordinary.present","id":"test.chair","label":"Chair","portable":False},
+            {"op":"ordinary.surface","id":"test.chair","profile":"seat"},
             place("sleeper.body","bedroom",[2.4,2,0],[.6,.6,1.75],layer="inhabitants")])
-        self.act("sit","sit",target="chair")
+        self.act("sit","sit",target="test.chair")
         self.assertEqual(self.state()["stance"],"seated")
         self.assertEqual(self.p()["position"][2],.45)
         self.commit("obstruction",[create("block","object"),
@@ -73,7 +73,7 @@ class PostureTest(unittest.TestCase):
         rev=self.w.revision
         with self.assertRaises(Invalid):self.act("stand","stand")
         self.assertEqual(self.w.revision,rev)
-        self.assertEqual(self.state()["support"],"chair")
+        self.assertEqual(self.state()["support"],"test.chair")
     def test_look_under_respects_visibility_and_authority(self):
         self.commit("approach",[place("sleeper.body","living",[2.4,.7,0],[.6,.6,1.75],layer="inhabitants"),
             create("coin","object"),place("coin","living",[1.6,.9,0],[.08,.08,.02],solid=False,size=5),

@@ -28,7 +28,9 @@ class ImagoContextClient
   end
   def choose(index)
     return false unless @state=="menu" && index.is_a?(Integer) && index>=0 && index<@commands.size
-    send_request(@commands[index][0],@revision)
+    verb=@commands[index][0]
+    @target="self" if %w[stand crouch].include?(verb)
+    send_request(verb,@revision)
   end
   def cancel
     # An uncertain mutating action cannot be cancelled or repeated with a

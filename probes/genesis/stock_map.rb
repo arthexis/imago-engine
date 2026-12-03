@@ -9,16 +9,23 @@ module ImagoApartment
     def apply_graphics
       return unless extended? && $game_map.map_id==@confirmed[0]
       names=%w[Resident ResidentCrouched ResidentSeated ResidentLying]
-      $game_player.set_graphic("$Imago"+names[@confirmed[6]],0)
+      graphic="$Imago"+names[@confirmed[6]]
+      $game_player.set_graphic(graphic,0) unless $game_player.character_name==graphic
       $game_map.events.each_value do |event|
         id=IMAGO_EVENTS[[$game_map.map_id,event.id]]
         if id=="book"
           shown=@confirmed[7]==$game_map.map_id && @confirmed[5]==1
           event.instance_variable_set(:@imago_hidden,!shown)
           if shown
-            event.moveto(@confirmed[8],@confirmed[9])
-            event.set_graphic(@confirmed[10]==1 ? "$ImagoBookRaised" : "$ImagoBook",0)
+            event.moveto(@confirmed[8],@confirmed[9]) if [event.x,event.y]!=@confirmed[8,2]
+            graphic=@confirmed[10]==1 ? "$ImagoBookRaised" : "$ImagoBook"
+            event.set_graphic(graphic,0) unless event.character_name==graphic
+            event.priority_type=@confirmed[10]==1 ? 2 : 1
+          else
+            event.set_graphic("",0) unless event.character_name.empty?
           end
+        elsif id=="table"
+          event.priority_type=crouched? ? 2 : 1
         end
       end
     end

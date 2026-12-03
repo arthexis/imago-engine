@@ -33,6 +33,7 @@ class Game_Player
   def transfer?;!!@transfer;end
   def passable?(x,y,d);@allowed;end
   def set_graphic(name,index);@graphic=name;end
+  def character_name;@graphic || "";end
   def set_direction(d);@direction=d;end
   def move_straight(d)
     @moved+=1

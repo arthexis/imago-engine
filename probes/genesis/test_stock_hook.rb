@@ -92,6 +92,28 @@ class StockHookTest < Minitest::Test
   def respond(seq,rev,kind,*lines)
     File.write(File.join(@dir,"response"),"IMAGOC1 #{@runtime} #{seq} #{rev} #{kind}\n"+lines.join("\n")+"\n")
   end
+  def test_map7_inventory_and_release
+    @client=ImagoContextClient.new(@dir,true,true,true,true,true,true)
+    ImagoApartment.install(@client)
+    respond(1,1,"map","MAP 1 6 5 0 0 1 0 1 7 5 0 0 3 6 6","AUDIO restful none")
+    @client.poll
+    assert_equal 15,@client.map_state.size
+    @client.cancel
+    @client.start("menu","inner")
+    respond(2,1,"menu","496e6e6572","inventory 496e76656e746f7279","AUDIO restful menu")
+    @client.poll;assert @client.choose(0)
+    assert_match(/menu inventory/,File.read(File.join(@dir,"request")))
+    respond(3,1,"menu","496e76656e746f7279","item:book 426f6f6b","AUDIO restful menu")
+    @client.poll;assert @client.choose(0)
+    assert_match(/menu book/,File.read(File.join(@dir,"request")))
+    respond(4,1,"menu","426f6f6b","drop_auto 44726f70","AUDIO restful menu")
+    @client.poll;assert @client.choose(0)
+    assert_match(/drop_auto book/,File.read(File.join(@dir,"request")))
+    respond(5,2,"message","44726f707065642e","MAP 1 6 5 0 0 1 0 1 7 5 0 1 0 0 0","AUDIO restful place")
+    @client.poll;@client.cancel
+    assert @client.drop_hand
+    assert_match(/drop_held self/,File.read(File.join(@dir,"request")))
+  end
   def test_polarity_and_inner_navigation
     assert_equal Input::C,ImagoControls::DAGGER
     assert_equal Input::B,ImagoControls::CUP

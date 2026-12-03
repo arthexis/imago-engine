@@ -45,10 +45,11 @@ def drop_candidate(game,p,id,q,pos):
     if visible["truncated"] or any(v["entity"]!=id for v in visible["items"]):
         raise Invalid("drop position occupied")
 
-def nearby_drop(game,p,id,q):
+def nearby_drop(game,p,id,q,*,grid_only=False):
     old=vector(p["position"])
     # Deterministic adjacent cells; never overlap the body or teleport the item.
-    for dx,dy in ((0,1000),(1000,0),(-1000,0),(0,-1000),(0,700),(700,0),(-700,0),(0,-700)):
+    offsets=((0,1000),(1000,0),(-1000,0),(0,-1000),(0,700),(700,0),(-700,0),(0,-700))
+    for dx,dy in (offsets[:4] if grid_only else offsets):
         pos=(old[0]+dx,old[1]+dy,old[2])
         try:drop_candidate(game,p,id,q,pos)
         except Invalid:continue

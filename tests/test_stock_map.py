@@ -8,6 +8,30 @@ from probes.genesis.context_bridge import Bridge
 from probes.genesis.map_contract import floor_cells,OX,OY
 
 class StockMapTest(unittest.TestCase):
+    def test_map7_inventory_and_hand_load(self):
+        from imago_engine.genesis_fixture import place
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);mail=root/"mail";mail.mkdir(mode=0o700);w=World(root/"world")
+            try:
+                w.commit("seed","operator",0,playable_apartment_operations(),role="operator")
+                ctx={"controller":"sleeper.npc","principal":None,"generation":1}
+                b=Bridge(w,mail,"sleeper.actor",ctx,native_map=True)
+                n=0
+                def send(verb,target,base=None):
+                    nonlocal n
+                    n+=1
+                    return b.process(f"IMAGOC1 {b.runtime} {n} {w.revision if base is None else base} {verb} {target}\n".encode())
+                self.assertIn(b"0 3 6 6\n",send("sync","map7",0))
+                self.assertIn(b"message\n",send("take","book"))
+                self.assertIn(b"item:book ",send("menu","inventory"))
+                self.assertIn(b"drop_auto ",send("menu","book"))
+                self.assertIn(b"message\n",send("drop_auto","book"))
+                w.commit("approach","operator",w.revision,[place("sleeper.body","landing",[1,2,0],[.6,.6,1.75],layer="inhabitants")],role="operator")
+                self.assertIn(b"1 0 0 0\n",send("take","crate"))
+                self.assertIn(b"1 0 0 0\n",send("move","down"))
+                self.assertIn(b"0 3 ",send("drop_held","self"))
+                self.assertIsNotNone(Gameplay(w).g.placement("crate"))
+            finally:w.close()
     def test_native_map_bridge(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);mail=root/"mail";mail.mkdir(mode=0o700);w=World(root/"world")

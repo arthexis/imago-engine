@@ -63,7 +63,12 @@ class Bridge:
                     if target=="map7":self.carrying=True
                 elif verb=="drop_held":
                     if target!="self":raise Invalid("invalid hand release")
-                    self.game.execute(self.runtime+"."+str(seq),self.actor,base,{"action":"drop_held"},context=self.context,role="adapter")
+                    from imago_engine.carrying import held,nearby_drop
+                    with self.w.tx():
+                        p=self.game._body(self.actor,self.context);load=held(self.game.db,self.actor)
+                        if not load:raise Invalid("nothing held")
+                        position=nearby_drop(self.game,p,load[0],load[1],grid_only=True)
+                    self.game.execute(self.runtime+"."+str(seq),self.actor,base,{"action":"drop","target":load[0],"position":position},context=self.context,role="adapter")
                 else:
                     intent=move_intent(self.game,self.actor,self.context,target)
                     self.game.execute(self.runtime+"."+str(seq),self.actor,base,intent,context=self.context,role="adapter")
@@ -131,6 +136,15 @@ class Bridge:
                 if verb=="take" and self.native_map and target not in (("book","crate") if self.carrying else ("book",)):raise Invalid("unsupported native item")
                 if verb=="drop_auto" and target not in ("book","crate"):raise Invalid("unsupported native item")
                 intent={"action":verb,"target":target}
+                if verb=="drop_auto":
+                    import json
+                    from imago_engine.carrying import nearby_drop
+                    with self.w.tx():
+                        p=self.game._body(self.actor,self.context)
+                        row=self.game.db.execute("SELECT placement FROM ordinary_carried WHERE actor=? AND item=?",(self.actor,target)).fetchone()
+                        if not row:raise Invalid("item not carried")
+                        position=nearby_drop(self.game,p,target,json.loads(row[0]),grid_only=True)
+                    intent={"action":"drop","target":target,"position":position}
                 if verb in ("sit","lie") and target!={"sit":"chair","lie":"bed"}[verb]:
                     raise Invalid("unsupported native furniture anchor")
                 if verb in ("stand","crouch"):

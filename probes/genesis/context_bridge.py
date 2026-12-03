@@ -8,7 +8,7 @@ from imago_engine.interactions import Interactions
 from imago_engine.ontology import Invalid
 from imago_engine.projection import atomic_write,bounded_read
 
-REQUEST=re.compile(rb"IMAGOC1 ([0-9a-f]{32}) ([1-9][0-9]{0,5}) ([0-9]{1,9}) (look|menu|open|close|traverse|take|read|talk|operate|sync|move|sit|lie|stand|crouch|under|place_book) ([A-Za-z0-9][A-Za-z0-9_.:-]{0,127})\n")
+REQUEST=re.compile(rb"IMAGOC1 ([0-9a-f]{32}) ([1-9][0-9]{0,5}) ([0-9]{1,9}) (look|menu|open|close|traverse|take|read|talk|operate|sync|move|sit|lie|stand|crouch|under|place_book|dialogue_next|dialogue_observe|dialogue_thread|dialogue_interrupt) ([A-Za-z0-9][A-Za-z0-9_.:-]{0,127})\n")
 MAX_RESPONSE=8192
 def hx(s):return s.encode("utf-8").hex()
 
@@ -18,7 +18,7 @@ class Bridge:
         self.root=Path(root).resolve(strict=True)
         if not self.root.is_dir() or self.root.stat().st_uid!=os.getuid() or self.root.stat().st_mode&0o077:raise Invalid("private mailbox required")
         self.actor=actor;self.context=dict(context);self.runtime=secrets.token_hex(16);self.native_map=native_map
-        self.sequence=0;self.last=None;self.response=None;self.extended=False;self.audio=False
+        self.sequence=0;self.last=None;self.response=None;self.extended=False;self.audio=False;self.dialogues=False;self.conversation=None
         atomic_write(self.root/"runtime",(self.runtime+"\n").encode())
     def process(self,data):
         if not isinstance(data,bytes) or len(data)>320:return None
@@ -29,16 +29,27 @@ class Bridge:
         if seq!=self.sequence+1:return None
         if verb in ("sync","move") and not self.native_map:return None
         if verb in ("sit","lie","stand","crouch","under","place_book") and not self.extended:return None
+        dialogue_request=verb.startswith("dialogue_")
+        if dialogue_request and not self.dialogues:return None
+        if not dialogue_request:self.conversation=None
         kind="message";lines=[];failed=False
         try:
-            if verb in ("sync","move"):
+            if dialogue_request:
+                if target!="active" or self.conversation is None:raise Invalid("no active dialogue")
+                response=self.conversation.step(verb,base)
+                revision=self.conversation.revision;kind=response["kind"]
+                lines=self._dialogue_lines(response)
+                if kind=="ended":self.conversation=None
+            elif verb in ("sync","move"):
                 from probes.genesis.map_contract import snapshot,move_intent,wire
                 if verb=="sync":
-                    if target not in ("map","map2","map3"):raise Invalid("invalid sync target")
-                    if self.audio and target!="map3":raise Invalid("cannot downgrade audio session")
-                    if target in ("map2","map3"):self.extended=True
+                    if target not in ("map","map2","map3","map4"):raise Invalid("invalid sync target")
+                    if self.dialogues and target!="map4":raise Invalid("cannot downgrade dialogue session")
+                    if self.audio and target not in ("map3","map4"):raise Invalid("cannot downgrade audio session")
+                    if target in ("map2","map3","map4"):self.extended=True
                     elif self.extended:raise Invalid("cannot downgrade native session")
-                    if target=="map3":self.audio=True
+                    if target in ("map3","map4"):self.audio=True
+                    if target=="map4":self.dialogues=True
                 else:
                     intent=move_intent(self.game,self.actor,self.context,target)
                     self.game.execute(self.runtime+"."+str(seq),self.actor,base,intent,context=self.context,role="adapter")
@@ -114,7 +125,14 @@ class Bridge:
                     s=snapshot(self.game,self.actor,self.context,extended=self.extended)
                     if s["revision"]!=revision:raise Invalid("native projection changed")
                     lines.append(wire(s))
+                if self.dialogues and verb=="talk" and target=="neighbor.body":
+                    from imago_engine.dialogue import Dialogue
+                    with self.w.tx():
+                        if self.w.revision!=revision:raise Invalid("conversation revision changed")
+                        self.conversation=Dialogue(self.game,self.actor,self.context,target,revision,text)
+                        kind="dialogue";lines=self._dialogue_lines(self.conversation.current())
         except Invalid:
+            self.conversation=None
             revision=self.w.revision;kind="error";lines=[hx("That action is unavailable. Try again.")]
             if self.native_map:
                 from probes.genesis.map_contract import snapshot,wire
@@ -137,6 +155,12 @@ class Bridge:
         if len(response)>MAX_RESPONSE:raise Invalid("context response too large")
         self.sequence,self.last,self.response=seq,data,response
         return response
+    @staticmethod
+    def _dialogue_lines(response):
+        if response["kind"]=="ended":return [hx(response["text"])]
+        lines=[hx(response["title"]),hx(response["text"])]
+        if response["kind"]=="dialogue":lines.append("WORD "+(hx(response["word"]) if response["word"] else "-"))
+        return lines
     def poll(self):
         try:data=bounded_read(self.root/"request",320)
         except (FileNotFoundError,Invalid):return

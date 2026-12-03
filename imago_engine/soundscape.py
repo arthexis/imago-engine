@@ -14,6 +14,8 @@ ACTION_CUES = {
     "talk": "talk", "operate": "computer", "sit": "fabric",
     "lie": "fabric", "stand": "fabric", "crouch": "fabric",
     "move": "step", "look": "look", "under": "look", "menu": "menu",
+    "dialogue_next": "none", "dialogue_observe": "look",
+    "dialogue_thread": "menu", "dialogue_interrupt": "none",
 }
 UI_CUES = ("cursor", "confirm", "cancel", "error")
 CUES = frozenset(ACTION_CUES.values()) | frozenset(UI_CUES) | {"none"}

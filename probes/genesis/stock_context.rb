@@ -50,8 +50,9 @@ class Window_ImagoContextCommands < Window_Command
 end
 
 class Window_ImagoContextText < Window_Base
-  def initialize(title,message)
+  def initialize(title,message,word=nil)
     super(0,Graphics.height-144,Graphics.width,144)
+    @word=word
     # Literal text; do not invoke draw_text_ex escape processing.
     lines=[]
     message.split("\n").each do |paragraph|
@@ -76,7 +77,22 @@ class Window_ImagoContextText < Window_Base
       draw_text(0,y,contents.width,line_height,@title);y+=line_height
     end
     count=[(contents.height-y)/line_height,1].max
-    (@lines[@offset,count] || []).each{|line|draw_text(0,y,contents.width,line_height,line);y+=line_height}
+    (@lines[@offset,count] || []).each do |line|
+      if @word
+        x=0
+        # Literal segments only. Never interpret text as RGSS escape codes.
+        line.scan(/\s+|\S+/).each do |part|
+          highlight=part.gsub(/\A[^A-Za-z0-9_]+|[^A-Za-z0-9_]+\z/,"")==@word
+          change_color(highlight ? Color.new(235,192,92) : normal_color)
+          w=text_size(part).width
+          draw_text(x,y,w+4,line_height,part);x+=w
+        end
+        change_color(normal_color)
+      else
+        draw_text(0,y,contents.width,line_height,line)
+      end
+      y+=line_height
+    end
   end
   def advance
     count=[(contents.height-(@title.empty? ? 0 : line_height))/line_height,1].max
@@ -105,6 +121,8 @@ class Scene_ImagoContext < Scene_MenuBase
       @commands.set_handler(:expand,lambda{expand(false)})
       @commands.set_handler(:inspect,lambda{expand(true)})
       @commands.activate
+    when "dialogue","detail"
+      @details=Window_ImagoContextText.new(@client.title,@client.message,@client.word)
     when "look","message","error"
       @details=Window_ImagoContextText.new(@client.title,@client.message)
       if %w[message error].include?(@client.state) && ImagoContext.on_result
@@ -137,6 +155,10 @@ class Scene_ImagoContext < Scene_MenuBase
   end
   def finish
     @preview=nil
+    if %w[dialogue detail].include?(@client.state)
+      @exit_requested=true
+      @client.dialogue_action(:cancel);refresh;return
+    end
     if @client.cancel
       return_scene
     else
@@ -147,18 +169,35 @@ class Scene_ImagoContext < Scene_MenuBase
   def update
     was_preview=!!@preview
     was_text=%w[look message error].include?(@client.state)
+    was_dialogue=%w[dialogue detail].include?(@client.state)
     super
     if %w[waiting uncertain].include?(@client.state) && ImagoControls.decision==:cancel
       @exit_requested=true
     end
     @client.poll
     if @client.state!=@last
+      return finish if @client.state=="ended"
       refresh
       # Refresh reconciles confirmed projection before an interrupted exit.
       return finish if @exit_requested && !%w[waiting uncertain].include?(@client.state)
       return
     end
-    if was_preview && @preview
+    if was_dialogue && %w[dialogue detail].include?(@client.state)
+      decision=ImagoControls.decision
+      case decision
+      when :cancel
+        Sound.play_cancel;finish
+      when :continue
+        Sound.play_ok
+        if !@details.advance
+          @client.dialogue_action(:continue);refresh
+        end
+      when :inspect,:expand
+        if @client.dialogue_action(decision)
+          Sound.play_ok;refresh
+        end
+      end
+    elsif was_preview && @preview
       case ImagoControls.decision
       when :cancel
         Sound.play_cancel;finish

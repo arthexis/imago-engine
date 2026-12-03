@@ -127,6 +127,27 @@ class StockHookTest < Minitest::Test
     assert_equal 2,@client.sequence
     assert_equal "waiting",@client.state
   end
+  def test_dialogue_nested_decisions
+    @client=ImagoContextClient.new(@dir,true,true,true)
+    @client.start("menu","neighbor.body")
+    respond(1,1,"menu","4e65696768626f72","talk 54616c6b","AUDIO domestic menu")
+    @client.poll;assert @client.choose(0)
+    respond(2,2,"dialogue","4e65696768626f72","5374616972733f","WORD 537461697273","AUDIO domestic talk")
+    @client.poll
+    assert_equal "Stairs",@client.word
+    assert @client.dialogue_action(:expand)
+    assert_match(/dialogue_thread active/,File.read(File.join(@dir,"request")))
+    respond(3,2,"detail","537461697273","4120636c75652e","AUDIO domestic menu")
+    @client.poll;assert_equal "detail",@client.state
+    refute @client.dialogue_action(:expand)
+    assert @client.dialogue_action(:continue)
+    assert_match(/dialogue_next active/,File.read(File.join(@dir,"request")))
+    respond(4,2,"dialogue","4e65696768626f72","5374616972733f","WORD 537461697273","AUDIO domestic none")
+    @client.poll;assert_equal "dialogue",@client.state
+    assert @client.dialogue_action(:cancel)
+    respond(5,2,"ended","446f6e652e","AUDIO domestic none")
+    @client.poll;assert_equal "ended",@client.state
+  end
   def test_audio_receipts_and_unchanged_music
     $game_map.events={}
     Audio.calls=[]

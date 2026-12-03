@@ -1,10 +1,11 @@
 # RGSS3 contextual protocol. No eval, Marshal.load or executable wire data.
 class ImagoContextClient
   VERBS=%w[open close traverse take read talk operate sit lie stand crouch under place_book posture inventory]
-  attr_reader :state,:title,:message,:commands,:revision,:sequence,:target,:map_state
-  def initialize(root,extended=false,audio=false)
-    @extended=extended || audio
-    @audio=audio
+  attr_reader :state,:title,:message,:commands,:revision,:sequence,:target,:map_state,:word
+  def initialize(root,extended=false,audio=false,dialogues=false)
+    @extended=extended || audio || dialogues
+    @audio=audio || dialogues
+    @dialogues=dialogues;@word=nil
     ImagoAudio.reset if @audio
     @root=root
     @runtime=File.open(File.join(root,"runtime"),"rb"){|f|f.read(34)}
@@ -22,7 +23,7 @@ class ImagoContextClient
   end
   def sync_map
     return false unless @state=="idle"
-    @target=@audio ? "map3" : @extended ? "map2" : "map";send_request("sync",0)
+    @target=@dialogues ? "map4" : @audio ? "map3" : @extended ? "map2" : "map";send_request("sync",0)
   end
   def move_map(direction)
     return false unless @state=="idle" && %w[up down left right].include?(direction)
@@ -39,11 +40,20 @@ class ImagoContextClient
     @target="self" if %w[stand crouch].include?(verb)
     send_request(verb,@revision)
   end
+  def dialogue_action(decision)
+    return false unless @dialogues && %w[dialogue detail].include?(@state)
+    verb={:cancel=>"dialogue_interrupt",:continue=>"dialogue_next",
+          :inspect=>"dialogue_observe",:expand=>"dialogue_thread"}[decision]
+    return false unless verb
+    return false if @state=="detail" && ![:cancel,:continue].include?(decision)
+    return false if decision==:expand && !@word
+    @target="active";send_request(verb,@revision)
+  end
   def cancel
     # An uncertain mutating action cannot be cancelled or repeated with a
     # different sequence. Closing an ordinary result/menu is local only.
     return false if @state=="waiting" || @state=="uncertain"
-    @state="idle";@commands=[];@message="";@title="";true
+    @state="idle";@commands=[];@message="";@title="";@word=nil;true
   end
   def send_request(verb,base)
     return false if @state=="uncertain" || @sequence>=999999
@@ -66,10 +76,10 @@ class ImagoContextClient
     data=File.open(File.join(@root,"response"),"rb"){|f|f.read(8193)}
     return unless data && data.bytesize<=8192 && data.end_with?("\n")
     lines=data.split("\n")
-    m=/\AIMAGOC1 ([0-9a-f]{32}) ([1-9][0-9]{0,5}) ([0-9]{1,9}) (look|menu|message|error|map)\z/.match(lines.shift || "")
+    m=/\AIMAGOC1 ([0-9a-f]{32}) ([1-9][0-9]{0,5}) ([0-9]{1,9}) (look|menu|message|error|map|dialogue|detail|ended)\z/.match(lines.shift || "")
     return unless m && m[1]==@runtime && m[2].to_i==@sequence
     rev=m[3].to_i;kind=m[4];return if rev<@revision
-    title="";message="";commands=[];map=nil;audio=nil
+    title="";message="";commands=[];map=nil;audio=nil;word=nil
     if @audio
       a=/\AAUDIO ([a-z_]+) ([a-z_]+)\z/.match(lines.pop || "")
       raise "bad audio state" unless a && ImagoAudio.valid?(a[1],a[2])
@@ -88,6 +98,19 @@ class ImagoContextClient
     case kind
     when "map"
       raise "bad map" unless map && lines.empty?
+    when "dialogue","detail"
+      raise "unexpected dialogue" unless @dialogues
+      if kind=="dialogue"
+        token=/\AWORD (-|[0-9a-f]+)\z/.match(lines.pop || "")
+        raise "bad dialogue word" unless token
+        word=decode(token[1],80) unless token[1]=="-"
+      end
+      raise "bad dialogue" unless lines.size==2
+      title=decode(lines[0],320);message=decode(lines[1],2304)
+      raise "unmatched dialogue word" if word && !message.split(/[^A-Za-z0-9_]+/).include?(word)
+    when "ended"
+      raise "bad dialogue end" unless @dialogues && lines.size==1
+      message=decode(lines[0],2304)
     when "look"
       raise "bad look" unless lines.size==2
       title=decode(lines[0],320);message=decode(lines[1],2304)
@@ -103,7 +126,7 @@ class ImagoContextClient
       raise "bad message" unless lines.size==1
       message=decode(lines[0],2304)
     end
-    @revision,@title,@message,@commands,@state,@map_state=rev,title,message,commands,kind,map
+    @revision,@title,@message,@commands,@state,@map_state,@word=rev,title,message,commands,kind,map,word
     ImagoAudio.apply(*audio) if audio
   rescue Errno::ENOENT
     # Wait for the matching host response.

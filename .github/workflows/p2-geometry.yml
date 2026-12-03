@@ -8,6 +8,8 @@ on:
       - 'imago_engine/surfaces.py'
       - 'imago_engine/postures.py'
       - 'imago_engine/soundscape.py'
+      - 'imago_engine/dialogue.py'
+      - 'tests/test_dialogue.py'
       - 'tests/test_soundscape.py'
       - 'tests/test_surfaces.py'
       - 'tests/test_postures.py'

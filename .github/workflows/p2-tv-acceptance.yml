@@ -28,6 +28,10 @@ jobs:
           sudo apt-get install -y ruby
           ruby -c probes/genesis/input_trace.rb
           ruby probes/genesis/test_input_trace.rb
+          ruby probes/genesis/test_aim_controls.rb
+          python3 -m unittest discover -s tests -p test_directional_selection.py -v
+          ruby -c probes/genesis/stock_context.rb
+          ruby -c probes/genesis/context_client.rb
       - name: Native host transport acceptance
         run: |
           d="$RUNNER_TEMP/transport"

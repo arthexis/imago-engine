@@ -8,7 +8,7 @@ from imago_engine.interactions import Interactions
 from imago_engine.ontology import Invalid
 from imago_engine.projection import atomic_write,bounded_read
 
-REQUEST=re.compile(rb"IMAGOC1 ([0-9a-f]{32}) ([1-9][0-9]{0,5}) ([0-9]{1,9}) (look|menu|open|close|traverse|take|read|talk|operate|sync|move) ([A-Za-z0-9][A-Za-z0-9_.:-]{0,127})\n")
+REQUEST=re.compile(rb"IMAGOC1 ([0-9a-f]{32}) ([1-9][0-9]{0,5}) ([0-9]{1,9}) (look|menu|open|close|traverse|take|read|talk|operate|sync|move|survey|tilemenu) ([A-Za-z0-9][A-Za-z0-9_.:-]{0,127})\n")
 MAX_RESPONSE=8192
 def hx(s):return s.encode("utf-8").hex()
 
@@ -27,7 +27,7 @@ class Bridge:
         seq,base=int(m[2]),int(m[3]);verb,target=m[4].decode(),m[5].decode()
         if seq==self.sequence:return self.response if data==self.last else None
         if seq!=self.sequence+1:return None
-        if verb in ("sync","move") and not self.native_map:return None
+        if verb in ("sync","move","survey","tilemenu") and not self.native_map:return None
         kind="message";lines=[]
         try:
             if verb in ("sync","move"):
@@ -38,6 +38,31 @@ class Bridge:
                     intent=move_intent(self.game,self.actor,self.context,target)
                     self.game.execute(self.runtime+"."+str(seq),self.actor,base,intent,context=self.context,role="adapter")
                 s=snapshot(self.game,self.actor,self.context);revision=s["revision"];kind="map";lines=[wire(s)]
+            elif verb in ("survey","tilemenu"):
+                from probes.genesis.map_contract import select_tile
+                revision,obj,distance,reason=select_tile(self.game,self.actor,self.context,target,survey=verb=="survey")
+                if self.w.revision!=revision:raise Invalid("selection changed")
+                if verb=="survey":
+                    kind="look"
+                    if obj:
+                        title=obj["label"];text=obj["description"]
+                        if "door_state" in obj:text+="\nIt is "+obj["door_state"]+"."
+                        if "condition" in obj:text+="\nIt looks "+obj["condition"]+"."
+                    else:title="Look";text=reason
+                    if distance is not None:
+                        text+="\nHere (0 tiles)." if distance==0 else "\nDistance: %d tile%s (~%d m)."%(distance,"" if distance==1 else "s",distance)
+                    lines=[hx(title),hx(text)]
+                    if obj:lines.append("SEEN %s %d"%(obj["id"],distance))
+                else:
+                    kind="menu"
+                    if obj:
+                        result=self.interactions.menu(self.actor,obj["id"],context=self.context,role="adapter")
+                        if result["revision"]!=revision:raise Invalid("selection changed")
+                        lines=[hx(obj["label"])]
+                        for cmd in result["commands"]:
+                            if not cmd["parameters"]:lines.append(cmd["intent"]["action"]+" "+hx(cmd["label"]))
+                        lines.append("TARGET "+obj["id"])
+                    else:lines=[hx(reason)]
             elif verb=="look":
                 result=self.interactions.look(self.actor,target,context=self.context,role="adapter")
                 obj=result["object"];text=obj["description"]

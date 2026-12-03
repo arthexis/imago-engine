@@ -75,7 +75,18 @@ class Game_Player
   def move_by_input
     return imago_apartment_move_by_input unless ImagoApartment.client
     return if !movable? || $game_map.interpreter.running? || ImagoApartment.blocked || transfer?
-    d=Input.dir4
+    if defined?(ImagoAim)
+      ImagoAim.sample
+      if ImagoAim.held.to_i>0
+        set_direction(ImagoAim.held)
+        return
+      end
+      # Context commands win over simultaneous walking.
+      return if Input.trigger?(ImagoContext::LOOK_KEY) || Input.trigger?(ImagoContext::INTERACT_KEY)
+      d=ImagoAim.movement
+    else
+      d=Input.dir4
+    end
     ImagoApartment.step(self,d) if d>0
   end
 end

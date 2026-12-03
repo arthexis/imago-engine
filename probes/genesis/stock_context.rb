@@ -125,8 +125,16 @@ class Scene_Map
     return unless ImagoContext.client && ImagoContext.client.state=="idle"
     mode=Input.trigger?(ImagoContext::LOOK_KEY) ? "look" : Input.trigger?(ImagoContext::INTERACT_KEY) ? "menu" : nil
     return unless mode
-    target=ImagoContext.facing_target
-    return unless target
+    if defined?(ImagoAim)
+      return if $game_player.moving? || $game_map.interpreter.running? || $game_message.busy? || $game_player.transfer?
+      ImagoAim.sample
+      $game_player.set_direction(ImagoAim.held) if ImagoAim.held.to_i>0
+      target=ImagoAim.selection($game_player)
+      mode=mode=="look" ? "survey" : "tilemenu"
+    else
+      target=ImagoContext.facing_target
+      return unless target
+    end
     ImagoContext.pending_mode=mode;ImagoContext.pending_target=target
     SceneManager.call(Scene_ImagoContext)
   end

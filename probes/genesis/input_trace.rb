@@ -47,6 +47,11 @@ module ImagoInputTrace
           @raw=false
         end
       end
+      if defined?(ImagoAim)
+        # Trace the sampled stick direction independently of logical movement.
+        ImagoAim.sample
+        %w[down left right up].zip([2,4,6,8]).each{|name,dir|edge(rows,"aim",name,ImagoAim.held==dir,false,ms)}
+      end
       unless rows.empty?
         prefix=[ms,@sample,frame,scene,map,x,y]
         @file.write(rows.map{|row|(prefix+row+[dir4,dir8]).join("\t")+"\n"}.join)

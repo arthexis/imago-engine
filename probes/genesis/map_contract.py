@@ -59,3 +59,39 @@ def floor_cells(world,room):
                 if overlaps(b,obstacle):blocked=True;break
             if not blocked:result.add((x+OX,y+OY))
     return result
+
+
+def select_tile(game,actor,context,selection,*,survey):
+    """Bounded selection on the fixed native projection, not arbitrary raycast.
+    Return a reviewed visible ID or generic terrain/ambiguity, never hidden IDs.
+    Current room is the visible screen; portals are opaque map boundaries.
+    """
+    try:direction,mode=selection.split(".")
+    except ValueError:raise Invalid("invalid directional selection") from None
+    if direction not in MOVES or mode not in ("here","aim"):raise Invalid("invalid directional selection")
+    s=snapshot(game,actor,context);room=next(k for k,v in ROOMS.items() if v[0]==s["map"])
+    dx,dy=MOVES[direction];x,y=s["x"]-OX,s["y"]-OY
+    start=1 if mode=="aim" else 0
+    stop=max(WIDTH,HEIGHT) if survey else start+1
+    _,w,h=ROOMS[room]
+    floor=floor_cells(game.w,room) if survey else set()
+    for distance in range(start,stop):
+        xx,yy=x+dx*distance,y+dy*distance
+        if not 0<=xx+OX<WIDTH or not 0<=yy+OY<HEIGHT:break
+        ids=[id for id,ex,ey,_,__ in EVENTS[room] if (ex,ey)==(xx,yy) and (id!="book" or s["book"])]
+        if ids:
+            if len(ids)!=1:return s["revision"],None,distance,"Several objects are there."
+            id=ids[0]
+            try:
+                from imago_engine.interactions import Interactions
+                result=Interactions(game).look(actor,id,context=context,role="adapter")
+            except Invalid:
+                # Do not skip an occluded foreground event and disclose what
+                # lies behind it. No hidden entity identity is returned.
+                return s["revision"],None,distance,"You cannot see anything clearly there."
+            if result["revision"]!=s["revision"]:raise Invalid("selection changed")
+            return s["revision"],result["object"],distance,None
+        if survey and (not 0<=xx<w or not 0<=yy<h or
+                      (distance>0 and (xx+OX,yy+OY) not in floor)):
+            return s["revision"],None,distance,"A wall or other obstruction blocks your view."
+    return s["revision"],None,None,"Nothing of interest." if survey else "Nothing to interact with."

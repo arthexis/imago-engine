@@ -2,7 +2,8 @@
 # Calls actual stock Scene_Map, Game_Player and Window_Selectable input handlers.
 module ImagoAcceptance
   ROOT=File.directory?("/Save") ? "/Save/ImagoContext" : "ImagoContext"
-  KEYS={"look"=>Input::X,"interact"=>Input::Y,"cancel"=>Input::B,"confirm"=>Input::C,
+  KEYS={"look"=>ImagoControls::VEIL,"interact"=>ImagoControls::THREAD,
+        "cancel"=>ImagoControls::DAGGER,"confirm"=>ImagoControls::CUP,
         "up"=>Input::UP,"down"=>Input::DOWN,"left"=>Input::LEFT,"right"=>Input::RIGHT}
   DIRS={"up"=>8,"down"=>2,"left"=>4,"right"=>6}
   class << self

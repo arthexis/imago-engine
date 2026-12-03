@@ -1,8 +1,8 @@
 # Load after stock VX Ace scripts and context_client.rb, before Main.
 # Project-specific opt-in event mapping and mailbox binding are explicit.
 module ImagoContext
-  LOOK_KEY=Input::X
-  INTERACT_KEY=Input::Y
+  LOOK_KEY=ImagoControls::VEIL
+  INTERACT_KEY=ImagoControls::THREAD
   class << self
     attr_accessor :client,:event_targets,:pending_mode,:pending_target,:on_result
     def facing_target
@@ -32,6 +32,20 @@ class Window_ImagoContextCommands < Window_Command
   def make_command_list
     @entries.each{|entry|add_command(entry[1],entry[0].to_sym)}
     add_command("Cancel",:cancel)
+  end
+  # Keep stock cursor movement, but never let stock C/B invert the polarities.
+  def process_handling
+    return unless open? && active
+    case ImagoControls.decision
+    when :cancel
+      Sound.play_cancel;call_handler(:cancel)
+    when :continue
+      process_ok
+    when :expand
+      call_handler(:expand)
+    when :inspect
+      call_handler(:inspect)
+    end
   end
 end
 
@@ -75,6 +89,7 @@ class Scene_ImagoContext < Scene_MenuBase
   def start
     super
     @client=ImagoContext.client
+    @exit_requested=false;@preview=nil
     @client.start(ImagoContext.pending_mode,ImagoContext.pending_target)
     @last=nil;refresh
   end
@@ -87,6 +102,8 @@ class Scene_ImagoContext < Scene_MenuBase
       @commands=Window_ImagoContextCommands.new(@client.commands)
       @client.commands.each_with_index{|entry,i|@commands.set_handler(entry[0].to_sym,lambda{choose(i)})}
       @commands.set_handler(:cancel,method(:finish))
+      @commands.set_handler(:expand,lambda{expand(false)})
+      @commands.set_handler(:inspect,lambda{expand(true)})
       @commands.activate
     when "look","message","error"
       @details=Window_ImagoContextText.new(@client.title,@client.message)
@@ -99,31 +116,91 @@ class Scene_ImagoContext < Scene_MenuBase
     @last=@client.state
   end
   def choose(i)
+    @preview=nil
     @client.choose(i);refresh
   end
+  def expand(inspect)
+    i=@commands.index
+    entry=@client.commands[i]
+    return finish unless entry
+    if !inspect && ImagoControls.navigates?(entry[0])
+      Sound.play_ok;choose(i);return
+    end
+    # X inspects the selected affordance; Y opens its decision layer.
+    # No action or world mutation occurs until B commits the selection.
+    @preview=[i,inspect]
+    @commands.deactivate
+    @details=Window_ImagoContextText.new(entry[1],inspect ?
+      "Selected option. B: continue. A: cancel." :
+      "B: continue with this choice. A: cancel interaction.")
+  end
   def finish
-    return_scene if @client.cancel
+    @preview=nil
+    if @client.cancel
+      return_scene
+    else
+      # Dagger requests exit, not rollback of an uncertain committed action.
+      @exit_requested=true
+    end
   end
   def update
+    was_preview=!!@preview
+    was_text=%w[look message error].include?(@client.state)
     super
     @client.poll
-    refresh if @client.state!=@last
-    if %w[look message error].include?(@client.state)
-      finish if Input.trigger?(Input::B)
-      if Input.trigger?(Input::C)
-        finish unless @details.advance
+    if @client.state!=@last
+      refresh
+      # Refresh reconciles confirmed projection before an interrupted exit.
+      return finish if @exit_requested && !%w[waiting uncertain].include?(@client.state)
+      return
+    end
+    if was_preview && @preview
+      case ImagoControls.decision
+      when :cancel
+        Sound.play_cancel;finish
+      when :continue
+        Sound.play_ok;choose(@preview[0])
       end
+    elsif was_text && %w[look message error].include?(@client.state)
+      case ImagoControls.decision
+      when :cancel
+        Sound.play_cancel;finish
+      when :continue
+        Sound.play_ok;finish unless @details.advance
+      when :expand
+        if @client.state=="look"
+          target=@client.target=="inventory" ? "inner" : @client.target
+          if @client.cancel
+            @client.start("menu",target);refresh
+          end
+        end
+      end
+    elsif %w[waiting uncertain].include?(@client.state) && ImagoControls.decision==:cancel
+      @exit_requested=true
     end
   end
 end
 
 class Scene_Map
+  if method_defined?(:update_call_menu)
+    alias imago_context_native_menu update_call_menu
+    def update_call_menu
+      return if ImagoContext.client
+      imago_context_native_menu
+    end
+  end
   alias imago_context_update_scene update_scene
   def update_scene
     imago_context_update_scene
-    return if scene_changing?
-    return unless ImagoContext.client && ImagoContext.client.state=="idle"
-    mode=Input.trigger?(ImagoContext::LOOK_KEY) ? "look" : Input.trigger?(ImagoContext::INTERACT_KEY) ? "menu" : nil
+    return if scene_changing? || !ImagoContext.client || ImagoContext.client.state!="idle"
+    return if $game_player.moving? || $game_map.interpreter.running? || $game_message.busy?
+    decision=ImagoControls.decision
+    return if decision==:cancel
+    if decision==:continue
+      ImagoContext.pending_mode="menu";ImagoContext.pending_target="inner"
+      SceneManager.call(Scene_ImagoContext);return
+    end
+    mode=decision==:inspect ? "look" : decision==:expand ? "menu" : nil
     return unless mode
     target=ImagoContext.facing_target
     if mode=="menu" && defined?(ImagoApartment) && ImagoApartment.extended?

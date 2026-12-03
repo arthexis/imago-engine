@@ -68,6 +68,7 @@ module Audio
 end
 require_relative "native_audio"
 require_relative "context_client"
+require_relative "polar_controls"
 require_relative "stock_context"
 require_relative "stock_map"
 IMAGO_EVENTS={[1,1]=>"door.bedroom",[1,2]=>"book",[2,1]=>"door.bedroom"}
@@ -90,6 +91,24 @@ class StockHookTest < Minitest::Test
   end
   def respond(seq,rev,kind,*lines)
     File.write(File.join(@dir,"response"),"IMAGOC1 #{@runtime} #{seq} #{rev} #{kind}\n"+lines.join("\n")+"\n")
+  end
+  def test_polarity_and_inner_navigation
+    assert_equal Input::C,ImagoControls::DAGGER
+    assert_equal Input::B,ImagoControls::CUP
+    Input.key=Input::B
+    Scene_Map.new.update_scene
+    assert_equal "inner",ImagoContext.pending_target
+    assert_equal "menu",ImagoContext.pending_mode
+    @client=ImagoContextClient.new(@dir,true)
+    @client.start("menu","inner")
+    respond(1,1,"menu","496e6e6572","posture 506f7374757265","inventory 496e76656e746f7279")
+    @client.poll
+    assert_equal "menu",@client.state
+    assert @client.choose(0)
+    assert_match(/menu self/,File.read(File.join(@dir,"request")))
+    refute @client.cancel
+    Input.key=Input::C
+    assert_equal :cancel,ImagoControls.decision
   end
   def test_audio_receipts_and_unchanged_music
     $game_map.events={}

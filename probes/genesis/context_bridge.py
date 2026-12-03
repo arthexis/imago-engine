@@ -49,6 +49,11 @@ class Bridge:
                 names=[v["label"] for v in result["visible"]]
                 text="Underneath: "+(", ".join(names) if names else "Nothing visible.")
                 kind="look";revision=result["revision"];lines=[hx("Underneath"),hx(text)]
+            elif verb=="look" and target=="inventory" and self.extended:
+                with self.w.tx():
+                    self.game._body(self.actor,self.context)
+                    items=self.game.inventory(self.actor);revision=self.w.revision
+                kind="look";lines=[hx("Inventory"),hx("\n".join(v["label"] for v in items) if items else "You are carrying nothing.")]
             elif verb=="look":
                 result=self.interactions.look(self.actor,target,context=self.context,role="adapter")
                 obj=result["object"];text=obj["description"]
@@ -56,7 +61,11 @@ class Bridge:
                 if "condition" in obj:text+="\nIt looks "+obj["condition"]+"."
                 kind="look";revision=result["revision"];lines=[hx(obj["label"]),hx(text)]
             elif verb=="menu":
-                if target=="self" and self.extended:
+                if target=="inner" and self.extended:
+                    with self.w.tx():
+                        self.game._body(self.actor,self.context);revision=self.w.revision
+                    kind="menu";lines=[hx("Inner menu"),"posture "+hx("Posture"),"inventory "+hx("Inventory")]
+                elif target=="self" and self.extended:
                     from imago_engine.postures import Postures
                     result=Postures(self.game).options(self.actor,context=self.context,role="adapter")
                     kind="menu";revision=result["revision"];lines=[hx("Posture")]

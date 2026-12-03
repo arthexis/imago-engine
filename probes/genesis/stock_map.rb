@@ -3,6 +3,11 @@ module ImagoApartment
   DIRECTIONS={2=>"down",4=>"left",6=>"right",8=>"up"}
   class << self
     attr_accessor :client,:pending,:blocked
+    def interrupt_movement;@interrupted=true;end
+    def movement_interrupted?(direction)
+      @interrupted=false if direction==0 && !Input.trigger?(ImagoControls::DAGGER)
+      !!@interrupted
+    end
     def extended?;@confirmed && @confirmed.size==11;end
     def resting?;extended? && @confirmed[6]>=2;end
     def crouched?;extended? && @confirmed[6]==1;end
@@ -30,7 +35,7 @@ module ImagoApartment
       end
     end
     def install(client)
-      @client=client;@blocked=false;@pending=nil;@confirmed=nil
+      @client=client;@blocked=false;@pending=nil;@confirmed=nil;@interrupted=false
       ImagoContext.client=client
       ImagoContext.event_targets=IMAGO_EVENTS
       ImagoContext.on_result=lambda{|target,revision|project(client.map_state)}
@@ -115,6 +120,8 @@ class Game_Player
     return imago_apartment_move_by_input unless ImagoApartment.client
     return if !movable? || $game_map.interpreter.running? || ImagoApartment.blocked || transfer?
     d=Input.dir4
+    ImagoApartment.interrupt_movement if Input.trigger?(ImagoControls::DAGGER)
+    return if ImagoApartment.movement_interrupted?(d)
     ImagoApartment.step(self,d) if d>0
   end
 end

@@ -1,6 +1,6 @@
 # RGSS3 contextual protocol. No eval, Marshal.load or executable wire data.
 class ImagoContextClient
-  VERBS=%w[open close traverse take read talk operate sit lie stand crouch under place_book]
+  VERBS=%w[open close traverse take read talk operate sit lie stand crouch under place_book posture inventory]
   attr_reader :state,:title,:message,:commands,:revision,:sequence,:target,:map_state
   def initialize(root,extended=false,audio=false)
     @extended=extended || audio
@@ -31,6 +31,11 @@ class ImagoContextClient
   def choose(index)
     return false unless @state=="menu" && index.is_a?(Integer) && index>=0 && index<@commands.size
     verb=@commands[index][0]
+    if %w[posture inventory].include?(verb)
+      return false unless @extended && @target=="inner"
+      @target=verb=="posture" ? "self" : "inventory"
+      return send_request(verb=="posture" ? "menu" : "look",0)
+    end
     @target="self" if %w[stand crouch].include?(verb)
     send_request(verb,@revision)
   end

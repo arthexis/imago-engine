@@ -81,6 +81,11 @@ def run(project,frontend,core,output):
                 return dict(scene="Scene_ImagoContext",state="message",revision=rev)
             try:
                 initial=snap("initial",observe(**mapstate(6,5,1)))
+                # Physical Cup opens internal menu; Thread enters its Posture
+                # branch without executing a posture; Dagger exits the branch.
+                step("confirm","inner-menu",**menu(1,"posture,inventory"))
+                step("interact","inner-posture",**menu(1,"crouch"))
+                step("cancel","inner-exit",**mapstate(6,5,1))
                 # Native initial direction is down. Right input turns and advances
                 # to the book tile, so use the blocked left edge or move back to
                 # face the book from its west neighbor. First approach the door.

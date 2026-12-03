@@ -144,6 +144,7 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE: '1'
         run: |
           ruby -c probes/genesis/context_client.rb
+          ruby -c probes/genesis/polar_controls.rb
           ruby -c probes/genesis/stock_context.rb
           ruby -c probes/genesis/fixture_scene.rb
           ruby -c probes/genesis/stock_map.rb

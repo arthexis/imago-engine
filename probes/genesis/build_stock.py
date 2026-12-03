@@ -95,7 +95,7 @@ def build(project,output,*,acceptance=False):
     for room,events in EVENTS.items():
         for i,(id,*_) in enumerate(events,1):mapping[(ROOMS[room][0],i)]=id
     ruby_map="{"+",".join("[%d,%d]=>'%s'"%(k[0],k[1],id) for k,id in sorted(mapping.items()))+"}"
-    script=b"\n".join((HERE/n).read_bytes() for n in ("native_audio.rb","context_client.rb","stock_context.rb","stock_map.rb"))
+    script=b"\n".join((HERE/n).read_bytes() for n in ("native_audio.rb","context_client.rb","polar_controls.rb","stock_context.rb","stock_map.rb"))
     script+=("\nIMAGO_EVENTS="+ruby_map+"\n").encode()
     if acceptance:
         script+=b"\n"+(HERE/"stock_acceptance.rb").read_bytes()+b"\n"

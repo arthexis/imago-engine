@@ -30,6 +30,24 @@ class StockMapTest(unittest.TestCase):
                 self.assertEqual(w.revision,5)
                 self.assertEqual(Gameplay(w).g.placement("sleeper.body")["frame"],"living")
             finally:w.close()
+    def test_inner_menu_is_read_only_and_requires_extended_session(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);mail=root/"mail";mail.mkdir(mode=0o700);w=World(root/"world")
+            try:
+                w.commit("seed","operator",0,playable_apartment_operations(),role="operator")
+                ctx={"controller":"sleeper.npc","principal":None,"generation":1}
+                b=Bridge(w,mail,"sleeper.actor",ctx,native_map=True)
+                def send(n,rev,verb,target):
+                    return b.process(f"IMAGOC1 {b.runtime} {n} {rev} {verb} {target}\n".encode())
+                send(1,0,"sync","map3")
+                self.assertIn(b"posture ",send(2,0,"menu","inner"))
+                self.assertIn(b"inventory ",send(3,0,"menu","inner"))
+                self.assertIn(b"crouch ",send(4,0,"menu","self"))
+                self.assertIn(b"look\n",send(5,0,"look","inventory"))
+                self.assertEqual(w.revision,1)
+                self.assertIsNone(send(6,1,"posture","self"))
+                self.assertEqual(w.revision,1)
+            finally:w.close()
     def test_audio_session_and_resonance(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);mail=root/"mail";mail.mkdir(mode=0o700);w=World(root/"world")

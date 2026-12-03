@@ -29,7 +29,7 @@ class StockMapTest(unittest.TestCase):
                 for _ in range(5):
                     clock[0]+=2
                     responses.append(send("pulse","map13"))
-                self.assertTrue(any(b"AUDIO restful knock" in q for q in responses))
+                self.assertTrue(any(b"AUDIO apartment knock" in q for q in responses))
                 w.commit("doorway","operator",w.revision,[place("sleeper.body","living",[4,2,0],[.6,.6,1.75],layer="inhabitants")],role="operator")
                 self.assertIn(b"visit_request ",send("menu","door.entrance",0))
                 self.assertIn(b"visit_refuse ",send("visit_request","door.entrance"))

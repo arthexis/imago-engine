@@ -7,7 +7,7 @@ from .geometry import Geometry
 from .ontology import Invalid
 
 VERSION = "soundscape.v1"
-TRACKS = {"restful": "restful", "domestic": "domestic", "transit": "transit"}
+TRACKS = {"restful": "restful", "domestic": "domestic", "transit": "transit", "home": "apartment"}
 ACTION_CUES = {
     "open": "door_open", "close": "door_close", "traverse": "transition",
     "take": "pickup", "drop_auto": "place", "drop_held": "place", "place_book": "place", "read": "paper", "eat": "fabric", "drink": "fabric", "refill": "fabric", "pour_glass": "fabric",

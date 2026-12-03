@@ -113,6 +113,10 @@ def setup(w,op,revision):
     game=Gameplay(w);game._body(RESIDENT,op["context"])
     effects=expand_layout(w,revision)
     ops=layout_operations()+live_items(game,RESIDENT,op["context"])
+    # One authored public resonance across the domestic interior.
+    ops.extend({"op":"set","id":room,"arcanum":"spirit","property":"resonance",
+                "value":property_value("known","home","genesis.1967.public_soundscape.v1")}
+               for room in ("bedroom","living"))
     for v in ops:
         if v.get("id")=="water.bottle" and v["op"]=="ordinary.present":v["label"]="Thermos"
         if v.get("id")=="water.bottle" and v["op"]=="ordinary.describe":v["description"]="An old plastic thermos, with a screw cap."

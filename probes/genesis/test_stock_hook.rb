@@ -325,6 +325,13 @@ class StockHookTest < Minitest::Test
     assert ImagoAudio.apply("domestic","transition")
     assert_equal [:bgm,"Audio/BGM/Imago_domestic",48,100],Audio.calls[-2]
     refute ImagoAudio.apply("../bad","step")
+    Audio.calls=[]
+    assert ImagoAudio.apply("apartment","transition")
+    assert ImagoAudio.apply("apartment","step")
+    assert ImagoAudio.apply("apartment","knock")
+    assert_equal [[:bgm,"Audio/BGM/Imago_apartment",48,100]],Audio.calls.select{|c|c[0]==:bgm}
+    assert ImagoAudio.apply("transit","transition")
+    assert_equal [:bgm,"Audio/BGM/Imago_transit",48,100],Audio.calls[-2]
   end
   def test_extended_posture_receipt
     $game_map.events={}

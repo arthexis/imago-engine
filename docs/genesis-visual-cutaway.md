@@ -46,3 +46,10 @@ In the period demo B opens Inventory and Memories, not a separate posture
 browser. Sit/lie are still offered at the corresponding furniture and
 Stand up appears only when needed. Older scenes and posture rules remain
 unchanged.
+
+The bedroom's former west notch is now a canonical solid wall rather than
+display-only infill. The standing resident's feet use the metric footprint's
+front edge; the visible walls do not move collision lines. The study's proper
+opening remains traversable and closed/open/enter are still door actions.
+On the labelled TV controller, A is cancel and B is confirm; the separate
+desktop fixture and virtual lab semantics keep their own key profiles.

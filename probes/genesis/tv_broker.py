@@ -19,7 +19,7 @@ from imago_engine.ontology import Invalid
 from probes.genesis.context_bridge import Bridge
 
 HELLO=re.compile(r"IMAGOC-TV HELLO ([0-9a-f]{32})")
-LAB_INPUT=re.compile(r"IMAGOC-TV INPUT ([0-9a-f]{32}) ([1-9][0-9]{0,5}) (UP|DOWN|LEFT|RIGHT|X|Y|A|B) ([1-9]|[12][0-9]|30)\n")
+LAB_INPUT=re.compile(r"IMAGOC-TV INPUT ([0-9a-f]{32}) ([1-9][0-9]{0,5}) (UP|DOWN|LEFT|RIGHT|X|Y|A|B|L3) ([1-9]|[12][0-9]|30)\n")
 LAB_ACK=re.compile(r"IMAGOC-TV ACK ([0-9a-f]{32}) ([1-9][0-9]{0,5}) ([A-Za-z_][A-Za-z_0-9]{0,63}) ([0-9]{1,3}) ([0-9]{1,3}) ([0-9]{1,3}) (ready|rearming|disconnected|unreported|unknown) ([0-9]{1,8})\n")
 POWER=re.compile(r"IMAGOC-TV POWER ([0-9a-f]{32}) (api-unavailable|subsystem-not-ready|not-focused|no-physical-pad|hold-mismatch|hold-requested)\n")
 class TVBroker:

@@ -396,6 +396,20 @@ class StockHookTest < Minitest::Test
     ImagoApartment.update($game_player)
     assert_equal 1,$game_player.moved
   end
+  def test_diagonal_facing_uses_the_adjacent_cell
+    require_relative "aim_controls"
+    $game_map.events={}
+    $game_map.define_singleton_method(:events_xy) { |x,y| [x,y]==[7,4] ? [EventDouble.new(1)] : [] }
+    projected=map13_player(1,6,5).split.drop(1).map(&:to_i)
+    ImagoApartment.project(projected)
+    ImagoAim.instance_variable_set(:@held,9)
+    ImagoAim.instance_variable_set(:@bearing,3150)
+    ImagoAim.face($game_player)
+    assert_equal "door.bedroom",ImagoContext.facing_target
+    assert_equal [6,5],[$game_player.x,$game_player.y]
+  ensure
+    ImagoAim.clear if defined?(ImagoAim)
+  end
   def test_facing_and_projection
     $game_map.events=[EventDouble.new(1)]
     Input.key=Input::X

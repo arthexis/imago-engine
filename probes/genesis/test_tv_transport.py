@@ -40,16 +40,17 @@ assert "open " in request(4,0,"menu","door.bedroom")
 assert "MAP 1 8 5 1 0 1" in request(5,3,"open","door.bedroom")
 assert "MAP 2 5 5 1 0 1" in request(6,4,"traverse","door.bedroom")
 (mail/"passed").write_text("ok\n")
-while True:
-    try:
-        raw=(mail/"lab-input").read_text()
-        if raw==f"IMAGOC-TV INPUT {id} 1 RIGHT 8\n":
-            tmp=mail/"lab-receipt.tmp"
-            tmp.write_text(f"IMAGOC-TV ACK {id} 1 Scene_Map 2 5 5 ready 60\n")
-            tmp.replace(mail/"lab-receipt")
-            break
-    except FileNotFoundError:pass
-    time.sleep(.025)
+for seq,key,frames,scene in ((1,"RIGHT",8,"Scene_Map"),(2,"L3",2,"Scene_ImagoContext")):
+    while True:
+        try:
+            raw=(mail/"lab-input").read_text()
+            if raw==f"IMAGOC-TV INPUT {id} {seq} {key} {frames}\n":
+                tmp=mail/"lab-receipt.tmp"
+                tmp.write_text(f"IMAGOC-TV ACK {id} {seq} {scene} 2 5 5 ready 60\n")
+                tmp.replace(mail/"lab-receipt")
+                break
+        except FileNotFoundError:pass
+        time.sleep(.025)
 while True:time.sleep(.1)
 '''
 class TVTransport(unittest.IsolatedAsyncioTestCase):
@@ -101,6 +102,10 @@ class TVTransport(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual([e["status"] for e in power["history"]],["hold-requested"])
                     receipt=json.loads((mail/"lab-receipt.json").read_text())
                     self.assertEqual((receipt["sequence"],receipt["scene"],receipt["map"],receipt["x"],receipt["y"]),(1,"Scene_Map",2,5,5))
+                    (mail/"lab-command").write_text(f"IMAGOC-TV INPUT {id} 2 L3 2\n")
+                    await until(lambda:broker.lab_sequence==2)
+                    receipt=json.loads((mail/"lab-receipt.json").read_text())
+                    self.assertEqual((receipt["sequence"],receipt["scene"]),(2,"Scene_ImagoContext"))
                     self.assertEqual(w.revision,5)
                     # No second connection may inherit approved authority.
                     async with connect(url,ssl=ssl.create_default_context(cafile=str(cert)),server_hostname="localhost") as bad:

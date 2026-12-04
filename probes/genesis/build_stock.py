@@ -276,7 +276,7 @@ def build(project,output,*,acceptance=False,tv_lab=False):
         script+=b"\n"+(HERE/"stock_acceptance.rb").read_bytes()+b"\n"
     script+=("\nLIVE_MODE="+("false" if acceptance else "true")+"\n").encode()
     if tv_lab:
-        for name in ("controller_lifecycle.rb","tv_lab_input.rb","tv_pairing.rb"):
+        for name in ("controller_lifecycle.rb","tv_lab_input.rb","aim_controls.rb","tv_pairing.rb"):
             script+=b"\n"+(HERE/name).read_bytes()+b"\n"
     script+=b'''
 DataManager.init

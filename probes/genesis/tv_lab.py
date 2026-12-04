@@ -9,7 +9,7 @@ import os
 from pathlib import Path
 import time
 
-KEYS=("UP","DOWN","LEFT","RIGHT","X","Y","A","B")
+KEYS=("UP","DOWN","LEFT","RIGHT","X","Y","A","B","L3")
 
 def status(root):
     root=root.resolve(strict=True)

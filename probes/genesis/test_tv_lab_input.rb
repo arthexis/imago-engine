@@ -35,6 +35,13 @@ class TVLabInputTest < Minitest::Test
       File.write(File.join(d,"lab-input"),"IMAGOC-TV INPUT #{launch} 2 X 1\n")
       Input.update;assert Input.trigger?(Input::X)
       Input.update;refute Input.press?(Input::X)
+      12.times{Input.update}
+      File.write(File.join(d,"lab-input"),"IMAGOC-TV INPUT #{launch} 3 L3 1\n")
+      Input.update;assert ImagoTVLabInput.ground?
+      refute Input.trigger?(Input::Y)
+      Input.update;refute ImagoTVLabInput.ground?
+      12.times{Input.update}
+      assert_match(/IMAGOC-TV ACK #{launch} 3 Unknown/,File.read(File.join(d,"lab-receipt")))
     end
   end
 end

@@ -1,90 +1,89 @@
-# Opt-in stationary aiming. Native movement remains cardinal.
+# The analogue stick aims while stationary. Walking remains cardinal.
 module ImagoAim
   ENTER=0.40
   EXIT=0.25
-  # Screen-coordinate bearing: 0 right, 90 down, 180 left, 270 up.
-  OCTANTS=[6,3,2,1,4,7,8,9]
-  NAMES={1=>"downleft",2=>"down",3=>"downright",4=>"left",6=>"right",7=>"upleft",8=>"up",9=>"upright"}
-  CARDINAL={1=>2,3=>4,7=>6,9=>8}
-  ANGLES={2=>900,4=>1800,6=>0,8=>2700}
+  OCTANTS=[6,3,2,1,4,7,8,9].freeze
+  NAMES={1=>"dl",2=>"down",3=>"dr",4=>"left",6=>"right",7=>"ul",8=>"up",9=>"ur"}.freeze
+  DELTAS={1=>[-1,1],2=>[0,1],3=>[1,1],4=>[-1,0],6=>[1,0],7=>[-1,-1],8=>[0,-1],9=>[1,-1]}.freeze
   class << self
-    attr_reader :held,:bearing
+    attr_reader :held, :bearing
+    def blocked?
+      defined?(ImagoControllerLifecycle) && ImagoControllerLifecycle.blocked?
+    end
+    def lab?
+      defined?(ImagoTVLabInput) && ImagoTVLabInput.active?
+    end
     def ground?
-      return false if defined?(ImagoControllerLifecycle) && ImagoControllerLifecycle.blocked?
+      return false if blocked?
+      return ImagoTVLabInput.ground? if lab?
       defined?(Input::Controller) && Input::Controller.respond_to?(:pressex?) && Input::Controller.pressex?(7) # SDL LEFTSTICK
     rescue StandardError
       false
     end
-    def raw_trigger?(index)
-      defined?(Input::Controller) && Input::Controller.respond_to?(:triggerex?) && Input::Controller.triggerex?(index)
-    rescue StandardError
-      false
-    end
-    def command
-      # L3 is a held modifier. A centered tap/release without a chord also
-      # looks underfoot; the press itself must not open the aliased Y menu.
-      if defined?(ImagoControllerLifecycle) && ImagoControllerLifecycle.blocked?
-        @ground_down=false;@ground_tap=false;return nil
-      end
-      down=ground?
-      if down
-        @ground_tap=(@held.to_i==0) unless @ground_down
-        @ground_down=true
-        @ground_tap=false if @held.to_i>0
-        mode=(Input.trigger?(ImagoContext::LOOK_KEY) || raw_trigger?(2)) ? "groundlook" : raw_trigger?(3) ? "groundmenu" : nil
-        @ground_tap=false if mode
-        return mode
-      end
-      if @ground_down
-        tap=@ground_tap;@ground_down=false;@ground_tap=false
-        return "groundlook" if tap && @held.to_i==0
-      end
-      Input.trigger?(ImagoContext::LOOK_KEY) ? "look" : (Input.trigger?(ImagoContext::INTERACT_KEY) || raw_trigger?(3)) ? "menu" : nil
-    end
-    def ground_selection(player)
-      (NAMES[@held.to_i>0 ? @held : direction(player)] || "down")+"."+(@held.to_i>0 ? "aim" : "here")
-    end
     def sample
-      @held=0;@analog_available=false;@bearing=nil
-      if defined?(ImagoControllerLifecycle) && ImagoControllerLifecycle.blocked?
-        @last_held=0;return
+      @held=0;@bearing=nil;@analog_available=false
+      if blocked?
+        clear;return
       end
-      return unless defined?(Input::Controller)
-      axes=if Input::Controller.respond_to?(:raw_axes)
-        Input::Controller.raw_axes
-      elsif Input::Controller.respond_to?(:axes_left)
-        Input::Controller.axes_left
-      end
-      if axes && axes.length>=2
-        @analog_available=true
-        x,y=axes[0].to_f,axes[1].to_f
-        magnitude=Math.sqrt(x*x+y*y)
-        if magnitude>=(@last_held.to_i>0 ? EXIT : ENTER)
-          @bearing=(Math.atan2(y,x)*1800/Math::PI).round % 3600
-          @held=OCTANTS[((@bearing+225)/450)%8]
+      if defined?(Input::Controller) && !lab?
+        c=Input::Controller
+        axes=c.respond_to?(:raw_axes) ? c.raw_axes : c.respond_to?(:axes_left) ? c.axes_left : nil
+        if axes.is_a?(Array) && axes.size>=2 && axes[0,2].all?{|v|v.is_a?(Numeric) && v.finite? && v.abs<=1.1}
+          @analog_available=true
+          x,y=axes[0,2]
+          if Math.sqrt(x*x+y*y)>=(@last_held.to_i>0 ? EXIT : ENTER)
+            @bearing=(Math.atan2(y,x)*1800/Math::PI).round % 3600
+            @held=OCTANTS[((@bearing+225)/450)%8]
+          end
         end
       end
       @last_held=@held
+      @ground_release=nil
+      if ground?
+        @ground_target=@held>0 ? NAMES[@held] : "here" unless @ground_down
+        @ground_target=NAMES[@held] if @held>0 && @ground_target
+        @ground_down=true
+      elsif @ground_down
+        @ground_release=@ground_target
+        @ground_target=nil;@ground_down=false
+      end
     rescue StandardError
-      @held=0;@last_held=0;@analog_available=false;@bearing=nil
+      clear
+    end
+    def clear
+      @held=0;@bearing=nil;@last_held=0;@analog_available=false
+      @ground_down=false;@ground_target=nil;@ground_release=nil
+      walking
+    end
+    def ground_look(decision)
+      if @ground_down && decision==:inspect
+        target=@ground_target || "here"
+        @ground_target=nil
+        return "ground."+target
+      end
+      target=@ground_release
+      @ground_release=nil
+      target && "ground."+target
     end
     def movement
-      return 0 if ground? || @held.to_i>0 || (defined?(ImagoControllerLifecycle) && ImagoControllerLifecycle.blocked?)
-      if defined?(Input::Controller) && Input::Controller.respond_to?(:pressex?)
-        [[2,12],[4,13],[6,14],[8,11]].each do |dir,key|
-          return dir if Input::Controller.pressex?(key)
-        end
-        return 0 if @analog_available
-      end
-      Input.dir4
-    rescue StandardError
-      @analog_available ? 0 : Input.dir4
+      return 0 if blocked? || ground? || @ground_release || @held.to_i>0
+      return Input.dir4 if lab? || !@analog_available
+      return ImagoControllerLifecycle.raw_direction if defined?(ImagoControllerLifecycle)
+      0
     end
     def face(player)
       return unless @held.to_i>0
       @facing_player=player;@facing=@held;@facing_bearing=@bearing
-      @stock_direction=CARDINAL[@held] || @held
-      player.set_direction(@stock_direction) if player.direction!=@stock_direction
+      if (step=DELTAS[@held])
+        x,y=step
+        cardinal=if x==0 || (y!=0 && Math.sin(@bearing*Math::PI/1800).abs>0.7072)
+          y>0 ? 2 : 8
+        else
+          x>0 ? 6 : 4
+        end
+        player.set_direction(cardinal)
+        @stock_direction=cardinal
+      end
     end
     def walking
       @facing_player=nil;@facing=nil;@facing_bearing=nil
@@ -92,37 +91,8 @@ module ImagoAim
     def direction(player)
       @facing_player.equal?(player) && player.direction==@stock_direction ? @facing : player.direction
     end
-    def selection(player,look=false)
-      mode=@held.to_i>0 ? "aim" : "here"
-      dir=@held.to_i>0 ? @held : direction(player)
-      if look
-        angle=@held.to_i>0 ? @bearing : (direction(player)==@facing && @facing_player.equal?(player) ? @facing_bearing : ANGLES[player.direction])
-        return "ray#{angle || 900}.#{mode}"
-      end
-      (NAMES[dir] || "down")+"."+mode
-    end
-  end
-end
-
-# Keep VX Ace's 4-row sprite convention. Only the rendering bitmap changes
-# for a diagonal pose; no invalid direction enters the stock movement engine.
-if defined?(Sprite_Character)
-  class Sprite_Character
-    alias imago_aim_src_rect update_src_rect
-    def update_src_rect
-      if @character.equal?($game_player) && @character_name=="$ImagoResident"
-        diagonal=ImagoAim::CARDINAL.has_key?(ImagoAim.direction(@character))
-        pose=ImagoApartment.posture.to_i
-        name=diagonal ? "$ImagoResidentDiagonal" : "$ImagoResident"
-        name+={1=>"Crouch",2=>"Sit"}[pose] if [1,2].include?(pose)
-        name="$ImagoResidentLie" if pose==3
-        b=Cache.character(name)
-        self.bitmap=b unless self.bitmap.equal?(b)
-        @cw=b.width/3;@ch=b.height/4
-        self.ox=pose==3 ? 16 : @cw/2
-        self.oy=@ch
-      end
-      imago_aim_src_rect
+    def ray(player)
+      @facing_player.equal?(player) && player.direction==@stock_direction ? @facing_bearing : nil
     end
   end
 end

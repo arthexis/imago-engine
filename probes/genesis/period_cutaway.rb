@@ -3,11 +3,11 @@
 class Game_Map
   alias imago_other_parallax_ox parallax_ox
   alias imago_other_parallax_oy parallax_oy
-  def parallax_ox
-    @parallax_name.to_s.start_with?("ImagoCutaway") ? (display_x * 32).round : imago_other_parallax_ox
+  def parallax_ox(bitmap)
+    @parallax_name.to_s.start_with?("ImagoCutaway") ? (display_x * 32).round : imago_other_parallax_ox(bitmap)
   end
-  def parallax_oy
-    @parallax_name.to_s.start_with?("ImagoCutaway") ? (display_y * 32).round : imago_other_parallax_oy
+  def parallax_oy(bitmap)
+    @parallax_name.to_s.start_with?("ImagoCutaway") ? (display_y * 32).round : imago_other_parallax_oy(bitmap)
   end
 end
 

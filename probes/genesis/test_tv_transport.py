@@ -19,6 +19,7 @@ cfg=pathlib.Path(sys.argv[sys.argv.index("--config")+1]).read_text()
 root=pathlib.Path(next(l.split('"')[1] for l in cfg.splitlines() if l.startswith("savefile_directory")))
 mail=root/"mkxp-z/Saves/Imago Apartment-/ImagoContext"
 id=(mail/"runtime").read_text().strip()
+(mail/"awake-status").write_text("hold-requested\n")
 def request(seq,base,verb,target):
     (mail/"request").write_text(f"IMAGOC1 {id} {seq} {base} {verb} {target}\n")
     for _ in range(400):
@@ -86,6 +87,7 @@ class TVTransport(unittest.IsolatedAsyncioTestCase):
                     (mail/"approve").write_text("0"*32+"\n")
                     await asyncio.sleep(.2);self.assertEqual(w.revision,1)
                     self.assertFalse((guest/"approved").exists())
+                    self.assertFalse((mail/"power-receipt.json").exists())
                     (mail/"approve").write_text(id+"\n")
                     await until(lambda:(guest/"passed").exists())
                     self.assertEqual(w.revision,5)
@@ -94,6 +96,9 @@ class TVTransport(unittest.IsolatedAsyncioTestCase):
                     (mail/"lab-command").write_text(f"IMAGOC-TV INPUT {id} 1 RIGHT 8\n")
                     await until(lambda:(mail/"lab-receipt.json").exists())
                     import json
+                    power=await until(lambda: json.loads((mail/"power-receipt.json").read_text()))
+                    self.assertEqual(power["launch"],id)
+                    self.assertEqual([e["status"] for e in power["history"]],["hold-requested"])
                     receipt=json.loads((mail/"lab-receipt.json").read_text())
                     self.assertEqual((receipt["sequence"],receipt["scene"],receipt["map"],receipt["x"],receipt["y"]),(1,"Scene_Map",2,5,5))
                     self.assertEqual(w.revision,5)

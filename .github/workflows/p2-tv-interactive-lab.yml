@@ -32,6 +32,7 @@ jobs:
           ruby probes/genesis/test_controller_lifecycle.rb
           ruby probes/genesis/test_tv_lab_input.rb
           ruby probes/genesis/test_stock_hook.rb
+          ruby probes/genesis/test_period_cutaway.rb
       - name: Native host transport acceptance
         run: |
           d="$RUNNER_TEMP/transport"

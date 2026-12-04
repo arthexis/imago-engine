@@ -72,6 +72,7 @@ def assets(*, period=False):
             if period and name in ("Resident","Person"):
                 return period_art.resident_pixel(u,v,y//32,x//32,name=="Person")
             if period and name=="Bed":return period_art.bed_pixel(x%cell_width,v)
+            if period and name=="Sofa":return period_art.sofa_pixel(u,v)
             if name.endswith(("Eating","Drinking","Refilling")):
                 phase=x//32
                 if 9<=u<23 and 3<=v<15:return (224,181,137,255)

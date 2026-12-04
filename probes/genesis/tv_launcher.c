@@ -66,7 +66,7 @@ static void event(struct mg_connection *c,int ev,void *data){
                strcmp(ident,s->ident)||seq!=s->lab_sequence+1||s->lab_ack!=s->lab_sequence||
                frames<1||frames>30||
                (strcmp(key,"UP")&&strcmp(key,"DOWN")&&strcmp(key,"LEFT")&&strcmp(key,"RIGHT")&&
-                strcmp(key,"X")&&strcmp(key,"Y")&&strcmp(key,"A")&&strcmp(key,"B"))||
+                strcmp(key,"X")&&strcmp(key,"Y")&&strcmp(key,"A")&&strcmp(key,"B")&&strcmp(key,"L3"))||
                b[m->data.len-1]!='\n'||write_record(s->mailbox,"lab-input",b,m->data.len)<0){
                 reject(c,s);return;
             }

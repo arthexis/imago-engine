@@ -8,8 +8,13 @@ module ImagoContext
     def facing_target
       return nil unless @client && @event_targets
       return nil if $game_player.moving? || $game_map.interpreter.running? || $game_message.busy?
-      x=$game_map.round_x_with_direction($game_player.x,$game_player.direction)
-      y=$game_map.round_y_with_direction($game_player.y,$game_player.direction)
+      player=$game_player
+      if defined?(ImagoAim) && ImagoApartment.period? && (d=ImagoAim::DELTAS[ImagoAim.direction(player)])
+        x,y=player.x+d[0],player.y+d[1]
+      else
+        x=$game_map.round_x_with_direction(player.x,player.y,player.direction)
+        y=$game_map.round_y_with_direction(player.y,player.direction)
+      end
       targets=$game_map.events_xy(x,y).select{|e| (e.normal_priority? || %w[book table crate wristwatch water.bottle food.packet water.glass neighbor.jug water.dispenser].include?(@event_targets[[$game_map.map_id,e.id]])) && !e.instance_variable_get(:@erased) && !e.instance_variable_get(:@imago_hidden)}
       ids=targets.map{|e|@event_targets[[$game_map.map_id,e.id]]}.compact.uniq
       # Small through-events (e.g. a book on the floor) may share the player tile.
@@ -319,13 +324,22 @@ class Scene_Map
       ImagoApartment.drop_hand if defined?(ImagoApartment) && ImagoApartment.hand_loaded?
       return
     end
+    if defined?(ImagoAim) && ImagoApartment.period?
+      floor=ImagoAim.ground_look(decision)
+      if floor
+        ImagoContext.pending_mode="look";ImagoContext.pending_target=floor
+        SceneManager.call(Scene_ImagoContext);return
+      end
+      return if ImagoAim.ground?
+    end
     if decision==:continue
       ImagoContext.pending_mode="menu";ImagoContext.pending_target="inner"
       SceneManager.call(Scene_ImagoContext);return
     end
     mode=decision==:inspect ? "look" : decision==:expand ? "menu" : nil
     return unless mode
-    target=ImagoContext.facing_target
+    ray=mode=="look" && defined?(ImagoAim) && ImagoApartment.period? && ImagoAim.ray($game_player)
+    target=ray ? "aim.ray#{ray}" : ImagoContext.facing_target
     if mode=="menu" && defined?(ImagoApartment) && ImagoApartment.extended?
       target="self" if ImagoApartment.resting? || (!target && !ImagoApartment.period?)
     end

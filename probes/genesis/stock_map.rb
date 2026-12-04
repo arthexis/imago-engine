@@ -264,7 +264,7 @@ module ImagoApartment
         project(@client.map_state);@client.cancel
       elsif live? && @client.state=="error"
         project(@client.map_state);@client.cancel
-      elsif live? && @client.state=="idle" && @pulse_frames>=30 && !player.moving? && !player.transfer? && !$game_map.interpreter.running? && !@blocked && Input.dir4==0 && !ImagoControls.decision
+      elsif live? && @client.state=="idle" && @pulse_frames>=30 && !player.moving? && !player.transfer? && !$game_map.interpreter.running? && !@blocked && Input.dir4==0 && !(defined?(ImagoAim) && period? && (ImagoAim.ground? || ImagoAim.held.to_i>0)) && !ImagoControls.decision
         @pulse_frames=0 if @client.pulse
       end
     end
@@ -275,7 +275,12 @@ class Game_Player
   def move_by_input
     return imago_apartment_move_by_input unless ImagoApartment.client
     return if ImagoApartment.using_item?
-    d=Input.dir4
+    aiming=defined?(ImagoAim) && ImagoApartment.period?
+    d=aiming ? ImagoAim.movement : Input.dir4
+    if aiming
+      ImagoAim.walking if d>0
+      ImagoAim.face(self) if ImagoAim.held.to_i>0 && !moving? && !transfer? && movable?
+    end
     return if ImagoApartment.grip_input(self,d)
     ImagoApartment.interrupt_movement if Input.trigger?(ImagoControls::DAGGER)
     return if ImagoApartment.movement_interrupted?(d)

@@ -172,11 +172,35 @@ class Bridge:
                     items=self.game.inventory(self.actor);revision=self.w.revision
                 kind="look";lines=[hx("Inventory"),hx("\n".join(v["label"] for v in items) if items else "You are carrying nothing.")]
             elif verb=="look":
-                result=self.interactions.look(self.actor,target,context=self.context,role="adapter")
-                obj=result["object"];text=obj["description"]
-                if "door_state" in obj:text+="\nIt is "+obj["door_state"]+"."
-                if "condition" in obj:text+="\nIt looks "+obj["condition"]+"."
-                kind="look";revision=result["revision"];lines=[hx(obj["label"]),hx(text)]
+                distance=None;aim_revision=None
+                if target.startswith(("aim.","ground.")) and not self.period:
+                    raise Invalid("period observation unavailable")
+                if target.startswith("ground."):
+                    from probes.genesis.period_aim import ground
+                    with self.w.tx():
+                        text=ground(self.game,self.actor,self.context,target)
+                        title="Floor";revision=self.w.revision
+                    details=None
+                elif target.startswith("aim."):
+                    from probes.genesis.period_aim import ray
+                    with self.w.tx():
+                        hit=ray(self.game,self.actor,self.context,target)
+                        aim_revision=self.w.revision
+                    if hit:
+                        obj,distance=hit
+                        details=self.interactions.look(self.actor,obj,context=self.context,role="adapter")
+                        if details["revision"]!=aim_revision:raise Invalid("observation changed")
+                    else:
+                        title="Look";text="Nothing catches your eye that way.";revision=aim_revision
+                        details=None
+                else:
+                    details=self.interactions.look(self.actor,target,context=self.context,role="adapter")
+                if details is not None:
+                    obj=details["object"];text=obj["description"];title=obj["label"];revision=details["revision"]
+                    if "door_state" in obj:text+="\nIt is "+obj["door_state"]+"."
+                    if "condition" in obj:text+="\nIt looks "+obj["condition"]+"."
+                    if distance:text+="\nAbout %d %s away."%(distance,"meter" if distance==1 else "meters")
+                kind="look";lines=[hx(title),hx(text)]
             elif verb=="menu":
                 if target=="inner" and self.extended:
                     with self.w.tx():

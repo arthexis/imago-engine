@@ -1,6 +1,6 @@
 require "minitest/autorun"
 module Input
-  X=:x;Y=:y;DOWN=:down;A=:guest_a;B=:guest_b;C=:guest_c
+  X=:x;Y=:y;DOWN=:down;B=:guest_b;C=:guest_c
   class << self
     attr_accessor :held,:triggers,:updates
     def update;@updates=(@updates||0)+1;:updated;end
@@ -51,6 +51,46 @@ class ControllerLifecycleTest < Minitest::Test
       assert_equal direction,Input.dir4
       assert_equal direction,ImagoAim.movement
     end
+  end
+
+  def test_stationary_ray_and_diagonal_remember_facing_without_motion
+    c=Input::Controller
+    c.connected=true;c.raw_axes=[0,0,0,0,0,0]
+    2.times{Input.update}
+    player=Struct.new(:direction).new(2)
+    def player.set_direction(value);self.direction=value;end
+    c.raw_axes=[0.87,-0.50,0,0,0,0]
+    ImagoAim.sample;ImagoAim.face(player)
+    assert_in_delta 3300,ImagoAim.ray(player),3
+    assert_equal 9,ImagoAim.direction(player)
+    assert_equal 0,ImagoAim.movement
+    c.raw_axes=[0,0,0,0,0,0];ImagoAim.sample
+    assert_equal 9,ImagoAim.direction(player)
+    c.dpad=12
+    assert_equal 2,ImagoAim.movement
+    ImagoAim.walking
+    assert_nil ImagoAim.ray(player)
+  end
+
+  def test_floor_tap_chord_and_disconnect
+    c=Input::Controller
+    c.connected=true;c.raw_axes=[0,0,0,0,0,0]
+    2.times{Input.update}
+    c.dpad=7;ImagoAim.sample
+    assert_nil ImagoAim.ground_look(nil)
+    c.dpad=nil;ImagoAim.sample
+    assert_equal "ground.here",ImagoAim.ground_look(nil)
+    assert_nil ImagoAim.ground_look(nil)
+
+    c.dpad=7;c.raw_axes=[-0.6,0.6,0,0,0,0];ImagoAim.sample
+    assert_equal "ground.dl",ImagoAim.ground_look(:inspect)
+    c.dpad=nil;ImagoAim.sample
+    assert_nil ImagoAim.ground_look(nil)
+
+    c.dpad=7;ImagoAim.sample
+    c.connected=false;c.dpad=nil
+    Input.update;ImagoAim.sample
+    assert_nil ImagoAim.ground_look(nil)
   end
 
   def test_disconnect_reconnect_in_same_process

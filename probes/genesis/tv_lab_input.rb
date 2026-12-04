@@ -9,6 +9,7 @@ module ImagoTVLabInput
     def active?;!!@key;end
     def key?(key);active? && KEYS[@key]==key;end
     def first?;@age==1;end
+    def ground?;@key=="L3";end
     def direction;DIRECTIONS[@key] || 0;end
     def sample
       return unless File.file?(File.join(ROOT,"approved"))
@@ -28,7 +29,7 @@ module ImagoTVLabInput
       path=File.join(ROOT,"lab-input")
       return unless File.file?(path)
       text=File.open(path,"rb"){|f|f.read(129)}
-      m=/\AIMAGOC-TV INPUT ([0-9a-f]{32}) ([1-9][0-9]{0,5}) (UP|DOWN|LEFT|RIGHT|X|Y|A|B) ([1-9]|[12][0-9]|30)\n\z/.match(text)
+      m=/\AIMAGOC-TV INPUT ([0-9a-f]{32}) ([1-9][0-9]{0,5}) (UP|DOWN|LEFT|RIGHT|X|Y|A|B|L3) ([1-9]|[12][0-9]|30)\n\z/.match(text)
       return unless m && m[1]==File.open(File.join(ROOT,"approved"),"rb"){|f|f.read(33)}
       return unless m[2].to_i==(@sequence || 0)+1
       @launch=m[1];@sequence=m[2].to_i;@key=m[3];@frames=m[4].to_i;@age=1
@@ -59,6 +60,7 @@ module Input
     def update
       result=imago_tv_lab_update
       ImagoTVLabInput.sample
+      ImagoAim.sample if defined?(ImagoAim)
       result
     end
     def press?(key);ImagoTVLabInput.active? ? ImagoTVLabInput.key?(key) : imago_tv_lab_press(key);end

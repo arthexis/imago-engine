@@ -376,6 +376,15 @@ class StockHookTest < Minitest::Test
     assert_equal true,$game_self_switches[[1,1,"A"]]
     assert_equal true,$game_self_switches[[1,2,"A"]]
   end
+  def test_hilo_uses_the_facing_target_for_a_menu
+    $game_map.events=[EventDouble.new(1)]
+    Input.key=ImagoControls::THREAD
+    Scene_Map.new.update_scene
+    assert_equal Scene_ImagoContext,SceneManager.called
+    assert_equal "door.bedroom",ImagoContext.pending_target
+    assert_equal "menu",ImagoContext.pending_mode
+    assert_equal [6,5,0],[$game_player.x,$game_player.y,$game_player.moved]
+  end
   def test_rejected_and_inconsistent_moves
     ImagoApartment.step($game_player,6)
     respond(2,1,"error","4e6f","MAP 1 6 5 0 0 1")

@@ -107,6 +107,9 @@ class World:
         if action=="period.setup":
             from .period1967 import setup
             return setup(self,op,revision)
+        if action in ("period.minute","period.walk"):
+            from .period1967 import realtime_operation
+            return realtime_operation(self,op,revision)
         if action in ("simulation.enable","simulation.step"):
             from .simulation import Simulation
             service=Simulation(self)

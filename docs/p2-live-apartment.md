@@ -1,5 +1,24 @@
 # Genesis live apartment (schema 21, map9)
 
+## Genesis TV visit cadence
+
+The 1967 TV session starts at 09:00; roughly one canonical minute passes
+per 60 seconds of active map play, with no long-gap/menu catch-up. The
+resident can consult the mechanical watch; there is no HUD clock.
+The visitor begins moving after a short introductory beat, then takes up
+to one collision-checked half-metre step per 0.75 active seconds. Door and
+water effects still go through canonical actions. The visitor waits 12
+canonical minutes before departing unanswered and does not expire a
+borrowed jug. Lying recovers fatigue gradually. From a fresh, rested body,
+ordinary need thoughts reach threshold on the scale of hours (thirst
+about 4h40, hunger 7h, fatigue about 16h), not during a typical demo visit.
+These are game pacing values, not a real physiology model.
+
+The accelerated fixture described below remains the technical baseline
+for older map protocols and deterministic projections. Only the paired
+Genesis TV map13 uses the realtime cadence.
+
+
 One deterministic minute kernel advances the canonical clock, expires timed
 influences, evolves Life pressure and calls reviewed NPC routines in stable
 actor order. Forecast and historical reconstruction invoke the same kernel

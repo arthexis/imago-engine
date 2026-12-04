@@ -30,6 +30,42 @@ class PeriodTest(unittest.TestCase):
         self.n+=1;return self.game.execute("a."+str(self.n),"sleeper.actor",self.w.revision,{"action":action,"target":target},context=self.ctx,role="adapter")
     def doorway(self):
         self.commit([place("sleeper.body","living",[4,2,0],[.6,.6,1.75],layer="inhabitants")])
+    def test_realtime_motion_wait_and_quiet_needs_are_separate(self):
+        from imago_engine.period1967 import minute
+        from imago_engine.gameplay import known
+        self.commit([{"op":"simulation.enable"}])
+        for _ in range(5):self.commit([{"op":"period.walk"}])
+        self.assertEqual(self.phase(),"knocking")
+        self.assertEqual(minute(self.w.db),540)
+        for _ in range(11):self.commit([{"op":"period.minute"}])
+        self.assertEqual(self.phase(),"knocking")
+        self.assertEqual(minute(self.w.db),551)
+        self.commit([{"op":"period.minute"}])
+        self.assertEqual(self.phase(),"leaving")
+        self.assertEqual(minute(self.w.db),552)
+        self.assertEqual(self.w.db.execute("SELECT units FROM ordinary_water_sources").fetchone()[0],72)
+        body=self.w.entity("sleeper.body")
+        self.assertEqual([known(body,"life",k) for k in ("hunger","thirst","fatigue")],[2,3,1])
+        self.assertFalse(self.w.db.execute("SELECT 1 FROM mind_influences WHERE source LIKE 'life.%'").fetchone())
+
+    def test_realtime_visit_walks_and_fills_without_advancing_clock(self):
+        from imago_engine.period1967 import minute
+        self.commit([{"op":"simulation.enable"}])
+        for _ in range(5):self.commit([{"op":"period.walk"}])
+        self.doorway()
+        self.act("visit_invite","door.entrance")
+        previous=self.game.g.placement("neighbor.body")
+        self.commit([{"op":"period.minute"}])
+        self.assertEqual(self.game.g.placement("neighbor.body"),previous)
+        self.commit([place("sleeper.body","living",[3,2,0],[.6,.6,1.75],layer="inhabitants")])
+        for _ in range(48):
+            if self.phase()=="chatting":break
+            self.commit([{"op":"period.walk"}])
+        self.assertEqual(self.phase(),"chatting")
+        self.assertEqual(minute(self.w.db),541)
+        self.assertEqual(self.w.db.execute("SELECT portions FROM ordinary_consumables WHERE item=?",(JUG,)).fetchone()[0],15)
+        self.assertEqual(self.w.db.execute("SELECT units FROM ordinary_water_sources").fetchone()[0],57)
+
     def test_long_corridor_and_interior(self):
         self.assertEqual(self.game.g.frame("landing")["upper"],[3,18,3])
         self.assertEqual(self.game.g.frame("bedroom")["upper"],[4,8,3])

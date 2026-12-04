@@ -19,6 +19,11 @@ class PeriodCutawayTest(unittest.TestCase):
         self.world.commit("seed","operator",0,playable_apartment_operations(),role="operator")
         self.ctx = {"controller":"sleeper.npc","principal":None,"generation":1}
 
+    def test_only_period_uses_invisible_b_sheet(self):
+        from probes.genesis.build_stock import native_tileset_names
+        self.assertEqual(native_tileset_names(False),[b""]*4+[b"ImagoCollision"]+[b""]*4)
+        self.assertEqual(native_tileset_names(True),[b""]*4+[b"ImagoFloor"]+[b""]*4)
+
     def test_actual_metric_assets_are_anchored_to_floor_not_event_cell(self):
         self.world.commit("period","operator",1,[{"op":"period.setup","actor":"sleeper.actor","context":self.ctx}],role="operator")
         offsets = fixed_offsets(self.world,PERIOD_EVENTS,PERIOD_ROOMS)

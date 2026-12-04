@@ -52,6 +52,7 @@ def assets(*, period=False):
         else:return (0,0,0,0)
         return (*(max(0,min(255,c+grain)) for c in base),255)
     yield "Graphics/Tilesets/ImagoFloor.png",png(256,512,tiles)
+    if period:yield "Graphics/Tilesets/ImagoCollision.png",png(256,512,lambda x,y:(0,0,0,0))
     def skin(x,y):
         if x<64 and y<64:return (25,39,66,255)
         if x<64:return (29,44,72,255)
@@ -65,14 +66,33 @@ def assets(*, period=False):
     yield "Graphics/System/IconSet.png",png(384,384,lambda x,y:(0,0,0,0))
     colors={"Desk":(125,94,68),"Bookshelf":(111,82,60),"Sofa":(111,133,113),"Radio":(116,79,53),"Counter":(195,194,177),"Stove":(205,200,180),"Toilet":(221,220,208),"Sink":(213,213,200),"Typewriter":(61,63,61),"Thermos":(180,100,64),"GlassJug":(124,178,178),"GlassJugTilted":(124,178,178),"Glass":(181,213,218),"GallonJug":(219,211,183),"PersonJug":(167,108,172),"Stairs":(111,113,107),"StairsDown":(111,113,107),"StairsUp":(111,113,107),"Elevator":(148,150,147),"WaterDispenser":(120,158,181),**{a+b:c for a,c in (("Resident",(95,165,193)),("Person",(167,108,172))) for b in ("Eating","Drinking","Refilling")},"Wristwatch":(145,151,156),"WaterBottle":(88,168,201),"FoodPacket":(204,172,95),"PersonCrouched":(167,108,172),"PersonSeated":(167,108,172),"PersonLying":(167,108,172),"ResidentCarrying":(95,165,193),"Crate":(153,105,61),"ResidentCrouched":(95,165,193),"ResidentSeated":(95,165,193),"ResidentLying":(95,165,193),"BookRaised":(174,67,52),"Chair":(133,95,65),"Resident":(95,165,193),"Person":(167,108,172),"Door":(158,103,59),"DoorOpen":(96,66,43),
             "Book":(174,67,52),"Bed":(113,158,190),"Table":(143,105,70),"Computer":(86,144,112)}
+    if period:colors.update(SideDoor=(117,82,53),SideDoorOpen=(117,82,53))
     for name,rgb in colors.items():
-        cell_width=64 if period and name=="Bed" else 32
+        cell_width=64 if period and name in ("Bed","Desk","Counter") else 32
         def pix(x,y):
             u,v=x%32,y%32
             if period and name in ("Resident","Person"):
                 return period_art.resident_pixel(u,v,y//32,x//32,name=="Person")
             if period and name=="Bed":return period_art.bed_pixel(x%cell_width,v)
             if period and name=="Sofa":return period_art.sofa_pixel(u,v)
+            if period and name in ("SideDoor","SideDoorOpen"):
+                if 12<=u<20 and (name=="SideDoor" or v<4 or v>=27):
+                    c=(82,56,40) if u in (12,19) else (187,156,101) if u==17 and v in (14,15) else rgb
+                    return (*c,255)
+                return (0,0,0,0)
+            if period and name=="Desk":
+                u=x%cell_width
+                if 7<=u<57 and 10<=v<24:
+                    return (155,112,72,255) if v<19 else (104,73,54,255)
+                if (8<=u<13 or 51<=u<56) and 24<=v<30:return (89,62,47,255)
+                return (0,0,0,0)
+            if period and name=="Counter":
+                u=x%cell_width
+                if 2<=u<62 and 10<=v<31:
+                    if 12<=u<30 and 13<=v<20:return (119,134,132,255)
+                    if v>23 and u%15==0:return (105,108,97,255)
+                    return (*rgb,255)
+                return (0,0,0,0)
             if name.endswith(("Eating","Drinking","Refilling")):
                 phase=x//32
                 if 9<=u<23 and 3<=v<15:return (224,181,137,255)
@@ -254,11 +274,15 @@ ImagoApartment.install(ImagoContextClient.new(root,true,true,true,true,true,true
 SceneManager.goto(Scene_Map)
 SceneManager.scene.main while SceneManager.scene
 '''
+    if not acceptance:
+        script=(HERE/"period_cutaway.rb").read_bytes()+b"\n"+script
     scripts.append((99099999,"Imago Apartment",script))
     from probes.mailbox.probe import marshal_int,marshal_string
-    packed=b"\x04\x08["+marshal_int(len(scripts))
-    for sid,name,body in scripts:
-        packed+=b"["+marshal_int(3)+b"i"+marshal_int(sid)+marshal_string(name.encode("utf-8"))+marshal_string(zlib.compress(body,9))
+    def pack_scripts():
+        out=b"\x04\x08["+marshal_int(len(scripts))
+        for sid,name,body in scripts:
+            out+=b"["+marshal_int(3)+b"i"+marshal_int(sid)+marshal_string(name.encode("utf-8"))+marshal_string(zlib.compress(body,9))
+        return out
     template=v.read_rvdata2(source/"Map001.rvdata2")
     sysdata=v.read_rvdata2(source/"System.rvdata2")
     sysdata.update({"@start_map_id":1,"@start_x":OX+1,"@start_y":OY+2,"@edit_map_id":1,
@@ -290,8 +314,9 @@ SceneManager.scene.main while SceneManager.scene
             p["@through"]=through or hidden
             return p
         if id=="terminal" and not acceptance:sprite="Typewriter"
+        if sprite=="Door" and not acceptance:sprite="SideDoor"
         pages=[page(sprite)]
-        if id in ("door.bedroom","door.entrance"):pages.append(page("DoorOpen",b"A"))
+        if id in ("door.bedroom","door.entrance"):pages.append(page("DoorOpen" if acceptance else "SideDoorOpen",b"A"))
         elif id in ("book","crate","neighbor.body","wristwatch","water.bottle","food.packet","water.dispenser","water.glass","neighbor.jug","apartment.door.1","apartment.door.2","apartment.door.3","apartment.door.4","stairs.exit","lift.broken","stairs.up"):pages.append(page(sprite,b"A",True))
         return {"__class__":"RPG::Event","@id":i,"@name":id.encode(),"@x":x+OX,"@y":y+OY,"@pages":pages}
     with tempfile.TemporaryDirectory() as d:
@@ -300,13 +325,26 @@ SceneManager.scene.main while SceneManager.scene
             world.commit("seed","operator",0,playable_apartment_operations(),role="operator")
             if not acceptance:
                 world.commit("period","operator",world.revision,[{"op":"period.setup","actor":"sleeper.actor","context":{"controller":"sleeper.npc","principal":None,"generation":1}}],role="operator")
+            if not acceptance:
+                from probes.genesis.period_cutaway import backdrops,fixed_offsets
+                offsets=fixed_offsets(world,events_by_room,rooms)
+                encoded="{"+",".join("[%d,%d]=>[%d,%d]"%(*k,*v) for k,v in sorted(offsets.items()))+"}"
+                sid,name,body=scripts[-1]
+                scripts[-1]=(sid,name,("IMAGO_FIXED_OFFSETS="+encoded+"\n").encode()+body)
+            packed=pack_scripts()
             output_data={"System":sysdata,"Actors":actors,"Tilesets":[None,t]}
+            painted={}
             infos=[]
             for room,(mid,w,h) in rooms.items():
                 height,values=map_tiles(world,room,acceptance=acceptance)
+                parallax=b"" if acceptance else ("ImagoCutaway"+str(mid)).encode()
+                if not acceptance:
+                    a=backdrops(world,room,height)
+                    painted["Graphics/Parallaxes/"+parallax.decode()+".png"]=png(a.width,a.height,a.color)
                 m=copy.deepcopy(template)
                 m.update({"@width":WIDTH,"@height":height,"@tileset_id":1,"@display_name":room.title().encode(),
-                    "@autoplay_bgm":False,"@autoplay_bgs":False,"@parallax_name":b"","@parallax_show":False,
+                    "@autoplay_bgm":False,"@autoplay_bgs":False,"@parallax_name":parallax,"@parallax_show":False,
+                    "@parallax_loop_x":False,"@parallax_loop_y":False,
                     "@encounter_list":[],"@scroll_type":0,"@disable_dashing":True,
                     "@data":{"__class__":"Table","__dump__":v.pack_table_values(WIDTH,height,4,values)},
                     "@events":v.HashPairs([(i,event(i,*entry)) for i,entry in enumerate(events_by_room[room],1)])})
@@ -326,6 +364,7 @@ SceneManager.scene.main while SceneManager.scene
                 for name in ("Animations","Armors","Classes","CommonEvents","Enemies","Items","Skills","States","Troops","Weapons"):
                     write("Data/"+name+".rvdata2",(source/(name+".rvdata2")).read_bytes())
                 for name,body in assets(period=not acceptance):write(name,body)
+                for name,body in painted.items():write(name,body)
                 from probes.genesis.audio_assets import assets as audio_assets
                 for name,body in audio_assets():write(name,body)
             # Round-trip script structure and package integrity, without running

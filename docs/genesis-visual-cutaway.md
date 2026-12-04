@@ -33,3 +33,16 @@ screen at the kitchen worktop, and dark mosaic along the shared landing.
 The screen evokes a service bay without adding another playable area.
 The layouts and materials are original game art, not a reproduction of the
 historical plans; the apartment block and university remain unnamed.
+
+## Consistent wall and furniture view
+
+The live cutaway paints the footprint and a single cut height from the
+canonical wall rectangles. Invisible passage tiles keep the map13 contract
+and the backdrop scrolls with the map camera. Static props are drawn at their
+metric centres/front edges (and typewriter support height); event tiles,
+targeting and movable-prop projections do not change. The bedroom west
+facade has no portal; a display-only infill closes its old visual notch.
+In the period demo B opens Inventory and Memories, not a separate posture
+browser. Sit/lie are still offered at the corresponding furniture and
+Stand up appears only when needed. Older scenes and posture rules remain
+unchanged.

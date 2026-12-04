@@ -181,7 +181,14 @@ class Bridge:
                 if target=="inner" and self.extended:
                     with self.w.tx():
                         self.game._body(self.actor,self.context);revision=self.w.revision
-                    kind="menu";lines=[hx("Inner menu"),"posture "+hx("Posture"),"inventory "+hx("Inventory")]
+                    kind="menu";lines=[hx("Inner menu")]
+                    if self.period:
+                        from imago_engine.postures import Postures
+                        if {"action":"stand"} in Postures(self.game).options(self.actor,context=self.context,role="adapter")["intents"]:
+                            lines.append("stand "+hx("Stand up"))
+                    else:
+                        lines.append("posture "+hx("Posture"))
+                    lines.append("inventory "+hx("Inventory"))
                     if self.memories:lines.append("memories "+hx("Memories"))
                 elif self.memories and (target=="memories" or re.fullmatch(r"memories\.[0-9]{1,6}",target)):
                     from imago_engine.thoughts import Thoughts
@@ -211,7 +218,9 @@ class Bridge:
                     result=Postures(self.game).options(self.actor,context=self.context,role="adapter")
                     kind="menu";revision=result["revision"];lines=[hx("Posture")]
                     for intent in result["intents"]:
-                        a=intent["action"];lines.append(a+" "+hx("Crouch" if a=="crouch" else "Stand up"))
+                        a=intent["action"]
+                        if not self.period or a=="stand":
+                            lines.append(a+" "+hx("Crouch" if a=="crouch" else "Stand up"))
                 else:
                     result=self.interactions.menu(self.actor,target,context=self.context,role="adapter")
                     kind="menu";revision=result["revision"];lines=[hx(result["target"]["label"])]
@@ -242,7 +251,7 @@ class Bridge:
                             else:lines.append("place_book "+hx("Place book"))
                         # Standing must remain reachable even while facing furniture.
                         options=Postures(self.game).options(self.actor,context=self.context,role="adapter")
-                        if {"action":"stand"} in options["intents"]:
+                        if not self.period and {"action":"stand"} in options["intents"]:
                             lines.append("stand "+hx("Stand up"))
             else:
                 if verb=="take" and self.native_map and target not in (("book","crate","wristwatch","water.bottle","food.packet","water.glass","neighbor.jug") if self.period else ("book","crate","wristwatch","water.bottle","food.packet") if self.supplies else ("book","crate") if self.carrying else ("book",)):raise Invalid("unsupported native item")

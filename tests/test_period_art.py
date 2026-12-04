@@ -72,7 +72,7 @@ class GenesisCutawayTest(unittest.TestCase):
         self.assertEqual(set(old), {0, 1536, 1537})
         legacy = dict(build_stock.assets())
         current = dict(build_stock.assets(period=True))
-        self.assertEqual(legacy.keys(), current.keys())
+        self.assertEqual(set(current)-set(legacy), {"Graphics/Tilesets/ImagoCollision.png", "Graphics/Characters/$ImagoSideDoor.png", "Graphics/Characters/$ImagoSideDoorOpen.png"})
         for name in ("Graphics/Tilesets/ImagoFloor.png", "Graphics/Characters/$ImagoResident.png",
                      "Graphics/Characters/$ImagoBed.png"):
             self.assertNotEqual(legacy[name], current[name])

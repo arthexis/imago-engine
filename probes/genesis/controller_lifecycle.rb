@@ -1,6 +1,10 @@
 # Controller hotplug guard. Poll the engine's current port, never cache a
 # device handle or treat an idle controller as disconnected.
 module ImagoControllerLifecycle
+  # mkxp-z's libretro/WASI binding interprets symbols as RGSS keys, not
+  # SDL controller button names; an unknown :DPAD_DOWN becomes slot 0 (A).
+  # These are the stable SDL GameController indices, not RetroPad IDs.
+  RAW_DIRECTIONS=[[2,12],[4,13],[6,14],[8,11]].freeze
   KEYS=%w[DOWN LEFT RIGHT UP A B C X Y Z L R SHIFT CTRL ALT F5 F6 F7 F8 F9]
   class << self
     attr_reader :state,:generation
@@ -20,7 +24,7 @@ module ImagoControllerLifecycle
     end
     def raw_direction
       return 0 unless defined?(Input::Controller) && Input::Controller.respond_to?(:pressex?)
-      [[2,:DPAD_DOWN],[4,:DPAD_LEFT],[6,:DPAD_RIGHT],[8,:DPAD_UP]].each do |d,k|
+      RAW_DIRECTIONS.each do |d,k|
         return d if Input::Controller.pressex?(k)
       end
       0

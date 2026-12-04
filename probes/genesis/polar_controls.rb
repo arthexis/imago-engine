@@ -3,12 +3,14 @@
 # adapter maps physical buttons to these guest keys (see controller acceptance).
 module ImagoControls
   VEIL=Input::X       # physical X: observe
-  THREAD=Input::Y     # physical Y: possibilities
   # The shipped webOS frontend delivers the labelled A as guest B and
   # labelled B as guest C. Keep the desktop fixture's bindings separate.
   TV_FACE_BUTTONS=defined?(IMAGO_TV_LABELLED_FACE_BUTTONS) && IMAGO_TV_LABELLED_FACE_BUTTONS
   DAGGER=TV_FACE_BUTTONS ? Input::B : Input::C  # physical A: interrupt / cancel
   CUP=TV_FACE_BUTTONS ? Input::C : Input::B     # physical B: internal / continue
+  # The TV's west face button reaches RetroPad X, which is RGSS A.
+  # RGSS Y is the stick click on mkxp-z, not the labelled Y face button.
+  THREAD=TV_FACE_BUTTONS ? Input::A : Input::Y
 
   NAVIGATION=%w[posture inventory memories visit_request].freeze
   DETAILS={

@@ -68,11 +68,12 @@ def assets(*, period=False):
             "Book":(174,67,52),"Bed":(113,158,190),"Table":(143,105,70),"Computer":(86,144,112)}
     if period:colors.update(SideDoor=(117,82,53),SideDoorOpen=(117,82,53))
     for name,rgb in colors.items():
-        cell_width=64 if period and name in ("Bed","Desk","Counter") else 32
+        cell_width=64 if period and name in ("Bed","Desk","Counter","ResidentLying") else 32
         def pix(x,y):
             u,v=x%32,y%32
             if period and name in ("Resident","Person"):
                 return period_art.resident_pixel(u,v,y//32,x//32,name=="Person")
+            if period and name=="ResidentLying":return period_art.resident_lying_pixel(x%cell_width,v)
             if period and name=="Bed":return period_art.bed_pixel(x%cell_width,v)
             if period and name=="Sofa":return period_art.sofa_pixel(u,v)
             if period and name in ("SideDoor","SideDoorOpen"):
@@ -315,7 +316,7 @@ SceneManager.scene.main while SceneManager.scene
     t["@flags"]={"__class__":"Table","__dump__":struct.pack("<5I",1,8192,1,1,8192)+struct.pack("<8192H",*flags)}
     def event(i,id,x,y,sprite,through):
         def page(name,sw=None,hidden=False):
-            p=v.rpg_event_page([],character_name=b"" if hidden else ("$Imago"+name).encode(),
+            p=v.rpg_event_page([],character_name=b"" if hidden or not name else ("$Imago"+name).encode(),
                  priority_type=0 if hidden else 1,trigger=0,self_switch_ch=sw)
             p["@through"]=through or hidden
             return p
@@ -332,11 +333,20 @@ SceneManager.scene.main while SceneManager.scene
             if not acceptance:
                 world.commit("period","operator",world.revision,[{"op":"period.setup","actor":"sleeper.actor","context":{"controller":"sleeper.npc","principal":None,"generation":1}}],role="operator")
             if not acceptance:
-                from probes.genesis.period_cutaway import backdrops,fixed_offsets
+                from imago_engine.traversal import Traversal
+                from probes.genesis.map_contract import walk_portals
+                from probes.genesis.period_cutaway import backdrops,fixed_offsets,lying_offset
                 offsets=fixed_offsets(world,events_by_room,rooms)
                 encoded="{"+",".join("[%d,%d]=>[%d,%d]"%(*k,*v) for k,v in sorted(offsets.items()))+"}"
                 sid,name,body=scripts[-1]
-                scripts[-1]=(sid,name,("IMAGO_FIXED_OFFSETS="+encoded+"\n").encode()+body)
+                links={}
+                for _,a,(x,y),_,d,b,(nx,ny) in walk_portals(Traversal(world)):
+                    links[(rooms[a][0],x+OX,y+OY,d)]=(rooms[b][0],nx+OX,ny+OY)
+                encoded_links="{"+",".join("%s=>%s"%(list(k),list(v)) for k,v in sorted(links.items()))+"}"
+                settings="IMAGO_FIXED_OFFSETS="+encoded+"\n"
+                settings+="IMAGO_WALK_PORTALS="+encoded_links+"\n"
+                settings+="IMAGO_LYING_OFFSET="+str(list(lying_offset(world,events_by_room)))+"\n"
+                scripts[-1]=(sid,name,settings.encode()+body)
             packed=pack_scripts()
             output_data={"System":sysdata,"Actors":actors,"Tilesets":[None,t]}
             painted={}

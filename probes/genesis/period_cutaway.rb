@@ -35,10 +35,21 @@ end
 class Game_Player
   alias imago_period_feet_x screen_x
   alias imago_period_feet_y screen_y
+  alias imago_period_resting_z screen_z
+  def imago_period_body_offset
+    return [0,0] unless ImagoApartment.period?
+    return IMAGO_LYING_OFFSET if ImagoApartment.lying?
+    return [0,0] if ImagoApartment.resting?
+    [ImagoPeriodFeet::X,ImagoPeriodFeet::Y]
+  end
   def screen_x
-    imago_period_feet_x + (ImagoApartment.period? && !ImagoApartment.resting? ? ImagoPeriodFeet::X : 0)
+    imago_period_feet_x + imago_period_body_offset[0]
   end
   def screen_y
-    imago_period_feet_y + (ImagoApartment.period? && !ImagoApartment.resting? ? ImagoPeriodFeet::Y : 0)
+    imago_period_feet_y + imago_period_body_offset[1]
+  end
+  def screen_z
+    # The body overlaps the mattress deliberately; do not draw bedding over it.
+    imago_period_resting_z + (ImagoApartment.period? && ImagoApartment.lying? ? 1 : 0)
   end
 end

@@ -42,8 +42,8 @@ def fixed_offsets(world, events, rooms):
     g = Geometry(world)
     offsets = {}
     for room, (mid, _, _) in rooms.items():
-        for i, (entity, ex, ey, _, _) in enumerate(events[room], 1):
-            if entity not in FIXED:
+        for i, (entity, ex, ey, sprite, _) in enumerate(events[room], 1):
+            if entity not in FIXED or not sprite:
                 continue
             o = g.placement(entity)
             if o is None or o["frame"] not in rooms:
@@ -59,6 +59,20 @@ def fixed_offsets(world, events, rooms):
             front = oy + px(y+h) - (z*12+500)//1000
             offsets[mid, i] = (left-(ex+OX)*32-16, front-(ey+OY+1)*32)
     return offsets
+
+
+def lying_offset(world, events):
+    """Bed centre projected at mattress height; sprite focal row is 16 of 32."""
+    from probes.genesis.period_art import BED_HEIGHT_PX_PER_METRE, LYING_PIVOT_Y
+    bed = Geometry(world).placement("bed")
+    room = bed["frame"]
+    x, y, z = vector(bed["position"])
+    w, d, h = vector(bed["dimensions"])
+    if bed["yaw"] != 0 or w < d:
+        raise ValueError("period bed sprite requires a horizontal mattress")
+    ex, ey = next((ex, ey) for id, ex, ey, sprite, _ in events[room] if id == "bed" and sprite)
+    rise = ((z+h)*BED_HEIGHT_PX_PER_METRE+500)//1000
+    return (px(x+w//2)-ex*32-16, px(y+d//2)-rise+LYING_PIVOT_Y-(ey+1)*32)
 
 
 @lru_cache(maxsize=32)

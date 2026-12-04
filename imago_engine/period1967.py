@@ -101,6 +101,8 @@ def layout_operations():
                      "profile":"stove.no_gas.v1" if id=="kitchen.stove" else "none",
                      "response":"There is no gas. The stove will not light." if id=="kitchen.stove" else None}])
     ops.append(portal("door.entrance","living","landing",[4,2,0],[5,3,2.2],[0,OUR_DOOR_Y,0],[1,OUR_DOOR_Y+1,2.2]))
+    # Set the production mattress on two whole floor cells, with a clear foot aisle.
+    ops.append(place("bed","bedroom",[1,1,0],[2,1,.6]))
     ops.append(place("terminal","bedroom",[2.8,6.1,0],[.3,.3,.25],solid=False,size=100))
     # Typewriter sits on desk at the true surface height.
     ops[-1]["position"][2]=.75

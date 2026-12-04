@@ -126,7 +126,7 @@ class Bridge:
                     intent=move_intent(self.game,self.actor,self.context,parts[1]);intent.update({"action":"slide","target":parts[0]})
                     self.game.execute(self.runtime+"."+str(seq),self.actor,base,intent,context=self.context,role="adapter")
                 else:
-                    intent=move_intent(self.game,self.actor,self.context,target)
+                    intent=move_intent(self.game,self.actor,self.context,target,period=self.period)
                     self.game.execute(self.runtime+"."+str(seq),self.actor,base,intent,context=self.context,role="adapter")
                 s=snapshot(self.game,self.actor,self.context,extended=self.extended,carrying=self.carrying,manipulation=self.manipulation,live=self.live,supplies=self.supplies,refills=self.refills,period=self.period);revision=s["revision"];kind="map";lines=[wire(s)]
             elif verb=="under":

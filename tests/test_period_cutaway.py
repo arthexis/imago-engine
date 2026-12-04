@@ -90,3 +90,84 @@ class PeriodCutawayTest(unittest.TestCase):
             else:
                 move("through.opening",x,5)
                 self.assertEqual(game.g.placement("sleeper.body")["position"],[1,5,0])
+
+    def test_directional_moves_use_only_open_reviewed_apertures(self):
+        from imago_engine.gameplay import Gameplay
+        from imago_engine.genesis_fixture import place
+        mail=self.root/"directions";mail.mkdir(mode=0o700)
+        bridge=Bridge(self.world,mail,"sleeper.actor",self.ctx,native_map=True)
+        game=Gameplay(self.world)
+        n=0
+        def send(verb,target,base=None):
+            nonlocal n
+            n+=1
+            seq=f"IMAGOC1 {bridge.runtime} {n} {self.world.revision if base is None else base}"
+            return bridge.process(f"{seq} {verb} {target}\n".encode())
+        def state(room,x,y):
+            p=game.g.placement("sleeper.body")
+            self.assertEqual((p["frame"],p["position"]),(room,[x,y,0]))
+        send("sync","map13",0)
+        send("move","right")
+        send("move","right")
+        state("bedroom",3,2)
+        before=self.world.revision
+        self.assertIn(b"error\n",send("move","right"))
+        self.assertEqual(self.world.revision,before)
+        state("bedroom",3,2)
+        self.assertIn(b"message\n",send("open","door.bedroom"))
+        before=self.world.revision
+        self.assertIn(b"error\n",send("move","right",before-1))
+        self.assertEqual(self.world.revision,before)
+        self.assertIn(b"MAP 2 5 5 ",send("move","right"))
+        state("living",0,2)
+        self.assertIn(b"MAP 1 8 5 ",send("move","left"))
+        state("bedroom",3,2)
+        self.world.commit("approach.entrance","operator",self.world.revision,[
+            place("sleeper.body","living",[4,2,0],[.6,.6,1.75],layer="inhabitants")
+        ],role="operator")
+        self.assertIn(b"error\n",send("move","right"))
+        self.assertIn(b"message\n",send("open","door.entrance"))
+        self.assertIn(b"MAP 3 5 15 ",send("move","right"))
+        state("landing",0,12)
+        self.assertIn(b"MAP 2 9 5 ",send("move","left"))
+        state("living",4,2)
+
+    def test_bed_target_coverage_collision_and_mattress_pose_agree(self):
+        from imago_engine.gameplay import Gameplay
+        from probes.genesis.map_contract import floor_cells,snapshot
+        from probes.genesis.period_art import bed_pixel,resident_lying_pixel
+        from probes.genesis.period_cutaway import lying_offset
+        from imago_engine.postures import Postures
+        from imago_engine.ontology import Invalid
+        self.world.commit("period","operator",1,[{"op":"period.setup","actor":"sleeper.actor","context":self.ctx}],role="operator")
+        game=Gameplay(self.world)
+        def act(request,action,**args):
+            return game.execute(request,"sleeper.actor",self.world.revision,dict(action=action,**args),
+                                context=self.ctx,role="adapter")
+        def pose():
+            return game.g.placement("sleeper.body")
+        cells=floor_cells(self.world,"bedroom",period=True)
+        beds=[(x,y,sprite) for entity,x,y,sprite,_ in PERIOD_EVENTS["bedroom"] if entity=="bed"]
+        self.assertEqual(beds,[(1,1,"Bed"),(2,1,"")])
+        with self.assertRaises(Invalid):
+            act("bed.blocked.left","move",position=[1,1,0])
+        act("bed.approach","move",position=[2,2,0])
+        with self.assertRaises(Invalid):
+            act("bed.blocked.right","move",position=[2,1,0])
+        for x in (1,2):
+            self.assertNotIn((x+OX,1+OY),cells)
+            self.assertIn((x+OX,2+OY),cells)
+        self.assertIn((3+OX,1+OY),cells)
+        act("bed.lie","lie",target="bed")
+        self.assertEqual(Postures(game).state(pose())["support"],"bed")
+        self.assertEqual(pose()["position"],[1.125,1.2,.6])
+        out=snapshot(game,"sleeper.actor",self.ctx,extended=True,carrying=True,manipulation=True,live=True,period=True)
+        self.assertEqual((out["x"],out["y"],out["extension"][0]),(1+OX,1+OY,3))
+        self.assertEqual(lying_offset(self.world,PERIOD_EVENTS),(16,-7))
+        opaque=[(x,y) for x in range(64) for y in range(32) if resident_lying_pixel(x,y)[3]]
+        self.assertGreater(len(opaque),240)
+        for x,y in opaque:
+            self.assertTrue(4<=x<60 and 3<=y-7<27)
+            self.assertEqual(bed_pixel(x,y-7)[3],255)
+        act("bed.stand","stand")
+        self.assertEqual(pose()["position"],[2,2,0])

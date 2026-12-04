@@ -47,6 +47,8 @@ PERIOD_EVENTS["landing"].extend((id,x,y,sprite,True) for id,x,y,sprite in CIRCUL
 PERIOD_EVENTS["living"]=[e if e[0]!="water.dispenser" else ("water.dispenser",2,5,"GlassJug",True)
                          for e in PERIOD_EVENTS["living"] if e[0]!="terminal"]
 PERIOD_EVENTS["bedroom"].append(("terminal",3,6,"Typewriter",True))
+# Both halves of the 2 m mattress are targetable; the second is invisible.
+PERIOD_EVENTS["bedroom"].append(("bed",2,1,"",True))
 from imago_engine.period1967 import FURNISHINGS
 for id,room,pos,dim,label,description in FURNISHINGS:
     # Use the lower corner for the interaction anchor; avoid shared event
@@ -55,6 +57,20 @@ for id,room,pos,dim,label,description in FURNISHINGS:
             "kitchen.counter":"Counter","kitchen.stove":"Stove","bath.toilet":"Toilet","bath.sink":"Sink"}[id]
     PERIOD_EVENTS[room].append((id,int(pos[0]+.5),int(pos[1]+.5),sprite,True))
 DOORS=("door.bedroom","door.entrance")
+
+def walk_portals(traversal):
+    """Reviewed map13 east/west apertures; all traversal checks stay in the engine."""
+    for id in DOORS:
+        gate=traversal.portal(id)
+        for a,b,direction,native in (("source","target","right",6),("target","source","left",4)):
+            if a=="target" and not gate["bidirectional"]:continue
+            room=gate[a];other=gate[b]
+            x,y,z=vector(gate[a+"_lower"])
+            nx,ny,nz=vector(gate[b+"_lower"])
+            if any(n%1000 for n in (x,y,nx,ny)) or z!=0 or nz!=0 or gate["yaw_delta"]!=0:
+                raise Invalid("unsupported walk-through aperture")
+            yield id,room,(x//1000,y//1000),direction,native,other,(nx//1000,ny//1000)
+
 MOVES={"up":(0,-1),"down":(0,1),"left":(-1,0),"right":(1,0)}
 STANCES=("standing","crouched","seated","lying")
 def snapshot(game,actor,context,*,extended=False,carrying=False,manipulation=False,live=False,supplies=False,refills=False,period=False):
@@ -70,7 +86,7 @@ def snapshot(game,actor,context,*,extended=False,carrying=False,manipulation=Fal
         if posture in ("seated","lying"):
             from imago_engine.postures import Postures
             support=Postures(game).state(p)["support"]
-            anchors=[(ex,ey) for eid,ex,ey,_,_ in events[room] if eid==support]
+            anchors=[(ex,ey) for eid,ex,ey,sprite,_ in events[room] if eid==support and sprite]
             if manipulation and support=="chair":
                 q=game.g.placement("chair");sx,sy,_=vector(q["position"]);anchors=[((sx+500)//1000,(sy+500)//1000)]
             if len(anchors)!=1:raise Invalid("unsupported native posture anchor")
@@ -154,11 +170,15 @@ def snapshot(game,actor,context,*,extended=False,carrying=False,manipulation=Fal
             carrying_jug=result["extension"][12]==mid and game.db.execute("SELECT 1 FROM ordinary_carried WHERE item='neighbor.jug' AND actor='neighbor.actor'").fetchone()
             result["extension"].append(int(bool(carrying_jug)))
         return result
-def move_intent(game,actor,context,direction):
+def move_intent(game,actor,context,direction,*,period=False):
     if direction not in MOVES:raise Invalid("invalid native direction")
     with game.w.tx():
         p=game._body(actor,context)
         if p["frame"] not in ROOMS:raise Invalid("unsupported native map")
+        if period:
+            for id,room,(x,y),outward,_,_,_ in walk_portals(game.t):
+                if p["frame"]==room and direction==outward and p["position"]==[x,y,0]:
+                    return {"action":"traverse","target":id}
         dx,dy=MOVES[direction]
         return {"action":"move","position":[p["position"][0]+dx,p["position"][1]+dy,p["position"][2]]}
 def wire(s):

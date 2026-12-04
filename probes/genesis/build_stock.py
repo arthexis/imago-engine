@@ -239,6 +239,11 @@ def map_tiles(world,room,*,acceptance=False):
             values[x+y*WIDTH]=1536 if (x,y) in floor else 1537
     return HEIGHT,values
 
+def native_tileset_names(acceptance):
+    names=[b""]*9
+    names[4]=b"ImagoFloor" if acceptance else b"ImagoCollision"
+    return names
+
 def build(project,output,*,acceptance=False,tv_lab=False):
     if acceptance and tv_lab:raise ValueError("lab pairing and automated desktop acceptance are separate")
     project=project.resolve(strict=True);output=output.resolve()
@@ -297,7 +302,7 @@ SceneManager.scene.main while SceneManager.scene
     actors=v.read_rvdata2(source/"Actors.rvdata2")
     actors[1].update({"@name":b"Resident","@character_name":b"$ImagoResident","@character_index":0,"@face_name":b""})
     tilesets=v.read_rvdata2(source/"Tilesets.rvdata2")
-    t=copy.deepcopy(tilesets[3]);t.update({"@id":1,"@name":b"Imago","@tileset_names":[b"",b"",b"",b"",b"ImagoFloor",b"",b"",b"",b""]})
+    t=copy.deepcopy(tilesets[3]);t.update({"@id":1,"@name":b"Imago","@tileset_names":native_tileset_names(acceptance)})
     flags=[15]*8192;flags[0]=16;flags[1536]=0;flags[1537]=15
     for n in (2,3,4,5,6):flags[1536+n]=0
     for n in (7,8,9,10,11,12):flags[1536+n]=15
@@ -374,6 +379,10 @@ SceneManager.scene.main while SceneManager.scene
             if out[-1].name!="Imago Apartment" or any("Planet AEon" in e.name for e in out):raise ValueError("unexpected script set")
             with zipfile.ZipFile(output) as z:
                 if z.testzip() is not None:raise ValueError("invalid archive")
+                if not acceptance:
+                    selected=v.read_rvdata2(root/"Tilesets.rvdata2")[1]["@tileset_names"][4]
+                    if selected!=b"ImagoCollision" or "Graphics/Tilesets/ImagoCollision.png" not in z.namelist():
+                        raise ValueError("live cutaway must not display its passage tiles")
             return {"sha256":hashlib.sha256(output.read_bytes()).hexdigest(),"stock_scripts":len(out)-1,
                 "maps":list(ROOMS),"events":len(mapping),"donor_scripts_sha256":hashlib.sha256((source/"Scripts.rvdata2").read_bytes()).hexdigest()}
         finally:world.close()

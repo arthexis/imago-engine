@@ -1,6 +1,6 @@
 require "minitest/autorun"
 module Input
-  X=:x;Y=:y;DOWN=:down;B=:guest_b;C=:guest_c
+  X=:x;Y=:y;DOWN=:down;A=:guest_a;B=:guest_b;C=:guest_c
   class << self
     attr_accessor :held,:triggers,:updates
     def update;@updates=(@updates||0)+1;:updated;end

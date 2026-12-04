@@ -1,0 +1,9 @@
+html,body { width:100%; height:100%; overflow:hidden; margin:0; background:#191c1b; color:#ece0c6; }
+video { position:fixed; top:0; left:0; border:0; display:none; }
+body.playing video { display:block; }
+body.playing main { display:none; }
+main { position:fixed; inset:0; background:#191c1b url("poster.png") center/cover; color:#ece0c6; }
+section { position:absolute; left:6%; bottom:8%; padding:1.4em 2em; background:#202821; font:24px Georgia,serif; }
+h1,p { margin:0 0 .45em; }
+button { font:inherit; padding:.35em .7em; color:#282922; background:#ebdfbd; border:0; }
+#receipt { margin:.8em 0 0; font:16px sans-serif; }

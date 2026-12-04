@@ -1,0 +1,10 @@
+{
+  "id": "com.arthexis.imago.interludelab",
+  "version": "0.1.0",
+  "type": "web",
+  "main": "index.html",
+  "title": "Imago Interlude Lab",
+  "icon": "icon.png",
+  "vendor": "Arthexis",
+  "requiredACG": []
+}

@@ -1,6 +1,6 @@
 require "minitest/autorun"
 module Input
-  X=:x;Y=:y;DOWN=:down
+  X=:x;Y=:y;DOWN=:down;B=:guest_b;C=:guest_c
   class << self
     attr_accessor :held,:triggers,:updates
     def update;@updates=(@updates||0)+1;:updated;end
@@ -14,13 +14,45 @@ module Input
     class << self
       attr_accessor :connected,:raw_button_states,:raw_axes,:dpad
       def connected?;@connected;end
-      def pressex?(k);k==@dpad;end
+      # The shipped WASI binding maps unknown symbols to slot zero.
+      def pressex?(k);(k.is_a?(Integer) ? k : 0)==@dpad;end
     end
   end
 end
+IMAGO_TV_LABELLED_FACE_BUTTONS = true
+require_relative "polar_controls"
 require_relative "aim_controls"
 require_relative "controller_lifecycle"
 class ControllerLifecycleTest < Minitest::Test
+  def setup
+    [ImagoControllerLifecycle,ImagoAim].each do |mod|
+      mod.instance_variables.each{|i|mod.remove_instance_variable(i)}
+    end
+    c=Input::Controller
+    c.connected=nil;c.dpad=nil;c.raw_button_states=[];c.raw_axes=[]
+    Input.held=[];Input.triggers=[]
+  end
+
+  def test_face_button_zero_opens_copa_without_becoming_down
+    c=Input::Controller
+    c.connected=true;c.raw_axes=[0,0,0,0,0,0]
+    2.times{Input.update}
+    assert_equal "ready",ImagoControllerLifecycle.state
+    # On this labelled TV profile physical B arrives as RetroPad A:
+    # controller slot zero and RGSS C. That is a Copa edge, not Down.
+    c.dpad=0;Input.held=[Input::C];Input.triggers=[Input::C]
+    assert_equal :continue,ImagoControls.decision
+    assert_equal 0,Input.dir4
+    ImagoAim.sample
+    assert_equal 0,ImagoAim.movement
+    Input.held=[];Input.triggers=[]
+    {12=>2,13=>4,14=>6,11=>8}.each do |raw,direction|
+      c.dpad=raw
+      assert_equal direction,Input.dir4
+      assert_equal direction,ImagoAim.movement
+    end
+  end
+
   def test_disconnect_reconnect_in_same_process
     c=Input::Controller
     c.connected=false;c.raw_button_states=[false,false];c.raw_axes=[0,0,0,0,0,0]
@@ -40,7 +72,7 @@ class ControllerLifecycleTest < Minitest::Test
     c.raw_axes=[0.9,0.0,0,0,0,0];ImagoAim.sample
     assert_equal 6,ImagoAim.held
     # Stale hardware data must not cause motion/actions after unplug.
-    c.connected=false;c.dpad=:DPAD_DOWN;c.raw_button_states=[true,false]
+    c.connected=false;c.dpad=12;c.raw_button_states=[true,false]
     Input.held=[Input::DOWN,Input::Y];Input.triggers=[Input::Y]
     Input.update
     assert_equal "disconnected",ImagoControllerLifecycle.state

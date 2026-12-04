@@ -71,7 +71,7 @@ module ImagoAim
     def movement
       return 0 if ground? || @held.to_i>0 || (defined?(ImagoControllerLifecycle) && ImagoControllerLifecycle.blocked?)
       if defined?(Input::Controller) && Input::Controller.respond_to?(:pressex?)
-        [[2,:DPAD_DOWN],[4,:DPAD_LEFT],[6,:DPAD_RIGHT],[8,:DPAD_UP]].each do |dir,key|
+        [[2,12],[4,13],[6,14],[8,11]].each do |dir,key|
           return dir if Input::Controller.pressex?(key)
         end
         return 0 if @analog_available

@@ -16,12 +16,15 @@ end
 class Game_Player
   def screen_x;100;end
   def screen_y;200;end
+  def screen_z;100;end
 end
 module ImagoApartment
   def self.period?;@period;end
   def self.resting?;@resting;end
-  def self.state(period,resting);@period=period;@resting=resting;end
+  def self.lying?;@lying;end
+  def self.state(period,resting,lying=false);@period=period;@resting=resting;@lying=lying;end
 end
+IMAGO_LYING_OFFSET = [16,-7]
 IMAGO_FIXED_OFFSETS = {[2,3]=>[-4,8]}
 require_relative "period_cutaway"
 bitmap=Object.new
@@ -42,3 +45,7 @@ ImagoApartment.state(true,true)
 raise "resting anchor preserved" unless [p.screen_x,p.screen_y]==[100,200]
 ImagoApartment.state(false,false)
 raise "legacy player anchor preserved" unless [p.screen_x,p.screen_y]==[100,200]
+ImagoApartment.state(true,true,true)
+raise "mattress-relative pose" unless [p.screen_x,p.screen_y,p.screen_z]==[116,193,101]
+ImagoApartment.state(false,true,true)
+raise "legacy pose unchanged" unless [p.screen_x,p.screen_y,p.screen_z]==[100,200,100]

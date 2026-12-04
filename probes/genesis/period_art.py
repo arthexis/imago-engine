@@ -234,19 +234,33 @@ def resident_pixel(u, v, row, step, guest=False):
     return c
 
 
+BED_HEIGHT_PX_PER_METRE = 12
+LYING_PIVOT_Y = 16
+
+
+def resident_lying_pixel(u, v):
+    # Reuse the resident's actual hair, face, clothing and shoes. Render the
+    # standing silhouette head-left, stretched to the 1.75 m resting length.
+    source_y = 4 + (u - 4) * 26 // 56
+    source_x = 7 + (v - 10) * 18 // 13
+    if not (4 <= u < 60 and 10 <= v < 23):
+        return (0, 0, 0, 0)
+    # The translucent floor shadow would incorrectly float over the sheets.
+    pixel = resident_pixel(source_x, source_y, 0, 1)
+    return pixel if pixel[3] == 255 else (0, 0, 0, 0)
+
+
 def bed_pixel(u, v):
     c = (0, 0, 0, 0)
     if 2 <= u < 62 and 2 <= v < 31:
         c = rgba((80, 58, 45))
-    if 4 <= u < 60 and 5 <= v < 27:
-        c = rgba((223, 210, 180) if v < 13 else (98, 124, 120))
-        if 9 <= u < 29 and 7 <= v <= 10 or 35 <= u < 55 and 7 <= v <= 10:
+    if 4 <= u < 60 and 3 <= v < 27:
+        c = rgba((223, 210, 180) if u < 20 else (98, 124, 120))
+        if 5 <= u < 19 and 4 <= v < 19:
             c = rgba((239, 226, 195))
-        if 15 <= v < 27 and v % 4 == 0:
+        if u >= 20 and v % 4 == 0:
             c = rgba((122, 148, 138))
-    if 47 <= u < 56 and 14 <= v < 26:
-        c = rgba((153, 109, 77) if v%3 else (196, 149, 99))
-    if 4 <= u < 60 and (v == 3 or v == 28):
+    if 4 <= u < 60 and v == 28:
         c = rgba((134, 99, 73))
     return c
 

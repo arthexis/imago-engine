@@ -46,6 +46,7 @@ module ImagoApartment
     end
     def resting?;extended? && @confirmed[6]>=2;end
     def crouched?;extended? && @confirmed[6]==1;end
+    def lying?;extended? && @confirmed[6]==3;end
     def apply_graphics
       return unless extended? && $game_map.map_id==@confirmed[0]
       names=%w[Resident ResidentCrouched ResidentSeated ResidentLying]
@@ -223,7 +224,11 @@ module ImagoApartment
       elsif @pending
         mid,x,y,d,sliding=@pending;@pending=nil
         s=@client.map_state
-        if @client.state=="map" && s && s[0]==mid && $game_map.map_id==mid &&
+        portal=period? && !sliding && IMAGO_WALK_PORTALS[[mid,x,y,d]]
+        if @client.state=="map" && s && portal && s[0,3]==portal &&
+          $game_map.map_id==mid && [player.x,player.y]==[x,y]
+          project(s)
+        elsif @client.state=="map" && s && s[0]==mid && $game_map.map_id==mid &&
           player.x==x && player.y==y && (sliding || live? || crouched? || player.passable?(x,y,d))
           nx=$game_map.round_x_with_direction(x,d);ny=$game_map.round_y_with_direction(y,d)
           if [s[1],s[2]]==[nx,ny]

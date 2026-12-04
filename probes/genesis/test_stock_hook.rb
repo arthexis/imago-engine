@@ -73,6 +73,7 @@ require_relative "polar_controls"
 require_relative "stock_context"
 require_relative "stock_map"
 IMAGO_EVENTS={[1,1]=>"door.bedroom",[1,2]=>"book",[2,1]=>"door.bedroom"}
+IMAGO_WALK_PORTALS={[1,8,5,6]=>[2,5,5]}
 class StockHookTest < Minitest::Test
   def setup
     @dir=Dir.mktmpdir
@@ -92,6 +93,37 @@ class StockHookTest < Minitest::Test
   end
   def respond(seq,rev,kind,*lines)
     File.write(File.join(@dir,"response"),"IMAGOC1 #{@runtime} #{seq} #{rev} #{kind}\n"+lines.join("\n")+"\n")
+  end
+  def map13_player(mid,x,y)
+    # Base/stance/book, load/seat, NPC, supplies, dispenser, period items.
+    fields=[mid,x,y,1,0,1,0,1,7,5,0,0,3,6,6,8,4,540,0,0,0,0]
+    "MAP "+(fields+[0]*20).join(" ")
+  end
+  def approach_bedroom_portal
+    $game_map.events={}
+    @client=ImagoContextClient.new(@dir,true,true,true,true,true,true,true,true,true,true,true,true)
+    ImagoApartment.install(@client)
+    respond(1,1,"map",map13_player(1,8,5),"AUDIO apartment none")
+    ImagoApartment.update($game_player)
+    $game_player.allowed=false
+    ImagoApartment.step($game_player,6)
+    assert_match(/move right/,File.read(File.join(@dir,"request")))
+    assert_nil $game_player.transfer
+  end
+  def test_doorway_transfers_only_after_matching_receipt
+    approach_bedroom_portal
+    respond(2,2,"map",map13_player(2,5,5),"AUDIO apartment step")
+    ImagoApartment.update($game_player)
+    assert_equal [2,5,5,6],$game_player.transfer
+    assert_equal 0,$game_player.moved
+    refute ImagoApartment.blocked
+  end
+  def test_doorway_rejects_other_cross_map_receipt
+    approach_bedroom_portal
+    respond(2,2,"map",map13_player(3,5,5),"AUDIO apartment step")
+    ImagoApartment.update($game_player)
+    assert_nil $game_player.transfer
+    assert ImagoApartment.blocked
   end
   def test_map13_period_projection
     @client=ImagoContextClient.new(@dir,true,true,true,true,true,true,true,true,true,true,true,true)

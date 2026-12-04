@@ -11,17 +11,52 @@ from imago_engine.projection import atomic_write,bounded_read
 
 REQUEST=re.compile(rb"IMAGOC1 ([0-9a-f]{32}) ([1-9][0-9]{0,5}) ([0-9]{1,9}) (look|menu|open|close|traverse|take|read|eat|drink|refill|talk|operate|sync|pulse|move|slide|sit|lie|stand|crouch|under|place_book|drop_auto|drop_held|pour_glass|visit_request|visit_invite|visit_fetch|visit_refuse|visit_return|visit_dismiss|memory_peek|memory_recall|dialogue_next|dialogue_observe|dialogue_thread|dialogue_interrupt) ([A-Za-z0-9][A-Za-z0-9_.:-]{0,127})\n")
 MAX_RESPONSE=8192
+PERIOD_MINUTE_SECONDS=60.0
+PERIOD_STRIDE_SECONDS=.75
+PERIOD_ARRIVAL_DELAY=12.0
+ACTIVE_MAP_GAP=3.0
 def hx(s):return s.encode("utf-8").hex()
 
 class Bridge:
-    def __init__(self,world,root,actor,context,*,native_map=False,clock=time.monotonic,minute_seconds=2.0):
+    def __init__(self,world,root,actor,context,*,native_map=False,clock=time.monotonic,minute_seconds=2.0,period_realtime=False):
         self.w=world;self.game=Gameplay(world);self.interactions=Interactions(self.game)
         self.root=Path(root).resolve(strict=True)
         if not self.root.is_dir() or self.root.stat().st_uid!=os.getuid() or self.root.stat().st_mode&0o077:raise Invalid("private mailbox required")
         self.actor=actor;self.context=dict(context);self.runtime=secrets.token_hex(16);self.native_map=native_map
         self.sequence=0;self.last=None;self.response=None;self.extended=False;self.audio=False;self.dialogues=False;self.multiple=False;self.overlay=False;self.carrying=False;self.manipulation=False;self.live=False;self.supplies=False;self.refills=False;self.memories=False;self.period=False;self.memory_page=None;self.conversation=None
         self.clock=clock;self.minute_seconds=minute_seconds;self.last_tick=None
+        self.period_realtime=period_realtime
+        self.period_active=0.0;self.period_last_active=None
+        self.period_minute_at=PERIOD_MINUTE_SECONDS;self.period_stride_at=PERIOD_ARRIVAL_DELAY
         atomic_write(self.root/"runtime",(self.runtime+"\n").encode())
+    def _observe_period_play(self,verb):
+        # Excess gaps mean no live observations (pause/disconnect), not catch-up.
+        if verb not in ("pulse","move","slide","drop_held"):
+            self.period_last_active=None
+            return
+        now=self.clock();last=self.period_last_active
+        if last is not None and 0<=now-last<=ACTIVE_MAP_GAP:
+            self.period_active+=now-last
+        self.period_last_active=now
+    def _period_pulse(self,seq):
+        from imago_engine.period1967 import MOTION_PHASES,state
+        prior=state(self.w.db)
+        elapsed=self.period_active
+        minute_due=elapsed>=self.period_minute_at
+        stride_due=prior["phase"] in MOTION_PHASES and elapsed>=self.period_stride_at
+        ops=[]
+        if minute_due:ops.append({"op":"period.minute"})
+        if stride_due:ops.append({"op":"period.walk"})
+        if ops:
+            self.w.commit("cadence."+self.runtime+"."+str(seq),"operator",self.w.revision,ops,role="operator")
+        if minute_due:self.period_minute_at+=PERIOD_MINUTE_SECONDS
+        if stride_due:
+            next_due=self.period_stride_at+PERIOD_STRIDE_SECONDS
+            self.period_stride_at=next_due if next_due>elapsed else elapsed+PERIOD_STRIDE_SECONDS
+        if prior["phase"]!="knocking" and state(self.w.db)["phase"]=="knocking":
+            with self.w.tx():
+                return self.game._body(self.actor,self.context)["frame"] in ("living","bedroom")
+        return False
     def process(self,data):
         if not isinstance(data,bytes) or len(data)>320:return None
         m=REQUEST.fullmatch(data)
@@ -41,6 +76,8 @@ class Bridge:
         dialogue_request=verb.startswith("dialogue_")
         if dialogue_request and not self.dialogues:return None
         if not dialogue_request:self.conversation=None
+        realtime=self.period and self.period_realtime
+        if realtime:self._observe_period_play(verb)
         kind="message";lines=[];failed=False;knock=False
         try:
             if dialogue_request:
@@ -102,7 +139,9 @@ class Bridge:
                 elif verb=="pulse":
                     if target!=("map13" if self.period else "map12" if self.memories else "map11" if self.refills else "map10" if self.supplies else "map9"):raise Invalid("invalid live pulse")
                     now=self.clock()
-                    if now-self.last_tick>=self.minute_seconds:
+                    if realtime:
+                        knock=self._period_pulse(seq)
+                    elif now-self.last_tick>=self.minute_seconds:
                         from imago_engine.simulation import Simulation
                         minute=Simulation(self.w).minute()+1
                         from imago_engine.period1967 import state
@@ -128,6 +167,7 @@ class Bridge:
                 else:
                     intent=move_intent(self.game,self.actor,self.context,target,period=self.period)
                     self.game.execute(self.runtime+"."+str(seq),self.actor,base,intent,context=self.context,role="adapter")
+                    if realtime:knock=self._period_pulse(seq)
                 s=snapshot(self.game,self.actor,self.context,extended=self.extended,carrying=self.carrying,manipulation=self.manipulation,live=self.live,supplies=self.supplies,refills=self.refills,period=self.period);revision=s["revision"];kind="map";lines=[wire(s)]
             elif verb=="under":
                 from imago_engine.postures import Postures

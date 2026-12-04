@@ -25,7 +25,7 @@ POWER=re.compile(r"IMAGOC-TV POWER ([0-9a-f]{32}) (api-unavailable|subsystem-not
 class TVBroker:
     def __init__(self,world,root,peer,*,lab_input=False):
         self.world=world;self.root=Path(root);self.peer=peer
-        self.bridge=Bridge(world,root,"sleeper.actor",{"controller":"sleeper.npc","principal":None,"generation":1},native_map=True)
+        self.bridge=Bridge(world,root,"sleeper.actor",{"controller":"sleeper.npc","principal":None,"generation":1},native_map=True,period_realtime=True)
         self.pending=None;self.used=False;self.lab_input=lab_input;self.lab_sequence=0;self.lab_pending=None;self.power=[];self.last_power_at=None;self.status("waiting")
     def status(self,state,**extra):
         atomic_write(self.root/"status.json",(json.dumps({"state":state,"launch":self.pending,"revision":self.world.revision,

@@ -20,6 +20,7 @@ LIFT="lift.broken"
 CIRCULATION=((STAIRS,0,1,"StairsDown"),(LIFT,1,1,"Elevator"),(STAIRS_UP,2,1,"StairsUp"))
 CHAT_MINUTES=6
 WAIT_MINUTES=12
+MOTION_PHASES=frozenset(("approaching","entering","filling","leaving"))
 
 def install(db):
     db.execute("""CREATE TABLE period_visit(singleton INTEGER PRIMARY KEY CHECK(singleton=1),
@@ -268,6 +269,29 @@ def choose(game,actor,p,context,action,target,revision):
     if action=="visit_refuse":effect["utterance"]="I'm out of water."
     return effect,message
 
+def realtime_operation(world,op,revision):
+    """Only the reviewed 1967 scene has a separate, half-metre motion beat."""
+    if set(op)!={"op"}:raise Invalid("invalid 1967 cadence operation")
+    from .simulation import Simulation
+    sim=Simulation(world)
+    st=state(world.db)
+    if not st or not sim.enabled():raise Invalid("1967 live cadence unavailable")
+    now=sim.minute()
+    mobile=st["phase"] in MOTION_PHASES
+    if op["op"]=="period.minute":
+        # Preserve minute-based needs and deadlines; never double-step locomotion.
+        change=sim.step({"op":"simulation.step","minute":now+1},revision,
+                        exclude=(VISITOR,) if mobile else (),quiet_period=True)
+        return {**change,"op":"period.minute"}
+    if op["op"]!="period.walk" or not mobile:return None
+    from .routines import Routines
+    game=sim.game;routines=Routines(game)
+    control=routines.e.control(VISITOR)
+    if control["mode"]!="npc":raise Invalid("visit cadence cannot control a player")
+    context={k:control[k] for k in ("controller","principal","generation")}
+    change=tick(routines,VISITOR,game._body(VISITOR,context),context,now,revision,motion_only=True)
+    return {**change,"op":"period.walk"} if change else None
+
 def kitchen_step(routines,actor,p,context,revision,*,enter):
     # The kitchen has a single physical opening x=1..2 at y=4.8.
     # Align before crossing it, rather than greedily cutting through walls.
@@ -279,7 +303,7 @@ def kitchen_step(routines,actor,p,context,revision,*,enter):
     else:return None
     return routines._approach(actor,p,context,target,revision)
 
-def tick(routines,actor,p,context,at,revision):
+def tick(routines,actor,p,context,at,revision,*,motion_only=False):
     st=state(routines.db)
     if actor!=VISITOR or st is None:return None
     phase=st["phase"];effect=None;outcome={"state":phase}
@@ -322,6 +346,7 @@ def tick(routines,actor,p,context,at,revision):
     # waiting_fetch does not confiscate the player's borrowed jug or time out
     # into a contradictory departure. The player must return it.
     after=state(routines.db)
+    if motion_only and effect is None and after==st:return None
     if effect is None:outcome={"state":after["phase"]}
     row=routines.db.execute("SELECT last_minute,state FROM npc_routines WHERE actor=?",(actor,)).fetchone()
     routines.db.execute("UPDATE npc_routines SET last_minute=?,state=? WHERE actor=?",(at,outcome["state"],actor))

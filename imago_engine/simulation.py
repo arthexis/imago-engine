@@ -7,6 +7,8 @@ from .postures import stance
 
 MAX_ACTORS=16
 POLICY="simulation.minute.v1"
+DEFAULT_NEEDS=(("hunger",10),("thirst",5),("fatigue",3))
+GENESIS_1967_NEEDS=(("hunger",6),("thirst",4),("fatigue",14))
 
 def install(db):
     db.execute("CREATE TABLE simulation_profile(singleton INTEGER PRIMARY KEY CHECK(singleton=1),enabled INTEGER NOT NULL CHECK(enabled IN (0,1)))")
@@ -40,15 +42,18 @@ class Simulation:
             result.append((a["actor"],{k:c[k] for k in ("controller","principal","generation")}))
         return result
 
-    def needs(self,a,minute):
+    def needs(self,a,minute,*,quiet_period=False):
         body=self.w.entity(a["body"])
         if known(body,"life","alive") is not True:return {}
         resting=stance(self.db,a["body"])=="lying"
         changes={}
-        for key,period in (("hunger",10),("thirst",5),("fatigue",3)):
+        for key,period in (GENESIS_1967_NEEDS if quiet_period else DEFAULT_NEEDS):
             old=known(body,"life",key)
             old=old if type(old) is int else 0
-            new=max(0,min(100,old+(-2 if key=="fatigue" and resting else int(minute%period==0))))
+            if key=="fatigue" and resting:
+                delta=-int(minute%6==0) if quiet_period else -2
+            else:delta=int(minute%period==0)
+            new=max(0,min(100,old+delta))
             # Initialize unknown state once, then avoid needless events.
             if known(body,"life",key)!=new:changes[key]=new
         return changes
@@ -59,14 +64,14 @@ class Simulation:
         self.db.execute("UPDATE simulation_profile SET enabled=1")
         return {"op":"simulation.enable","subjects":[],"before":False,"after":True,"policy":POLICY}
 
-    def step(self,op,revision,*,exclude=()):
+    def step(self,op,revision,*,exclude=(),quiet_period=False):
         if set(op)!={"op","minute"} or type(op["minute"]) is not int or op["minute"]!=self.minute()+1:
             raise Invalid("one canonical simulation minute required")
         minute=op["minute"];actors=self.actors();routines=self.routines(actors)
         effects=[self.life.advance({"op":"time.advance","minute":minute},revision)]
         if self.enabled():
             for a in actors:
-                needs=self.needs(a,minute)
+                needs=self.needs(a,minute,quiet_period=quiet_period)
                 if needs:
                     effects.append(self.life.tick({"op":"life.tick","body":a["body"],"minute":minute,"needs":needs},revision))
         for actor,context in routines:

@@ -38,6 +38,39 @@ class StockMapTest(unittest.TestCase):
                 self.assertIn(b"visit_return ",send("menu","door.entrance",0))
                 self.assertIn(b"message\n",send("visit_return","door.entrance"))
             finally:w.close()
+    def test_tv_realtime_visit_and_minutes_pause_independently(self):
+        from imago_engine.period1967 import minute,state
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);mail=root/"mail";mail.mkdir(mode=0o700);w=World(root/"world")
+            try:
+                w.commit("seed","operator",0,playable_apartment_operations(),role="operator")
+                clock=[0.0]
+                ctx={"controller":"sleeper.npc","principal":None,"generation":1}
+                b=Bridge(w,mail,"sleeper.actor",ctx,native_map=True,clock=lambda:clock[0],period_realtime=True)
+                n=0
+                def send(verb,target):
+                    nonlocal n
+                    n+=1
+                    return b.process(f"IMAGOC1 {b.runtime} {n} {w.revision} {verb} {target}\n".encode())
+                self.assertIn(b"map\n",send("sync","map13"))
+                self.assertIn(b"map\n",send("pulse","map13"))
+                knocks=0
+                for tick in range(1,120):
+                    clock[0]=tick*.5
+                    response=send("pulse","map13")
+                    knocks+=int(b"AUDIO apartment knock" in response)
+                    if tick==22:self.assertEqual(state(w.db)["phase"],"approaching")
+                    if tick==34:self.assertEqual(state(w.db)["phase"],"knocking")
+                self.assertEqual(knocks,1)
+                self.assertEqual(minute(w.db),540)
+                clock[0]=60.0;self.assertIn(b"map\n",send("pulse","map13"))
+                self.assertEqual(minute(w.db),541)
+                self.assertIn(b"menu\n",send("menu","inner"))
+                clock[0]+=300.0;self.assertIn(b"map\n",send("pulse","map13"))
+                self.assertEqual(minute(w.db),541)
+                self.assertEqual(state(w.db)["phase"],"knocking")
+            finally:w.close()
+
     def test_map12_memories_peek_recall_and_isolation(self):
         from imago_engine.thoughts import Thoughts
         with tempfile.TemporaryDirectory() as d:

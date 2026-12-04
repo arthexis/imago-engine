@@ -25,6 +25,9 @@ void SDL_QuitSubSystem(uint32_t fn){initialized&=~fn;}
 void SDL_Quit(void){initialized=0;}
 #else
 #include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 typedef struct SDL_Window SDL_Window;
 void test_state(uint32_t,uint32_t,int,bool,bool,bool);
 int test_count(int);
@@ -33,14 +36,23 @@ void SDL_PumpEvents(void),SDL_Quit(void),SDL_QuitSubSystem(uint32_t);
 void SDL_DestroyWindow(SDL_Window*);
 static void counters(int off,int on)
 {assert(test_count(0)==off && test_count(1)==on);}
+static void status_is(const char *want)
+{
+    const char *path=getenv("IMAGO_TV_AWAKE_STATUS");
+    if (!path) return;
+    char line[64];
+    FILE *f=fopen(path,"r");assert(f);
+    assert(fgets(line,sizeof line,f));fclose(f);
+    assert(strcmp(line,want)==0);
+}
 int main(void)
 {
-    SDL_PumpEvents();counters(0,0); /* no controller */
+    SDL_PumpEvents();counters(0,0);status_is("no-physical-pad\n"); /* no controller */
     test_state(0x204,0x220,1,true,true,true);SDL_PumpEvents();counters(0,0); /* virtual only */
     test_state(0x204,0x220,1,true,false,false);SDL_PumpEvents();counters(0,0); /* not mapped */
-    test_state(0x204,0x220,1,true,false,true);SDL_PumpEvents();counters(1,0);
+    test_state(0x204,0x220,1,true,false,true);SDL_PumpEvents();counters(1,0);status_is("hold-requested\n");
     for(int i=0;i<240;i++){SDL_PumpEvents();}counters(1,0); /* stationary */
-    test_state(0x204,0x220,1,false,false,true);SDL_PumpEvents();counters(1,1); /* lost focus */
+    test_state(0x204,0x220,1,false,false,true);SDL_PumpEvents();counters(1,1);status_is("not-focused\n"); /* lost focus */
     test_state(0x244,0x220,1,true,false,true);SDL_PumpEvents();counters(1,1); /* minimized */
     test_state(0x204,0x220,1,true,false,true);SDL_PumpEvents();counters(2,1);
     test_state(0x204,0x220,0,true,false,true);SDL_PumpEvents();counters(2,2); /* disconnected */

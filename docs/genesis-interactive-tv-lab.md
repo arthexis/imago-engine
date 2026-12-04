@@ -9,6 +9,13 @@ Copa mapping remains the same; the corrected direction path no longer
 treats that face button as motion. Verify on hardware by tapping labelled
 B with the D-pad neutral, closing with A, and pressing Down separately.
 
+### TV Y (Hilo)
+The pinned mkxp-z mapping routes RetroPad X to RGSS A, and L3 to RGSS Y.
+The labelled TV Y/west face button now uses the former; the desktop profile
+keeps its existing binding. Hilo shows the facing object's available actions
+and never moves or activates it by itself. Check physical Y at a door, then
+use B (Copa) to select an action and A (Daga) to close/cancel.
+
 ## Stationary angle and floor inspection (map13)
 
 D-pad still walks. Tilting the left stick aims without taking a step. Y chooses

@@ -24,12 +24,16 @@ def png(w,h,pixel):
     def chunk(k,d):return struct.pack(">I",len(d))+k+d+struct.pack(">I",zlib.crc32(k+d)&0xffffffff)
     raw=b"".join(b"\0"+bytes(c for x in range(w) for c in pixel(x,y)) for y in range(h))
     return b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",w,h,8,6,0,0,0))+chunk(b"IDAT",zlib.compress(raw,9))+chunk(b"IEND",b"")
-def assets():
+def assets(*, period=False):
+    from probes.genesis import period_art
     def tiles(x,y):
         tx,ty=x//32,y//32;u,v=x%32,y%32
         if ty==0 and tx==0:return (105+(v//8%2)*8,83,65,255)
         if ty==0 and tx==1:return (65+(u//8%2)*8,74,82,255)
         n=ty*8+tx
+        if period:
+            art=period_art.tile_pixel(n,u,v)
+            if art is not None:return art
         if n==7:return (36,41,39,255)
         if n==8:
             return (117,115,105,255) if v>=25 else (198,193,174,255) if v>2 else (220,216,197,255)
@@ -62,8 +66,12 @@ def assets():
     colors={"Desk":(125,94,68),"Bookshelf":(111,82,60),"Sofa":(111,133,113),"Radio":(116,79,53),"Counter":(195,194,177),"Stove":(205,200,180),"Toilet":(221,220,208),"Sink":(213,213,200),"Typewriter":(61,63,61),"Thermos":(180,100,64),"GlassJug":(124,178,178),"GlassJugTilted":(124,178,178),"Glass":(181,213,218),"GallonJug":(219,211,183),"PersonJug":(167,108,172),"Stairs":(111,113,107),"StairsDown":(111,113,107),"StairsUp":(111,113,107),"Elevator":(148,150,147),"WaterDispenser":(120,158,181),**{a+b:c for a,c in (("Resident",(95,165,193)),("Person",(167,108,172))) for b in ("Eating","Drinking","Refilling")},"Wristwatch":(145,151,156),"WaterBottle":(88,168,201),"FoodPacket":(204,172,95),"PersonCrouched":(167,108,172),"PersonSeated":(167,108,172),"PersonLying":(167,108,172),"ResidentCarrying":(95,165,193),"Crate":(153,105,61),"ResidentCrouched":(95,165,193),"ResidentSeated":(95,165,193),"ResidentLying":(95,165,193),"BookRaised":(174,67,52),"Chair":(133,95,65),"Resident":(95,165,193),"Person":(167,108,172),"Door":(158,103,59),"DoorOpen":(96,66,43),
             "Book":(174,67,52),"Bed":(113,158,190),"Table":(143,105,70),"Computer":(86,144,112)}
     for name,rgb in colors.items():
+        cell_width=64 if period and name=="Bed" else 32
         def pix(x,y):
             u,v=x%32,y%32
+            if period and name in ("Resident","Person"):
+                return period_art.resident_pixel(u,v,y//32,x//32,name=="Person")
+            if period and name=="Bed":return period_art.bed_pixel(x%cell_width,v)
             if name.endswith(("Eating","Drinking","Refilling")):
                 phase=x//32
                 if 9<=u<23 and 3<=v<15:return (224,181,137,255)
@@ -192,7 +200,7 @@ def assets():
                 if 3<=u<9 and 0<=v<32:return (*rgb,255)
             elif 4<=u<28 and 10<=v<29:return (*rgb,255)
             return (0,0,0,0)
-        yield "Graphics/Characters/$Imago"+name+".png",png(96,128,pix)
+        yield "Graphics/Characters/$Imago"+name+".png",png(3*cell_width,128,pix)
 
 def load_helper(project):
     path=project/"tools/planet_aeon_vxace.py"
@@ -200,24 +208,15 @@ def load_helper(project):
     v=importlib.util.module_from_spec(spec);sys.modules[spec.name]=v;spec.loader.exec_module(v)
     return v
 def map_tiles(world,room,*,acceptance=False):
-    _,w,h=(ROOMS if acceptance else PERIOD_ROOMS)[room]
-    height=HEIGHT if acceptance else h+2*OY
-    floor=floor_cells(world,room,period=not acceptance)
-    architecture=floor_cells(world,room,period=not acceptance,architecture_only=True)
-    values=[0]*(WIDTH*height*4)
-    for y in range(height):
+    if not acceptance:
+        from probes.genesis.period_art import cutaway
+        return cutaway(world,room)
+    floor=floor_cells(world,room)
+    values=[0]*(WIDTH*HEIGHT*4)
+    for y in range(HEIGHT):
         for x in range(WIDTH):
-            if acceptance:tile=0 if (x,y) in floor else 1
-            elif not (OX<=x<OX+w and OY<=y<OY+h):
-                # Continuous external facades. Only the four authored
-                # apartment events interrupt the corridor facade.
-                tile=8 if OY<=y<OY+h and x in (OX-1,OX+w) else 7
-            elif (x,y) not in architecture:tile=8
-            else:
-                zone=3 if room=="landing" else 4 if room=="living" and y>=OY+5 else 2 if room=="bedroom" else 5
-                tile=zone if (x,y) in floor else {2:9,3:10,4:11,5:12}[zone]
-            values[x+y*WIDTH]=1536+tile
-    return height,values
+            values[x+y*WIDTH]=1536 if (x,y) in floor else 1537
+    return HEIGHT,values
 
 def build(project,output,*,acceptance=False,tv_lab=False):
     if acceptance and tv_lab:raise ValueError("lab pairing and automated desktop acceptance are separate")
@@ -277,6 +276,11 @@ SceneManager.scene.main while SceneManager.scene
     flags=[15]*8192;flags[0]=16;flags[1536]=0;flags[1537]=15
     for n in (2,3,4,5,6):flags[1536+n]=0
     for n in (7,8,9,10,11,12):flags[1536+n]=15
+    if not acceptance:
+        from probes.genesis.period_art import WALKABLE, BLOCKING, OVERLAYS
+        for n in WALKABLE:flags[1536+n]=0
+        for n in BLOCKING:flags[1536+n]=15
+        for n in OVERLAYS:flags[1536+n]=16 # star: transparent art never supplies passage
     t["@flags"]={"__class__":"Table","__dump__":struct.pack("<5I",1,8192,1,1,8192)+struct.pack("<8192H",*flags)}
     def event(i,id,x,y,sprite,through):
         def page(name,sw=None,hidden=False):
@@ -320,7 +324,7 @@ SceneManager.scene.main while SceneManager.scene
                     write("Data/"+path.name,path.read_bytes())
                 for name in ("Animations","Armors","Classes","CommonEvents","Enemies","Items","Skills","States","Troops","Weapons"):
                     write("Data/"+name+".rvdata2",(source/(name+".rvdata2")).read_bytes())
-                for name,body in assets():write(name,body)
+                for name,body in assets(period=not acceptance):write(name,body)
                 from probes.genesis.audio_assets import assets as audio_assets
                 for name,body in audio_assets():write(name,body)
             # Round-trip script structure and package integrity, without running

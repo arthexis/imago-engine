@@ -277,3 +277,93 @@ def sofa_pixel(u, v):
         return rgba((70,91,74))
     g=(u*3+v)%7
     return rgba((107+g,126+g,91+g))
+
+
+SEATED_HIP_Y = 19
+
+
+def resident_seated_pixel(u,v):
+    """Keep the resident's hair, shirt and shoes; bend the knees at seat height."""
+    transparent=(0,0,0,0)
+    if v<4 or v>29:return transparent
+    if v<20:
+        # Retain the face and shirt proportions; shorten the torso, not the head.
+        source_v=v if v<14 else 14+(v-14)*9//6
+        c=resident_pixel(u,source_v,0,1)
+        return c if c[3]==255 else transparent
+    trousers=(66,57,51)
+    light=(83,71,61)
+    if 20<=v<=23 and (8<=u<=14 or 17<=u<=23):
+        return rgba(light if v==21 else trousers)
+    if 24<=v<=27 and (9<=u<=13 or 18<=u<=22):return rgba(trousers)
+    if 28<=v<=29 and (8<=u<=13 or 18<=u<=23):return rgba((47,40,34))
+    return transparent
+
+
+def table_pixel(u,v):
+    """Rectangular oak top, bevel, separate legs and space underneath."""
+    if 5<=u<=8 or 31<=u<=34:
+        if 17<=v<=30:return rgba((96,65,46) if u%4!=1 else (133,91,61))
+    if 3<=u<=36 and 5<=v<=23:
+        if (u in (3,36) and v in (5,23)):return (0,0,0,0)
+        if v>=20:return rgba((107,71,47) if v!=20 else (160,110,72))
+        grain=((u*7+v*11)%9)-4
+        return rgba((159+grain,119+grain,80+grain))
+    return (0,0,0,0)
+
+
+def chair_pixel(u,v):
+    if 7<=u<=10 or 21<=u<=24:
+        if 5<=v<=30:return rgba((111,72,47) if u%4!=0 else (152,105,68))
+    if 8<=u<=23 and 5<=v<=9:
+        return rgba((105,68,43) if v>=8 else (164,113,75))
+    if 8<=u<=23 and v in (12,13):
+        return rgba((130,90,58))
+    if 6<=u<=25 and 16<=v<=22:
+        return rgba((105,68,43) if v>=20 else (171,120,76))
+    return (0,0,0,0)
+
+
+def counter_pixel(u,v):
+    if not (2<=u<66 and 3<=v<=30):return (0,0,0,0)
+    if v<=13:
+        if 8<=u<=26 and 6<=v<=12:
+            return rgba((113,135,131) if (u in (8,26) or v==6) else (204,218,209))
+        if u in (16,17) and 4<=v<=9:return rgba((150,162,156))
+        return rgba((210,204,183) if v%3 else (198,194,174))
+    if v<=17:return rgba((123,133,123) if v>14 else (235,224,203))
+    if v==29 or u in (22,43):return rgba((117,124,113))
+    if v==20 and u in (12,13,32,33,53,54):return rgba((102,112,105))
+    return rgba((164,173,150))
+
+
+def utility_pixel(name,u,v):
+    clear=(0,0,0,0)
+    enamel=(224,224,208)
+    shade=(163,173,163)
+    if name=="Stove":
+        if not (5<=u<=26 and 4<=v<=30):return clear
+        if v<15:
+            for x,y in ((10,7),(21,7),(10,12),(21,12)):
+                if (u-x)**2+(v-y)**2<6:return rgba((61,66,61))
+            return rgba(enamel)
+        if v<18:return rgba((94,99,93) if u in (9,13,18,22) else shade)
+        if 8<=u<=23 and 20<=v<=27:
+            return rgba((102,107,99) if v>21 else (206,212,199))
+        return rgba(enamel)
+    if name=="Toilet":
+        if 6<=u<=25 and 5<=v<=12:
+            if u in (6,25) or v==12:return rgba(shade)
+            return rgba(enamel)
+        ellipse=(u-16)**2*2+(v-20)**2
+        if ellipse<98:
+            if ellipse<39:return rgba((119,141,140))
+            return rgba(enamel if ellipse<79 else shade)
+        if 11<=u<=21 and 25<=v<=30:return rgba(shade if v>28 else enamel)
+        return clear
+    if 7<=u<=24 and 7<=v<=22:
+        bowl=(u-16)**2*2+(v-15)**2
+        if u in (15,16) and 7<=v<=9:return rgba((115,129,127))
+        return rgba((137,153,148) if bowl<36 else enamel if bowl<94 else shade)
+    if 13<=u<=19 and 22<=v<=29:return rgba(shade if u==19 else enamel)
+    return clear

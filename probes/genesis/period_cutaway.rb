@@ -42,6 +42,7 @@ class Game_Player
   def imago_period_body_offset
     return [0,0] unless ImagoApartment.period?
     return IMAGO_LYING_OFFSET if ImagoApartment.lying?
+    return IMAGO_SEAT_OFFSET if ImagoApartment.seated?
     return [0,0] if ImagoApartment.resting?
     [ImagoPeriodFeet::X,ImagoPeriodFeet::Y]
   end
@@ -52,7 +53,7 @@ class Game_Player
     imago_period_feet_y + imago_period_body_offset[1]
   end
   def screen_z
-    # The body overlaps the mattress deliberately; do not draw bedding over it.
-    imago_period_resting_z + (ImagoApartment.period? && ImagoApartment.lying? ? 1 : 0)
+    # The body overlaps its support deliberately; draw it above the furniture.
+    imago_period_resting_z + (ImagoApartment.period? && ImagoApartment.resting? ? 1 : 0)
   end
 end

@@ -85,6 +85,30 @@ def fixed_offsets(world, events, rooms):
     return offsets
 
 
+def fixture_offsets(world):
+    """Visual anchors relative to rounded native cells; no passage changes."""
+    from probes.genesis.period_art import SEATED_HIP_Y
+    g=Geometry(world)
+    chair=g.placement("chair")
+    x,y,z=vector(chair["position"])
+    w,d,h=vector(chair["dimensions"])
+    ex,ey=(x+500)//1000,(y+500)//1000
+    dx=px(x+w//2)-ex*32-16
+    chair_offset=(dx,px(y+d)-(ey+1)*32)
+    # Body hips occupy the same point as the canonical seat centre, not the tile's
+    # centre. Chair slide operations shift by whole native cells, retaining this offset.
+    seat_offset=(dx,px(y+d//2)-((z+h)*12+500)//1000+32-SEATED_HIP_Y-(ey+1)*32)
+    glass=g.placement("water.glass")
+    # The glass is installed atop the counter. Ordinary floor drops cannot land
+    # on the solid counter cell; other locations never receive the initial offset.
+    x,y,z=vector(glass["position"])
+    w,d,_=vector(glass["dimensions"])
+    ex,ey=(x+500)//1000,(y+500)//1000
+    glass_offset=(ex+OX,ey+OY,px(x+w//2)-ex*32-16,
+                  px(y+d)-((z*12+500)//1000)-(ey+1)*32)
+    return chair_offset,seat_offset,glass_offset
+
+
 def lying_offset(world, events):
     """Bed centre projected at mattress height; sprite focal row is 16 of 32."""
     from probes.genesis.period_art import BED_HEIGHT_PX_PER_METRE, LYING_PIVOT_Y

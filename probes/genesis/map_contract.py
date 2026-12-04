@@ -42,9 +42,11 @@ PERIOD_EVENTS["landing"].extend([
     ("apartment.door.2",-1,4,"Door",True),
     ("apartment.door.3",3,4,"Door",True),
     ])
-from imago_engine.period1967 import CIRCULATION
+from imago_engine.period1967 import CIRCULATION, CHAIR_POSITION, JUG_POSITION
 PERIOD_EVENTS["landing"].extend((id,x,y,sprite,True) for id,x,y,sprite in CIRCULATION)
-PERIOD_EVENTS["living"]=[e if e[0]!="water.dispenser" else ("water.dispenser",2,5,"GlassJug",True)
+PERIOD_ART_ANCHORS={"water.dispenser":(*[int(v+.5) for v in JUG_POSITION[:2]],"GlassJug"),
+                    "chair":(*[int(v+.5) for v in CHAIR_POSITION[:2]],"Chair")}
+PERIOD_EVENTS["living"]=[(e[0],*PERIOD_ART_ANCHORS[e[0]],True) if e[0] in PERIOD_ART_ANCHORS else e
                          for e in PERIOD_EVENTS["living"] if e[0]!="terminal"]
 PERIOD_EVENTS["bedroom"].append(("terminal",3,6,"Typewriter",True))
 # Both halves of the 2 m mattress are targetable; the second is invisible.

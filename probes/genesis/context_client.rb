@@ -51,6 +51,10 @@ class ImagoContextClient
     return false unless @manipulation && @state=="idle" && id=="chair" && %w[up down left right].include?(direction)
     @target=id+":"+direction;send_request("slide",@revision)
   end
+  def stand_quick
+    return false unless @period && @state=="idle"
+    @target="self";send_request("stand",@revision)
+  end
   def drop_hand
     return false unless @carrying && @state=="idle"
     @target="self";send_request("drop_held",@revision)

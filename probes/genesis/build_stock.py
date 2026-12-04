@@ -68,7 +68,8 @@ def assets(*, period=False, furniture_frames=None):
             "Book":(174,67,52),"Bed":(113,158,190),"Table":(143,105,70),"Computer":(86,144,112)}
     if period:colors.update(SideDoor=(117,82,53),SideDoorOpen=(117,82,53))
     for name,rgb in colors.items():
-        cell_width=64 if period and name in ("Bed","Desk","Counter","ResidentLying") else 32
+        cell_width=({"Bed":64,"Desk":64,"Counter":68,"ResidentLying":64,"Table":40}.get(name,32)
+                    if period else 32)
         def pix(x,y):
             u,v=x%32,y%32
             if period and name in ("Resident","Person"):
@@ -76,6 +77,10 @@ def assets(*, period=False, furniture_frames=None):
             if period and name=="ResidentLying":return period_art.resident_lying_pixel(x%cell_width,v)
             if period and name=="Bed":return period_art.bed_pixel(x%cell_width,v)
             if period and name=="Sofa":return period_art.sofa_pixel(u,v)
+            if period and name=="ResidentSeated":return period_art.resident_seated_pixel(u,v)
+            if period and name=="Table":return period_art.table_pixel(x%cell_width,v)
+            if period and name=="Chair":return period_art.chair_pixel(u,v)
+            if period and name in ("Stove","Toilet","Sink"):return period_art.utility_pixel(name,u,v)
             if period and name in ("SideDoor","SideDoorOpen"):
                 if 12<=u<20 and (name=="SideDoor" or v<4 or v>=27):
                     c=(82,56,40) if u in (12,19) else (187,156,101) if u==17 and v in (14,15) else rgb
@@ -88,12 +93,7 @@ def assets(*, period=False, furniture_frames=None):
                 if (8<=u<13 or 51<=u<56) and 24<=v<30:return (89,62,47,255)
                 return (0,0,0,0)
             if period and name=="Counter":
-                u=x%cell_width
-                if 2<=u<62 and 10<=v<31:
-                    if 12<=u<30 and 13<=v<20:return (119,134,132,255)
-                    if v>23 and u%15==0:return (105,108,97,255)
-                    return (*rgb,255)
-                return (0,0,0,0)
+                return period_art.counter_pixel(x%cell_width,v)
             if name.endswith(("Eating","Drinking","Refilling")):
                 phase=x//32
                 if 9<=u<23 and 3<=v<15:return (224,181,137,255)
@@ -340,7 +340,7 @@ SceneManager.scene.main while SceneManager.scene
             if not acceptance:
                 from imago_engine.traversal import Traversal
                 from probes.genesis.map_contract import walk_portals
-                from probes.genesis.period_cutaway import backdrops,fixed_offsets,lying_offset,camera_x
+                from probes.genesis.period_cutaway import backdrops,fixed_offsets,lying_offset,camera_x,fixture_offsets
                 offsets=fixed_offsets(world,events_by_room,rooms)
                 encoded="{"+",".join("[%d,%d]=>[%d,%d]"%(*k,*v) for k,v in sorted(offsets.items()))+"}"
                 sid,name,body=scripts[-1]
@@ -351,6 +351,10 @@ SceneManager.scene.main while SceneManager.scene
                 settings="IMAGO_FIXED_OFFSETS="+encoded+"\n"
                 settings+="IMAGO_WALK_PORTALS="+encoded_links+"\n"
                 settings+="IMAGO_LYING_OFFSET="+str(list(lying_offset(world,events_by_room)))+"\n"
+                chair,seat,glass=fixture_offsets(world)
+                settings+="IMAGO_CHAIR_OFFSET="+str(list(chair))+"\n"
+                settings+="IMAGO_SEAT_OFFSET="+str(list(seat))+"\n"
+                settings+="IMAGO_COUNTER_GLASS="+str(list(glass))+"\n"
                 from imago_engine.geometry import Geometry
                 camera={mid:camera_x(Geometry(world),room) for room,(mid,_,_) in rooms.items()}
                 settings+="IMAGO_CAMERA_X={"+",".join("%d=>%d"%pair for pair in sorted(camera.items()))+"}\n"

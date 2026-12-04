@@ -24,7 +24,7 @@ def png(w,h,pixel):
     def chunk(k,d):return struct.pack(">I",len(d))+k+d+struct.pack(">I",zlib.crc32(k+d)&0xffffffff)
     raw=b"".join(b"\0"+bytes(c for x in range(w) for c in pixel(x,y)) for y in range(h))
     return b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",w,h,8,6,0,0,0))+chunk(b"IDAT",zlib.compress(raw,9))+chunk(b"IEND",b"")
-def assets(*, period=False):
+def assets(*, period=False, furniture_frames=None):
     from probes.genesis import period_art
     def tiles(x,y):
         tx,ty=x//32,y//32;u,v=x%32,y%32
@@ -222,6 +222,11 @@ def assets(*, period=False):
                 if 3<=u<9 and 0<=v<32:return (*rgb,255)
             elif 4<=u<28 and 10<=v<29:return (*rgb,255)
             return (0,0,0,0)
+        if furniture_frames is not None:
+            from probes.genesis.period_cutaway import CONTEXT_FURNITURE
+            if name in CONTEXT_FURNITURE.values():
+                furniture_frames[name]=tuple(tuple(pix(cell_width+x,y) for x in range(cell_width))
+                                             for y in range(32))
         yield "Graphics/Characters/$Imago"+name+".png",png(3*cell_width,128,pix)
 
 def load_helper(project):
@@ -335,7 +340,7 @@ SceneManager.scene.main while SceneManager.scene
             if not acceptance:
                 from imago_engine.traversal import Traversal
                 from probes.genesis.map_contract import walk_portals
-                from probes.genesis.period_cutaway import backdrops,fixed_offsets,lying_offset
+                from probes.genesis.period_cutaway import backdrops,fixed_offsets,lying_offset,camera_x
                 offsets=fixed_offsets(world,events_by_room,rooms)
                 encoded="{"+",".join("[%d,%d]=>[%d,%d]"%(*k,*v) for k,v in sorted(offsets.items()))+"}"
                 sid,name,body=scripts[-1]
@@ -346,16 +351,21 @@ SceneManager.scene.main while SceneManager.scene
                 settings="IMAGO_FIXED_OFFSETS="+encoded+"\n"
                 settings+="IMAGO_WALK_PORTALS="+encoded_links+"\n"
                 settings+="IMAGO_LYING_OFFSET="+str(list(lying_offset(world,events_by_room)))+"\n"
+                from imago_engine.geometry import Geometry
+                camera={mid:camera_x(Geometry(world),room) for room,(mid,_,_) in rooms.items()}
+                settings+="IMAGO_CAMERA_X={"+",".join("%d=>%d"%pair for pair in sorted(camera.items()))+"}\n"
                 scripts[-1]=(sid,name,settings.encode()+body)
             packed=pack_scripts()
             output_data={"System":sysdata,"Actors":actors,"Tilesets":[None,t]}
             painted={}
+            furniture_frames={} if not acceptance else None
+            generated=tuple(assets(period=not acceptance,furniture_frames=furniture_frames))
             infos=[]
             for room,(mid,w,h) in rooms.items():
                 height,values=map_tiles(world,room,acceptance=acceptance)
                 parallax=b"" if acceptance else ("ImagoCutaway"+str(mid)).encode()
                 if not acceptance:
-                    a=backdrops(world,room,height)
+                    a=backdrops(world,room,height,furniture_frames)
                     painted["Graphics/Parallaxes/"+parallax.decode()+".png"]=png(a.width,a.height,a.color)
                 m=copy.deepcopy(template)
                 m.update({"@width":WIDTH,"@height":height,"@tileset_id":1,"@display_name":room.title().encode(),
@@ -379,7 +389,7 @@ SceneManager.scene.main while SceneManager.scene
                     write("Data/"+path.name,path.read_bytes())
                 for name in ("Animations","Armors","Classes","CommonEvents","Enemies","Items","Skills","States","Troops","Weapons"):
                     write("Data/"+name+".rvdata2",(source/(name+".rvdata2")).read_bytes())
-                for name,body in assets(period=not acceptance):write(name,body)
+                for name,body in generated:write(name,body)
                 for name,body in painted.items():write(name,body)
                 from probes.genesis.audio_assets import assets as audio_assets
                 for name,body in audio_assets():write(name,body)

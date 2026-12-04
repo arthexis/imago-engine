@@ -171,3 +171,44 @@ class PeriodCutawayTest(unittest.TestCase):
             self.assertEqual(bed_pixel(x,y-7)[3],255)
         act("bed.stand","stand")
         self.assertEqual(pose()["position"],[2,2,0])
+
+    def test_shared_horizontal_stage_and_muted_inactive_furniture(self):
+        from imago_engine.geometry import Geometry
+        from probes.genesis.period_cutaway import (
+            camera_x, local_offset, furniture_pivot, CONTEXT_FURNITURE,
+        )
+        from probes.genesis.build_stock import assets
+        from probes.genesis.period_art import subdued
+        self.world.commit("period","operator",1,[{"op":"period.setup","actor":"sleeper.actor","context":self.ctx}],role="operator")
+        g=Geometry(self.world)
+        expected={"bedroom":80,"living":208,"landing":368}
+        for view in PERIOD_ROOMS:
+            for room,x in expected.items():
+                self.assertEqual(local_offset(g,view,room)[0]+camera_x(g,view),x)
+        bed=g.placement("bed")
+        anchors=[]
+        for view in ("bedroom","living"):
+            left,front=furniture_pivot(g,view,bed)
+            anchors.append((left+camera_x(g,view)-32,front-36))
+        self.assertEqual(anchors[0],anchors[1])
+        frames={}
+        for _ in assets(period=True,furniture_frames=frames):
+            pass
+        self.assertEqual(set(frames),set(CONTEXT_FURNITURE.values()))
+        self.assertNotIn("GlassJug",frames)
+        self.assertNotIn("Person",frames)
+        self.assertNotIn("Chair",frames)
+        self.assertNotIn("Door",frames)
+        on=backdrops(self.world,"bedroom",14,frames)
+        off=backdrops(self.world,"living",14,frames)
+        plain_on=backdrops(self.world,"bedroom",14)
+        plain_off=backdrops(self.world,"living",14)
+        x,y=anchors[0]
+        self.assertEqual(on.color(x+10,y+10),plain_on.color(x+10,y+10))
+        self.assertEqual(off.color(x+10,y+10),(*subdued(frames["Bed"][10][10][:3]),255))
+        self.assertNotEqual(off.color(x+10,y+10),plain_off.color(x+10,y+10))
+        # Both sills paint the physical opening. Nearby wall faces stay walls.
+        self.assertEqual(on.color(208,176),(171,151,117,255))
+        self.assertEqual(off.color(252,252),(171,151,117,255))
+        self.assertNotEqual(off.color(281,252),(171,151,117,255))
+        self.assertEqual(self.world.revision,2)

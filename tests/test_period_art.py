@@ -55,6 +55,17 @@ class GenesisCutawayTest(unittest.TestCase):
         self.assertEqual([e[0] for e in PERIOD_EVENTS["landing"] if e[3]=="Door"],
                          ["door.entrance", "apartment.door.1", "apartment.door.2", "apartment.door.3"])
 
+    def test_period_facades_are_display_only(self):
+        self.period()
+        h, data = build_stock.map_tiles(self.world, "living")
+        self.assertEqual(data[OX+1+(OY-1)*WIDTH]-1536, art.WINDOW)
+        self.assertEqual(data[OX+1+(OY+8)*WIDTH]-1536, art.SCREEN)
+        self.assertIn(art.WINDOW, art.BLOCKING)
+        self.assertIn(art.SCREEN, art.BLOCKING)
+        self.assertEqual(data[OX+1+(OY+1+h)*WIDTH]-1536, art.LIGHT)
+        self.assertEqual(art.tile_pixel(art.LIGHT,0,31)[3], 0)
+        self.assertNotEqual(art.tile_pixel(art.WINDOW,6,10), art.tile_pixel(art.SCREEN,6,10))
+
     def test_legacy_fixture_tiles_and_assets_are_separate(self):
         h, old = build_stock.map_tiles(self.world, "bedroom", acceptance=True)
         self.assertEqual(h, HEIGHT)

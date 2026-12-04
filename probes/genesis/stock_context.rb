@@ -326,7 +326,13 @@ class Scene_Map
     return if $game_player.moving? || $game_map.interpreter.running? || $game_message.busy?
     decision=ImagoControls.decision
     if decision==:cancel
-      ImagoApartment.drop_hand if defined?(ImagoApartment) && ImagoApartment.hand_loaded?
+      if defined?(ImagoApartment)
+        if ImagoApartment.period? && ImagoApartment.resting?
+          ImagoApartment.stand_quick
+        elsif ImagoApartment.hand_loaded?
+          ImagoApartment.drop_hand
+        end
+      end
       return
     end
     if defined?(ImagoAim) && ImagoApartment.period?

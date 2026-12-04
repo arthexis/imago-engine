@@ -42,7 +42,11 @@ module ImagoApartment
     def hand_loaded?;carrying? && @confirmed[11]==1;end
     def drop_hand
       return false unless hand_loaded? && @client && !@pending && !@blocked
-      @quick_drop=@client.drop_hand
+      @quick_action=@client.drop_hand
+    end
+    def stand_quick
+      return false unless period? && resting? && @client && !@pending && !@blocked && !@quick_action
+      @quick_action=@client.stand_quick
     end
     def resting?;extended? && @confirmed[6]>=2;end
     def crouched?;extended? && @confirmed[6]==1;end
@@ -177,7 +181,7 @@ module ImagoApartment
       end
     end
     def install(client)
-      @client=client;@blocked=false;@pending=nil;@confirmed=nil;@interrupted=false;@quick_drop=false;@grip=nil;@pulse_frames=0;@player_use_frames=0;@npc_use_frames=0;@npc_use_minute=nil
+      @client=client;@blocked=false;@pending=nil;@confirmed=nil;@interrupted=false;@quick_action=false;@grip=nil;@pulse_frames=0;@player_use_frames=0;@npc_use_frames=0;@npc_use_minute=nil
       ImagoContext.client=client
       ImagoContext.event_targets=IMAGO_EVENTS
       ImagoContext.on_result=lambda do |target,revision|
@@ -227,8 +231,8 @@ module ImagoApartment
       @pulse_frames+=1 if live?
       @client.poll
       return if %w[waiting uncertain].include?(@client.state)
-      if @quick_drop
-        @quick_drop=false
+      if @quick_action
+        @quick_action=false
         project(@client.map_state);@client.cancel
       elsif @pending
         mid,x,y,d,sliding=@pending;@pending=nil

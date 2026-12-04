@@ -153,13 +153,22 @@ int main(void){
     if(fprintf(f,"%s\n",ident)<0||fclose(f)!=0)die("session");
     path(cfg,run,"retroarch.cfg");path(core,app,"cores/mkxp-z_libretro.so");
     path(frontend,app,"retroarch");path(content,app,"Imago-Apartment.mkxpz");path(lib,app,"lib");
+    char awake[PATH_MAX];
+    path(awake,lib,"libimago-tv-awake.so");
+    struct stat awake_stat;
+    int awake_policy=lstat(awake,&awake_stat)==0 && S_ISREG(awake_stat.st_mode);
     f=fopen(cfg,"wx");if(!f)die("config");
-    if(fprintf(f,"system_directory = \"%s\"\nsavefile_directory = \"%s\"\nsavestate_directory = \"%s\"\ninput_autodetect_enable = \"true\"\ninput_player1_joypad_index = \"0\"\nvideo_driver = \"gl\"\nvideo_fullscreen = \"true\"\nvideo_font_enable = \"false\"\nvideo_smooth = \"false\"\naudio_enable = \"true\"\nconfig_save_on_exit = \"false\"\nsort_savefiles_enable = \"false\"\nsort_savefiles_by_content_enable = \"false\"\nsavefiles_in_content_dir = \"false\"\nsavestates_in_content_dir = \"false\"\nsavestate_auto_load = \"false\"\nsavestate_auto_save = \"false\"\n",system,saves,states)<0||fclose(f)!=0)die("config");
+    if(fprintf(f,"system_directory = \"%s\"\nsavefile_directory = \"%s\"\nsavestate_directory = \"%s\"\ninput_autodetect_enable = \"true\"\ninput_player1_joypad_index = \"0\"\nvideo_driver = \"gl\"\nvideo_fullscreen = \"true\"\nvideo_font_enable = \"false\"\nvideo_smooth = \"false\"\naudio_enable = \"true\"\nconfig_save_on_exit = \"false\"\nsort_savefiles_enable = \"false\"\nsort_savefiles_by_content_enable = \"false\"\nsavefiles_in_content_dir = \"false\"\nsavestates_in_content_dir = \"false\"\nsavestate_auto_load = \"false\"\nsavestate_auto_save = \"false\"\n",system,saves,states)<0)die("config");
+    if(awake_policy&&fputs("suspend_screensaver_enable = \"false\"\n",f)==EOF)die("config");
+    if(fclose(f)!=0)die("config");
     if(setenv("LD_LIBRARY_PATH",lib,1)<0||chdir(app)<0)die("environment");
     unsetenv("AEON_VOICE_FD");
+    if(awake_policy&&(setenv("SDL_VIDEO_ALLOW_SCREENSAVER","1",1)<0||
+                      setenv("LD_PRELOAD",awake,1)<0))die("idle policy environment");
     signal(SIGTERM,stop);signal(SIGINT,stop);
     char *const argv[]={frontend,"--config",cfg,"-L",core,content,NULL};
     pid_t child;int error=posix_spawn(&child,frontend,NULL,NULL,argv,environ);
+    if(awake_policy)unsetenv("LD_PRELOAD");
     if(error){unlink(pairfile);errno=error;die("spawn");}
     int status=0,rc=transport(child,&status,app,mailbox,ident);
     unlink(pairfile);

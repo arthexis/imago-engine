@@ -141,12 +141,10 @@ class StockHookTest < Minitest::Test
   end
   def test_portal_buffers_one_new_tap_across_transfer_and_in_flight_pulse
     approach_bedroom_portal
-    direction_frame(0)
+    ImagoApartment.sample_portal_input(0)
     confirm_bedroom_transfer
-    direction_frame(6)
-    direction_frame(0)
-    direction_frame(8)
-    direction_frame(0)
+    # Transfer frames sample and release hardware without calling player movement.
+    [6,0,8,0].each{|d|ImagoApartment.sample_portal_input(d)}
     assert_equal 2,@client.sequence
     finish_bedroom_transfer
     assert @client.pulse

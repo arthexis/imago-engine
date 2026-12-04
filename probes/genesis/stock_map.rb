@@ -226,30 +226,37 @@ module ImagoApartment
       apply_graphics
       true
     end
+    def portal_input_active?;!!@portal_input;end
     def clear_portal_input;@portal_input=nil;end
-    def portal_direction(player,d)
+    def sample_portal_input(d)
       input=@portal_input
-      return d unless input
-      # Never carry an intention into an interaction, a different map,
-      # a disconnected controller, or a state whose outcome is uncertain.
-      if @blocked || @client.state=="uncertain" || ImagoControls.decision ||
+      return unless input
+      # Capture at Input.update, even when Scene_Map does not run move_by_input.
+      # Never retain an intent across modals, disconnect or uncertain outcomes.
+      if !@client || @blocked || @client.state=="uncertain" || ImagoControls.decision ||
+          (SceneManager.respond_to?(:scene) && !SceneManager.scene.is_a?(Scene_Map)) ||
           resting? || using_item? || $game_message.busy? || $game_map.interpreter.running? ||
           (defined?(ImagoAim) && (ImagoAim.blocked? || ImagoAim.ground? || ImagoAim.held.to_i>0))
         clear_portal_input
-        return d
+        return
       end
+      if DIRECTIONS.key?(d) && input[:previous]!=d
+        input[:direction] ||= d
+      end
+      input[:previous]=d
+    end
+    def portal_direction(player,d)
+      # Keep the stock-only build working without the TV input sampler.
+      sample_portal_input(d)
+      input=@portal_input
+      return d unless input
       arrived=[$game_map.map_id,player.x,player.y]==input[:destination]
       if !@pending && !player.transfer? && !arrived
         clear_portal_input
         return d
       end
-      fresh=DIRECTIONS.key?(d) && input[:previous]!=d
-      input[:previous]=d
-      unless arrived && !@pending && !player.transfer? && player.movable? &&
-          !player.moving? && @client.state=="idle"
-        input[:direction] ||= d if fresh
-        return d
-      end
+      return d unless arrived && !@pending && !player.transfer? && player.movable? &&
+        !player.moving? && @client.state=="idle"
       # Live input wins; otherwise submit one deferred edge normally.
       direction=DIRECTIONS.key?(d) ? d : input[:direction]
       return d unless direction

@@ -61,6 +61,10 @@ module Input
       result=imago_tv_lab_update
       ImagoTVLabInput.sample
       ImagoAim.sample if defined?(ImagoAim)
+      # Pairing and physical controller input share this normalized boundary.
+      if defined?(ImagoApartment) && ImagoApartment.portal_input_active?
+        ImagoApartment.sample_portal_input(defined?(ImagoAim) ? ImagoAim.movement : dir4)
+      end
       result
     end
     def press?(key);ImagoTVLabInput.active? ? ImagoTVLabInput.key?(key) : imago_tv_lab_press(key);end

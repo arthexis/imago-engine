@@ -23,3 +23,22 @@ class Game_Event
     imago_fixed_screen_y + (offset ? offset[1] : 0)
   end
 end
+
+# Stock RPG Maker positions a sprite at (0.5,1.0) of its tile. The 0.6 m
+# standing body's actual centre/front edge is (0.3,0.6), so its feet could
+# look like they entered a wall even when the engine stopped correctly.
+module ImagoPeriodFeet
+  X=((0.3-0.5)*32).round
+  Y=((0.6-1.0)*32).round
+end
+
+class Game_Player
+  alias imago_period_feet_x screen_x
+  alias imago_period_feet_y screen_y
+  def screen_x
+    imago_period_feet_x + (ImagoApartment.period? && !ImagoApartment.resting? ? ImagoPeriodFeet::X : 0)
+  end
+  def screen_y
+    imago_period_feet_y + (ImagoApartment.period? && !ImagoApartment.resting? ? ImagoPeriodFeet::Y : 0)
+  end
+end

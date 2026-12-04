@@ -34,6 +34,15 @@ jobs:
           ruby probes/genesis/test_stock_hook.rb
           ruby probes/genesis/test_period_cutaway.rb
           ruby probes/genesis/test_tv_face_buttons.rb
+      - name: App-local keep-awake lifecycle
+        run: |
+          set -eu
+          d="$RUNNER_TEMP/awake"
+          mkdir "$d"
+          cc -std=gnu99 -fPIC -shared -Wall -Wextra -Werror probes/genesis/tv_awake.c -ldl -o "$d/awake.so"
+          cc -std=gnu99 -DFAKE_SDL -fPIC -shared -Wall -Wextra -Werror probes/genesis/test_tv_awake.c -o "$d/libfake_sdl.so"
+          cc -std=gnu99 -Wall -Wextra -Werror probes/genesis/test_tv_awake.c -L"$d" -lfake_sdl -o "$d/test"
+          LD_LIBRARY_PATH="$d" LD_PRELOAD="$d/awake.so" "$d/test"
       - name: Native host transport acceptance
         run: |
           d="$RUNNER_TEMP/transport"
@@ -61,9 +70,12 @@ jobs:
           readelf -h dist/launcher | grep -E 'Machine:.*ARM$'
           readelf -l dist/launcher | grep -F '/lib/ld-linux.so.3]'
           readelf -d dist/launcher
+          "$WEBOS_SDK/bin/arm-webos-linux-gnueabi-gcc" -std=gnu99 -fPIC -shared -Wall -Wextra -Werror -Wl,-z,defs probes/genesis/tv_awake.c -ldl -o dist/libimago-tv-awake.so
+          readelf -h dist/libimago-tv-awake.so | grep -E 'Class:.*ELF32'
+          readelf -h dist/libimago-tv-awake.so | grep -E 'Machine:.*ARM'
           cp "$d/LICENSE" dist/MONGOOSE-LICENSE
           cd dist
-          sha256sum launcher MONGOOSE-LICENSE > SHA256SUMS
+          sha256sum launcher MONGOOSE-LICENSE libimago-tv-awake.so > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: genesis-tv-launcher

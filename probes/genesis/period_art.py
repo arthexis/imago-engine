@@ -8,11 +8,15 @@ WALL, QUIET_WALL = 32, 48
 THRESHOLD, QUIET_THRESHOLD = 64, 65
 SOLID_FLOOR = 66
 PARTITION, QUIET_PARTITION = 72, 73
-OVERLAYS = frozenset((PARTITION, QUIET_PARTITION))
+LIGHT = 74
+OVERLAYS = frozenset((PARTITION, QUIET_PARTITION, LIGHT))
+WINDOW, SCREEN, KNIFE_EDGE, LANDING_MOSAIC = 76, 77, 78, 79
+QUIET_WINDOW, QUIET_SCREEN, QUIET_EDGE, QUIET_MOSAIC = 80, 81, 82, 83
+FACADES = frozenset(range(WINDOW, QUIET_MOSAIC+1))
 WALKABLE = frozenset(list(range(FLOOR, FLOOR + 6)) + [THRESHOLD])
 BLOCKING = frozenset(
     list(range(QUIET_FLOOR, QUIET_FLOOR + 6)) + list(range(WALL, QUIET_WALL + 16))
-    + [QUIET_THRESHOLD] + list(range(SOLID_FLOOR, SOLID_FLOOR + 6))
+    + [QUIET_THRESHOLD] + list(range(SOLID_FLOOR, SOLID_FLOOR + 6)) + list(FACADES)
 )
 
 # Building-local cells on the two *existing* portals, not new passages.
@@ -49,7 +53,7 @@ def cutaway(world, active):
             raise ValueError("Genesis cutaway requires the reviewed aligned room frames")
 
     base_x, base_y, _ = origins[active]
-    cells, overlay = {}, {}
+    cells, overlay, facade = {}, {}, {}
     for room, (_, w, h) in PERIOD_ROOMS.items():
         dx = (origins[room][0] - base_x) // 1000
         dy = (origins[room][1] - base_y) // 1000
@@ -62,6 +66,23 @@ def cutaway(world, active):
                 if pos in cells:
                     raise ValueError("Genesis cutaway frames overlap")
                 cells[pos] = (room, x, y, local not in architecture, local in walkable)
+        # Exterior finish only: rhythmic glazing toward the habitable rooms,
+        # a screened service bay by the kitchen, and exposed circulation ends.
+        # These cells have no frame, access, or interactive target.
+        if room in ("bedroom", "living"):
+            quiet = 4 if room != active else 0
+            for x in range(w):
+                facade[OX+dx+x, OY+dy-1] = (WINDOW if 0 < x < w-1 else KNIFE_EDGE) + quiet
+            for x in range(1, w-1):
+                if room == active:
+                    overlay[OX+x, OY+1] = LIGHT
+            if room == "living":
+                for x in range(3):
+                    facade[OX+dx+x, OY+dy+h] = SCREEN + quiet
+        if room == "landing":
+            for y in range(h):
+                if y not in (4, 12):
+                    facade[OX+dx+w, OY+dy+y] = LANDING_MOSAIC + (4 if room != active else 0)
         for id in PARTITION_IDS.get(room, ()):
             wall = g.placement(id)
             wx, wy, _ = vector(wall["position"])
@@ -82,7 +103,9 @@ def cutaway(world, active):
             if item is None:
                 # Draw the edge of the same measured footprint, not a second room.
                 edge = [cells[pos] for pos in adjacent if pos in cells]
-                n = (WALL if any(v[0] == active for v in edge) else QUIET_WALL) if edge else 7
+                n = facade.get((x,y))
+                if n is None:
+                    n = (WALL if any(v[0] == active for v in edge) else QUIET_WALL) if edge else 7
             else:
                 room, lx, ly, solid, free = item
                 if solid:
@@ -118,6 +141,36 @@ def tile_pixel(n, u, v):
         else:
             c = edge if v in (0, 31) else light if v in (3, 4) else cap if v < 21 else face
         return rgba(subdued(c) if quiet else c)
+    if n == LIGHT:
+        # A small pane-shaped wash. It does not encode simulated illumination.
+        if v >= 20 or not 3 + v//4 <= u <= 28 or u in (11,20):
+            return (0,0,0,0)
+        return (250,230,167,100-v*3)
+    if n in FACADES:
+        variant = (n-WINDOW)%4
+        if variant == 0:
+            # Painted metal sash, pale concrete sill, cool sky beyond.
+            if v <= 5 or v >= 25:
+                c = (112,110,96) if v in (0,30,31) else (224,216,188)
+            elif u in (0,1,15,16,30,31) or v in (7,16,24):
+                c = (68,83,78)
+            else:
+                c = (145,178,172) if v < 14 else (112,145,148)
+                if (u+v*2)%19==0:c=(179,203,187)
+        elif variant == 1:
+            # Perforated block celosía, not either a window portal or a patio map.
+            if v in (0,1,29,30,31):
+                c = (151,140,118)
+            else:
+                a,b=(u+(v//8)*4)%8,v%8
+                c = (52,61,56) if 1 < a < 6 and 1 < b < 6 else (177,100,72) if b==1 or a==1 else (135,72,51)
+        elif variant == 2:
+            c = (213,202,172) if v < 7 or v > 23 else (139+((u//4+v//4)%2)*8,76,56)
+            if v in (9,16,23) or (u+(v//7%2)*4)%8 == 0 and 8 <= v <= 23:
+                c = (110,82,65)
+        else:
+            c = (146,145,128) if v < 5 else (55,61,58) if u%4 == 0 or v%4 == 0 else (68+(u*v)%15,73+(u*v)%12,66+(u*v)%14)
+        return rgba(subdued(c) if n >= QUIET_WINDOW else c)
     if n in OVERLAYS:
         if v < 25:return (0, 0, 0, 0)
         c = (228,217,188) if v == 25 else (183,170,140) if v < 29 else (90,86,73)
@@ -196,3 +249,17 @@ def bed_pixel(u, v):
     if 4 <= u < 60 and (v == 3 or v == 28):
         c = rgba((134, 99, 73))
     return c
+
+
+def sofa_pixel(u, v):
+    """Slim, squared modernist oak frame with green woven upholstery."""
+    if not 4 <= u < 27 or not 2 <= v < 31:
+        return (0,0,0,0)
+    if u in (4,5,25,26) or v in (2,3,29,30):
+        return rgba((108,73,46) if (u+v)%3 else (153,108,68))
+    if u < 10:
+        return rgba((65,89,74) if u < 9 else (102,123,93))
+    if v in (7,16,25):
+        return rgba((70,91,74))
+    g=(u*3+v)%7
+    return rgba((107+g,126+g,91+g))

@@ -42,8 +42,8 @@ class PeriodTest(unittest.TestCase):
         self.assertEqual(self.game.g.placement("neighbor.body")["position"],[2,12,0])
         self.assertEqual(self.game.g.placement("stairs.exit")["position"],[0,1,0])
         self.assertEqual(self.game.g.frame("living")["translation"],[4,10,0])
-        self.assertEqual(self.game.g.placement("water.dispenser")["position"],[2.05,5.15,0])
-        self.assertEqual(self.game.g.placement("water.glass")["position"],[1.6,6.4,.85])
+        self.assertEqual(self.game.g.placement("water.dispenser")["position"],[2.18,6.05,0])
+        self.assertEqual(self.game.g.placement("water.glass")["position"],[1.69,7.10,.85])
         self.assertEqual(self.game.g.placement("study.shelf")["frame"],"bedroom")
         self.assertEqual([r[0] for r in self.w.db.execute("SELECT entity FROM spatial_portals WHERE (source='living' AND target='landing') OR (source='landing' AND target='living')")],["door.entrance"])
     def test_circulation_one_tile_and_native_map(self):
@@ -126,7 +126,7 @@ class PeriodTest(unittest.TestCase):
         self.assertGreater(self.w.db.execute("SELECT portions FROM ordinary_consumables WHERE item=?",(JUG,)).fetchone()[0],0)
         self.until("departed")
     def test_glass_and_water_conservation(self):
-        self.commit([place("sleeper.body","living",[1,5,0],[.6,.6,1.75],layer="inhabitants")])
+        self.commit([place("sleeper.body","living",[1,6,0],[.6,.6,1.75],layer="inhabitants")])
         self.act("pour_glass","water.dispenser")
         self.assertEqual(self.w.db.execute("SELECT portions FROM ordinary_consumables WHERE item='water.glass'").fetchone()[0],1)
         self.assertEqual(self.w.db.execute("SELECT units FROM ordinary_water_sources").fetchone()[0],71)
@@ -139,6 +139,31 @@ class PeriodTest(unittest.TestCase):
         result=self.act("operate","kitchen.stove")["outcome"]
         self.assertEqual(result["result"],"failure")
         self.assertIn("no gas",result["message"])
+    def test_seat_and_service_aisles_are_physically_usable(self):
+        from probes.genesis.map_contract import snapshot, floor_cells, OX, OY, PERIOD_EVENTS
+        from imago_engine.postures import Postures
+        from probes.genesis.period_cutaway import fixture_offsets
+        def mover(x,y):
+            self.commit([place("sleeper.body","living",[x,y,0],[.6,.6,1.75],layer="inhabitants")])
+        mover(2,2)
+        self.act("sit","chair")
+        p=self.game.g.placement("sleeper.body")
+        self.assertEqual(p["position"],[2.4,.71,.45])
+        self.assertEqual(Postures(self.game).state(p)["support"],"chair")
+        frame=snapshot(self.game,"sleeper.actor",self.ctx,extended=True,carrying=True,manipulation=True,live=True,supplies=True,refills=True,period=True)
+        self.assertEqual((frame["x"],frame["y"],frame["extension"][0]),(OX+2,OY+1,2))
+        self.assertEqual(fixture_offsets(self.w),((6,-20),(6,-24),(OX+2,OY+7,-25,-36)))
+        self.game.execute("seat.stand","sleeper.actor",self.w.revision,{"action":"stand"},context=self.ctx,role="adapter")
+        self.assertEqual(self.game.g.placement("sleeper.body")["position"],[2,2,0])
+        cells=floor_cells(self.w,"living",period=True)
+        for x,y in ((1,5),(1,6),(2,6),(3,5),(3,6),(3,7)):
+            self.assertIn((OX+x,OY+y),cells)
+        for x,y in ((1,7),(4,6),(4,7)):
+            self.assertNotIn((OX+x,OY+y),cells)
+        ids={"chair","table","kitchen.stove","kitchen.counter","bath.sink","bath.toilet","water.dispenser"}
+        coords=[(x,y) for id,x,y,_,_ in PERIOD_EVENTS["living"] if id in ids]
+        self.assertEqual(len(set(coords)),len(ids))
+
     def test_cannot_answer_from_bedroom(self):
         self.until("knocking")
         with self.assertRaises(Invalid):self.act("visit_invite","door.entrance")

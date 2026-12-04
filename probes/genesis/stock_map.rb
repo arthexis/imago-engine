@@ -46,6 +46,7 @@ module ImagoApartment
     end
     def resting?;extended? && @confirmed[6]>=2;end
     def crouched?;extended? && @confirmed[6]==1;end
+    def seated?;extended? && @confirmed[6]==2;end
     def lying?;extended? && @confirmed[6]==3;end
     def apply_graphics
       return unless extended? && $game_map.map_id==@confirmed[0]
@@ -63,6 +64,11 @@ module ImagoApartment
           event.instance_variable_set(:@imago_hidden,!shown)
           if shown
             nx,ny=@confirmed[36+i*3,2];event.moveto(nx,ny) if [event.x,event.y]!=[nx,ny]
+            offset=nil
+            if id=="water.glass" && defined?(IMAGO_COUNTER_GLASS) && $game_map.map_id==2 && [nx,ny]==IMAGO_COUNTER_GLASS[0,2]
+              offset=IMAGO_COUNTER_GLASS[2,2]
+            end
+            event.instance_variable_set(:@imago_render_offset,offset)
             graphic="$Imago"+PERIOD_SPRITES[i]
             event.set_graphic(graphic,0) unless event.character_name==graphic
           else
@@ -162,6 +168,9 @@ module ImagoApartment
           end
         elsif id=="chair" && manipulation? && $game_map.map_id==2
           event.moveto(@confirmed[15],@confirmed[16]) if [event.x,event.y]!=@confirmed[15,2]
+          if period? && defined?(IMAGO_CHAIR_OFFSET)
+            event.instance_variable_set(:@imago_render_offset,IMAGO_CHAIR_OFFSET)
+          end
         elsif id=="table"
           event.instance_variable_set(:@priority_type,crouched? ? 2 : 1)
         end

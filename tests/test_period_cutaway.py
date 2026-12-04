@@ -33,7 +33,7 @@ class PeriodCutawayTest(unittest.TestCase):
             dx,dy = offsets[mid,i]
             return x*32 + 16 + dx, (y+1)*32 + dy
         self.assertEqual(pivot("bedroom","study.shelf"),(18,237))
-        self.assertEqual(pivot("living","kitchen.counter"),(43,224))
+        self.assertEqual(pivot("living","kitchen.counter"),(51,244))
         self.assertEqual(pivot("bedroom","door.bedroom"),(125,96))
         self.assertEqual(pivot("living","door.bedroom"),(-3,96))
         for room,(_,_,h) in PERIOD_ROOMS.items():

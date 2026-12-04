@@ -38,6 +38,9 @@ LAYOUT_HEIGHTS={"building":18,"bedroom":8,"living":8,"landing":18}
 APARTMENT_OFFSET=10
 OUR_DOOR_Y=12
 OTHER_DOOR_Y=4
+CHAIR_POSITION=[2.35,.66,0]
+JUG_POSITION=[2.18,6.05,0]
+GLASS_POSITION=[1.69,7.10,.85]
 BASE_BOUNDS={"building":[12,6,3],"bedroom":[4,5,3],"living":[5,5,3],"landing":[3,5,3]}
 # Door coordinates are metric lower corners; event anchors follow these.
 DOOR_POSITIONS=((2.8,OUR_DOOR_Y),(0,OTHER_DOOR_Y),(2.8,OTHER_DOOR_Y))
@@ -47,10 +50,10 @@ FURNISHINGS=(
     ("study.shelf","bedroom",[.3,6,0],[.5,1.4,1.7],"Bookshelf","A tall wooden bookshelf with academic books, journals and paper folders."),
     ("living.sofa","living",[.25,3.4,0],[.65,1.1,.8],"Sofa","A small upholstered sofa."),
     ("living.radio","living",[3.7,3.5,0],[.4,.3,.4],"Radio","A wooden-cased tabletop radio."),
-    ("kitchen.counter","living",[.3,6.4,0],[2.1,.6,.85],"Kitchen counter","An enamel sink and a worktop. The tap is dry."),
-    ("kitchen.stove","living",[.3,5.4,0],[.7,.65,.85],"Stove","An enamel gas stove. The gas supply has failed; it will not light."),
-    ("bath.toilet","living",[3.8,6,0],[.65,.75,.75],"Toilet","A white porcelain toilet; the cistern is empty."),
-    ("bath.sink","living",[3.2,6.8,0],[.55,.5,.85],"Washbasin","A porcelain basin with a dry tap."),
+    ("kitchen.counter","living",[.55,7,0],[2.08,.63,.85],"Kitchen counter","An enamel sink and a worktop. The tap is dry."),
+    ("kitchen.stove","living",[.27,6.05,0],[.73,.72,.85],"Stove","An enamel gas stove. The gas supply has failed; it will not light."),
+    ("bath.toilet","living",[4.12,7,0],[.65,.68,.75],"Toilet","A white porcelain toilet; the cistern is empty."),
+    ("bath.sink","living",[4.13,5.78,0],[.63,.55,.85],"Washbasin","A porcelain basin with a dry tap."),
 )
 
 def expand_layout(w,revision):
@@ -103,6 +106,8 @@ def layout_operations():
     ops.append(portal("door.entrance","living","landing",[4,2,0],[5,3,2.2],[0,OUR_DOOR_Y,0],[1,OUR_DOOR_Y+1,2.2]))
     # Set the production mattress on two whole floor cells, with a clear foot aisle.
     ops.append(place("bed","bedroom",[1,1,0],[2,1,.6]))
+    # Leave the two-metre circulation axis clear, with the seat beside the table.
+    ops.append(place("chair","living",CHAIR_POSITION[:],[.7,.7,.45],size=400))
     ops.append(place("terminal","bedroom",[2.8,6.1,0],[.3,.3,.25],solid=False,size=100))
     # Typewriter sits on desk at the true surface height.
     ops[-1]["position"][2]=.75
@@ -128,7 +133,7 @@ def setup(w,op,revision):
         if v.get("id")=="wristwatch" and v["op"]=="ordinary.describe":v["description"]="A mechanical wristwatch with hands and a winding crown."
     extra=live_refills(game)
     for v in extra:
-        if v.get("id")==SOURCE and v["op"]=="geometry.place":v.update(frame="living",position=[2.05,5.15,0],dimensions=[.45,.45,.8],solid=False)
+        if v.get("id")==SOURCE and v["op"]=="geometry.place":v.update(frame="living",position=JUG_POSITION[:],dimensions=[.45,.45,.8],solid=False)
         if v.get("id")==SOURCE and v["op"]=="ordinary.present":v["label"]="Glass water jug"
         if v.get("id")==SOURCE and v["op"]=="ordinary.describe":v["description"]="A large glass water jug in a tilting metal cradle. There is no running water."
         if v.get("id")==SOURCE and v["op"]=="ordinary.water_source":v["units"]=72
@@ -163,7 +168,7 @@ def setup(w,op,revision):
             {"op":"ordinary.present","id":id,"label":"Apartment door","portable":False},
             {"op":"ordinary.describe","id":id,"description":"The neighbor's apartment." if i==1 else "A closed apartment door.","profile":"none","response":None}])
     for id,label,mass,pos,dim,capacity,room in (
-        ("water.glass","Drinking glass",.15,[1.6,6.4,.85],[.08,.08,.12],1,"living"),
+        ("water.glass","Drinking glass",.15,GLASS_POSITION[:],[.08,.08,.12],1,"living"),
         (JUG,"Gallon jug",.25,[2,OUR_DOOR_Y,0],[.2,.2,.3],15,"landing")):
         ops.extend([create(id,"object",properties={"matter":{"mass":property_value("known",mass,"fixture")}}),
             place(id,room,pos,dim,solid=False,size=200 if id==JUG else 50),

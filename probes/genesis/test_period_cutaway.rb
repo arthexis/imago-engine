@@ -22,9 +22,12 @@ module ImagoApartment
   def self.period?;@period;end
   def self.resting?;@resting;end
   def self.lying?;@lying;end
+  def self.seated?;@seated;end
+  def self.seat;@period=true;@resting=true;@lying=false;@seated=true;end
   def self.state(period,resting,lying=false);@period=period;@resting=resting;@lying=lying;end
 end
 IMAGO_CAMERA_X = {1=>-80,2=>48,3=>208}
+IMAGO_SEAT_OFFSET = [6,-24]
 IMAGO_LYING_OFFSET = [16,-7]
 IMAGO_FIXED_OFFSETS = {[2,3]=>[-4,8]}
 require_relative "period_cutaway"
@@ -54,3 +57,6 @@ raise "mattress-relative pose" unless [p.screen_x,p.screen_y,p.screen_z]==[164,1
 ImagoApartment.state(false,true,true)
 $game_map=other
 raise "legacy pose unchanged" unless [p.screen_x,p.screen_y,p.screen_z]==[100,200,100]
+$game_map=Game_Map.new("ImagoCutaway2")
+ImagoApartment.seat
+raise "seated pose maps to seat centre above chair" unless [p.screen_x,p.screen_y,p.screen_z]==[154,176,101]

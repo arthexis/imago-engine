@@ -8,7 +8,7 @@ from functools import lru_cache
 
 from imago_engine.geometry import Geometry, vector
 from imago_engine.period1967 import FURNISHINGS
-from probes.genesis.map_contract import OX, OY, PERIOD_ROOMS, WIDTH
+from probes.genesis.map_contract import OX, OY, PERIOD_ROOMS, WIDTH, PERIOD_EVENTS
 from probes.genesis.period_art import (
     FLOOR, QUIET_FLOOR, WINDOW, QUIET_WINDOW, SCREEN, QUIET_SCREEN,
     LANDING_MOSAIC, QUIET_MOSAIC, material, subdued, tile_pixel,
@@ -20,6 +20,19 @@ FIXED = frozenset(
      "apartment.door.1", "apartment.door.2", "apartment.door.3"]
     + [entry[0] for entry in FURNISHINGS]
 )
+
+
+# Only scene furnishings that are fixed and already portrayed in the cutaway.
+# No portable items, characters, hidden contents, or live door state.
+CONTEXT_FURNITURE = {"bed":"Bed","table":"Table","terminal":"Typewriter"}
+CONTEXT_FURNITURE.update({
+    id:next(sprite for target,_,_,sprite,_ in PERIOD_EVENTS[room] if target==id)
+    for id,room,*_ in FURNISHINGS
+})
+
+# Partition openings authored in period1967.layout_operations. The finish
+# identifies the gap, not a walk instruction or a change to passage geometry.
+INTERNAL_SILLS = {"bedroom":(1,), "living":(1,3)}
 
 
 def px(millimetres):
@@ -37,6 +50,23 @@ def local_offset(geometry, active, room):
     return OX*32 + px(a[0]-b[0]), OY*32 + px(a[1]-b[1])
 
 
+def camera_x(geometry, room):
+    """Visual-only offset: preserve one centred cutaway across native maps."""
+    left = min(vector(geometry.frame(id)["translation"])[0] for id in PERIOD_ROOMS)
+    right = max(vector(geometry.frame(id)["translation"])[0]+w*1000
+                for id,(_,w,_) in PERIOD_ROOMS.items())
+    start = (WIDTH*32-px(right-left))//2
+    return start+px(vector(geometry.frame(room)["translation"])[0]-left)-OX*32
+
+
+def furniture_pivot(geometry, room, placement):
+    x, y, z = vector(placement["position"])
+    w, h, _ = vector(placement["dimensions"])
+    ox, oy = local_offset(geometry, room, placement["frame"])
+    # VX Ace subtracts a four-pixel shift for non-object characters.
+    return ox+px(x+w//2), oy+px(y+h)-(z*12+500)//1000
+
+
 def fixed_offsets(world, events, rooms):
     """Move only the drawing, never an event's targeting/collision tile."""
     g = Geometry(world)
@@ -50,13 +80,7 @@ def fixed_offsets(world, events, rooms):
                 continue
             if room != o["frame"] and not entity.startswith("door."):
                 continue
-            x, y, z = vector(o["position"])
-            w, h, _ = vector(o["dimensions"])
-            ox, oy = local_offset(g, room, o["frame"])
-            # Sprite pivot is the centre of the front edge; raised props
-            # (e.g. typewriter) stand on their support, not on the floor.
-            left = ox + px(x+w//2)
-            front = oy + px(y+h) - (z*12+500)//1000
+            left, front = furniture_pivot(g, room, o)
             offsets[mid, i] = (left-(ex+OX)*32-16, front-(ey+OY+1)*32)
     return offsets
 
@@ -106,17 +130,65 @@ class Canvas:
         return (*self.rows[y][x*3:x*3+3], 255)
 
 
-def backdrops(world, active, height):
+def sill(a,x0,y0,x1,y1,room,active):
+    # Narrow brass/terrazzo threshold, under the painted wall faces.
+    tint = (lambda c: c) if room==active else subdued
+    a.rect(x0,y0,x1,y1,tint((110,97,75)))
+    a.rect(x0+1,y0+1,x1-1,y1-1,tint((171,151,117)))
+
+
+def paint_furniture(a, active, geometry, frames, dx):
+    queue = []
+    for id, name in CONTEXT_FURNITURE.items():
+        obj = geometry.placement(id)
+        if obj is None or obj["frame"]==active or obj["frame"] not in PERIOD_ROOMS:
+            continue
+        x,y=furniture_pivot(geometry,active,obj)
+        queue.append((y,id,x,frames[name]))
+    for y,_,x,pixels in sorted(queue):
+        x += dx-len(pixels[0])//2
+        y -= len(pixels)+4  # Same stock character screen-y shift.
+        for iy,row in enumerate(pixels):
+            py = y+iy
+            if not 0<=py<a.height:
+                continue
+            for ix,(r,g,b,alpha) in enumerate(row):
+                px_ = x+ix
+                if not alpha or not 0<=px_<a.width:
+                    continue
+                rgb = subdued((r,g,b))
+                index = px_*3
+                old = a.rows[py][index:index+3]
+                a.rows[py][index:index+3] = bytes((fg*alpha+bg*(255-alpha))//255
+                                                for fg,bg in zip(rgb,old))
+
+
+def backdrops(world, active, height, furniture_frames=None):
     g = Geometry(world)
     a = Canvas(WIDTH*32, height*32)
     origins = {}
+    dx = camera_x(g,active)
     for room, (_, w, h) in PERIOD_ROOMS.items():
-        ox, oy = origins[room] = local_offset(g, active, room)
+        ox, oy = local_offset(g, active, room)
+        ox += dx
+        origins[room] = ox,oy
         for x in range(w):
             for y in range(h):
                 n = (FLOOR if room == active else QUIET_FLOOR)+material(room,x,y)
                 for iy, row in enumerate(tile(n)):
                     a.stripe(ox+x*32,oy+y*32+iy,row)
+    for room, openings in INTERNAL_SILLS.items():
+        ox,oy=origins[room]
+        for x in openings:
+            sill(a,ox+x*32+1,oy+153,ox+(x+1)*32-1,oy+162,room,active)
+    for id in ("door.bedroom","door.entrance"):
+        p=g.placement(id)
+        x,y,_=vector(p["position"]);w,h,_=vector(p["dimensions"])
+        room=p["frame"];ox,oy=origins[room]
+        threshold=ox+px(x+w)
+        sill(a,threshold-3,oy+px(y)+2,threshold+3,oy+px(y+h)-2,room,active)
+    if furniture_frames is not None:
+        paint_furniture(a,active,g,furniture_frames,dx)
     walls = []
     rows = world.db.execute(
         "SELECT entity FROM spatial_placements WHERE layer='architecture' AND plane='physical' ORDER BY entity"

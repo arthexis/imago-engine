@@ -3,6 +3,9 @@
 class Game_Map
   alias imago_other_parallax_ox parallax_ox
   alias imago_other_parallax_oy parallax_oy
+  def imago_camera_x
+    @parallax_name.to_s.start_with?("ImagoCutaway") ? IMAGO_CAMERA_X.fetch(map_id,0) : 0
+  end
   def parallax_ox(bitmap)
     @parallax_name.to_s.start_with?("ImagoCutaway") ? (display_x * 32).round : imago_other_parallax_ox(bitmap)
   end
@@ -16,7 +19,7 @@ class Game_Event
   alias imago_fixed_screen_y screen_y
   def screen_x
     offset = IMAGO_FIXED_OFFSETS[[@map_id, @id]]
-    imago_fixed_screen_x + (offset ? offset[0] : 0)
+    imago_fixed_screen_x + $game_map.imago_camera_x + (offset ? offset[0] : 0)
   end
   def screen_y
     offset = IMAGO_FIXED_OFFSETS[[@map_id, @id]]
@@ -43,7 +46,7 @@ class Game_Player
     [ImagoPeriodFeet::X,ImagoPeriodFeet::Y]
   end
   def screen_x
-    imago_period_feet_x + imago_period_body_offset[0]
+    imago_period_feet_x + $game_map.imago_camera_x + imago_period_body_offset[0]
   end
   def screen_y
     imago_period_feet_y + imago_period_body_offset[1]

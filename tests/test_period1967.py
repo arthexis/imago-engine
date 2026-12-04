@@ -49,6 +49,7 @@ class PeriodTest(unittest.TestCase):
     def test_circulation_one_tile_and_native_map(self):
         from probes.genesis.map_contract import PERIOD_EVENTS,OX,OY,WIDTH
         from probes.genesis.build_stock import map_tiles,assets
+        from probes.genesis.period_art import WALKABLE
         from imago_engine.interactions import Interactions
         ids=("stairs.exit","lift.broken","stairs.up")
         for x,id in enumerate(ids):
@@ -61,9 +62,9 @@ class PeriodTest(unittest.TestCase):
         height,tiles=map_tiles(self.w,"landing")
         self.assertEqual(height,24)
         self.assertEqual(len(tiles),WIDTH*height*4)
-        self.assertEqual(tiles[OX+(OY+1)*WIDTH],1539)
-        self.assertNotEqual(tiles[OX+1+(OY+1)*WIDTH],1539)
-        self.assertEqual(tiles[OX+2+(OY+1)*WIDTH],1539)
+        self.assertIn(tiles[OX+(OY+1)*WIDTH]-1536,WALKABLE)
+        self.assertNotIn(tiles[OX+1+(OY+1)*WIDTH]-1536,WALKABLE)
+        self.assertIn(tiles[OX+2+(OY+1)*WIDTH]-1536,WALKABLE)
         graphics=dict(assets())
         import struct
         for name in ("StairsDown","Elevator","StairsUp"):

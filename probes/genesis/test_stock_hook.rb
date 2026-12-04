@@ -89,7 +89,7 @@ class StockHookTest < Minitest::Test
   end
   def teardown
     require "fileutils";FileUtils.remove_entry(@dir)
-    ImagoApartment.client=nil;ImagoContext.client=nil;Input.key=nil
+    ImagoApartment.client=nil;ImagoContext.client=nil;Input.key=nil;Input.dir4=nil
   end
   def respond(seq,rev,kind,*lines)
     File.write(File.join(@dir,"response"),"IMAGOC1 #{@runtime} #{seq} #{rev} #{kind}\n"+lines.join("\n")+"\n")
@@ -124,6 +124,76 @@ class StockHookTest < Minitest::Test
     ImagoApartment.update($game_player)
     assert_nil $game_player.transfer
     assert ImagoApartment.blocked
+  end
+  def confirm_bedroom_transfer
+    respond(2,2,"map",map13_player(2,5,5),"AUDIO apartment step")
+    ImagoApartment.update($game_player)
+  end
+  def finish_bedroom_transfer
+    $game_map.map_id=2
+    $game_player.moveto(5,5)
+    $game_player.transfer=nil
+    $game_player.allowed=true
+  end
+  def direction_frame(d)
+    Input.dir4=d
+    $game_player.move_by_input
+  end
+  def test_portal_buffers_one_new_tap_across_transfer_and_in_flight_pulse
+    approach_bedroom_portal
+    direction_frame(0)
+    confirm_bedroom_transfer
+    direction_frame(6)
+    direction_frame(0)
+    direction_frame(8)
+    direction_frame(0)
+    assert_equal 2,@client.sequence
+    finish_bedroom_transfer
+    assert @client.pulse
+    direction_frame(0)
+    assert_equal 3,@client.sequence
+    respond(3,3,"map",map13_player(2,5,5),"AUDIO apartment none")
+    ImagoApartment.update($game_player)
+    direction_frame(0)
+    assert_match(/move right/,File.read(File.join(@dir,"request")))
+    assert_equal 0,$game_player.moved
+    respond(4,4,"map",map13_player(2,6,5),"AUDIO apartment step")
+    ImagoApartment.update($game_player)
+    direction_frame(0)
+    assert_equal 4,@client.sequence
+    assert_equal [6,5,1],[$game_player.x,$game_player.y,$game_player.moved]
+  end
+  def test_portal_does_not_buffer_original_held_direction
+    approach_bedroom_portal
+    confirm_bedroom_transfer
+    direction_frame(6)
+    direction_frame(0)
+    finish_bedroom_transfer
+    direction_frame(0)
+    assert_equal 2,@client.sequence
+  end
+  def test_portal_discards_direction_when_context_input_arrives
+    approach_bedroom_portal
+    direction_frame(0)
+    confirm_bedroom_transfer
+    direction_frame(6)
+    Input.key=ImagoControls::THREAD
+    direction_frame(0)
+    Input.key=nil
+    finish_bedroom_transfer
+    direction_frame(0)
+    assert_equal 2,@client.sequence
+  end
+  def test_portal_discards_direction_when_transition_expires
+    approach_bedroom_portal
+    direction_frame(0)
+    confirm_bedroom_transfer
+    direction_frame(6)
+    direction_frame(0)
+    ImagoApartment::PORTAL_INPUT_FRAMES.times{ImagoApartment.update($game_player)}
+    finish_bedroom_transfer
+    direction_frame(0)
+    assert_equal 2,@client.sequence
   end
   def test_map13_period_projection
     @client=ImagoContextClient.new(@dir,true,true,true,true,true,true,true,true,true,true,true,true)

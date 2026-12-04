@@ -1,6 +1,7 @@
 # Original adapter, loaded after stock_context.rb. No replacement movement loop.
 module ImagoApartment
   DIRECTIONS={2=>"down",4=>"left",6=>"right",8=>"up"}
+  PORTAL_INPUT_FRAMES=90
   class << self
     attr_accessor :client,:pending,:blocked
     def interrupt_movement;@interrupted=true;end
@@ -188,6 +189,7 @@ module ImagoApartment
     end
     def install(client)
       @client=client;@blocked=false;@pending=nil;@confirmed=nil;@interrupted=false;@quick_action=false;@grip=nil;@pulse_frames=0;@player_use_frames=0;@npc_use_frames=0;@npc_use_minute=nil
+      clear_portal_input
       ImagoContext.client=client
       ImagoContext.event_targets=IMAGO_EVENTS
       ImagoContext.on_result=lambda do |target,revision|
@@ -224,17 +226,56 @@ module ImagoApartment
       apply_graphics
       true
     end
+    def clear_portal_input;@portal_input=nil;end
+    def portal_direction(player,d)
+      input=@portal_input
+      return d unless input
+      # Never carry an intention into an interaction, a different map,
+      # a disconnected controller, or a state whose outcome is uncertain.
+      if @blocked || @client.state=="uncertain" || ImagoControls.decision ||
+          resting? || using_item? || $game_message.busy? || $game_map.interpreter.running? ||
+          (defined?(ImagoAim) && (ImagoAim.blocked? || ImagoAim.ground? || ImagoAim.held.to_i>0))
+        clear_portal_input
+        return d
+      end
+      arrived=[$game_map.map_id,player.x,player.y]==input[:destination]
+      if !@pending && !player.transfer? && !arrived
+        clear_portal_input
+        return d
+      end
+      fresh=DIRECTIONS.key?(d) && input[:previous]!=d
+      input[:previous]=d
+      unless arrived && !@pending && !player.transfer? && player.movable? &&
+          !player.moving? && @client.state=="idle"
+        input[:direction] ||= d if fresh
+        return d
+      end
+      # Live input wins; otherwise submit one deferred edge normally.
+      direction=DIRECTIONS.key?(d) ? d : input[:direction]
+      return d unless direction
+      clear_portal_input
+      direction
+    end
     def step(player,d)
       return if @blocked || !@client || @client.state!="idle" || @pending
       return if resting?
       return unless DIRECTIONS[d]
       player.set_direction(d)
       return unless live? || crouched? || player.passable?(player.x,player.y,d)
-      @pending=[$game_map.map_id,player.x,player.y,d] if @client.move_map(DIRECTIONS[d])
+      if @client.move_map(DIRECTIONS[d])
+        @pending=[$game_map.map_id,player.x,player.y,d]
+        if period? && (destination=IMAGO_WALK_PORTALS[@pending])
+          @portal_input={:destination=>destination,:previous=>d,:frames=>PORTAL_INPUT_FRAMES}
+        end
+      end
     end
     def update(player)
       return unless @client
       @pulse_frames+=1 if live?
+      if @portal_input
+        @portal_input[:frames]-=1
+        clear_portal_input if @portal_input[:frames]<=0
+      end
       @client.poll
       return if %w[waiting uncertain].include?(@client.state)
       if @quick_action
@@ -244,8 +285,10 @@ module ImagoApartment
         mid,x,y,d,sliding=@pending;@pending=nil
         s=@client.map_state
         portal=period? && !sliding && IMAGO_WALK_PORTALS[[mid,x,y,d]]
-        if @client.state=="map" && s && portal && s[0,3]==portal &&
+        crossed=@client.state=="map" && s && portal && s[0,3]==portal &&
           $game_map.map_id==mid && [player.x,player.y]==[x,y]
+        clear_portal_input if portal && !crossed
+        if crossed
           project(s)
         elsif @client.state=="map" && s && s[0]==mid && $game_map.map_id==mid &&
           player.x==x && player.y==y && (sliding || live? || crouched? || player.passable?(x,y,d))
@@ -296,6 +339,7 @@ class Game_Player
     return if ImagoApartment.using_item?
     aiming=defined?(ImagoAim) && ImagoApartment.period?
     d=aiming ? ImagoAim.movement : Input.dir4
+    d=ImagoApartment.portal_direction(self,d)
     if aiming
       ImagoAim.walking if d>0
       ImagoAim.face(self) if ImagoAim.held.to_i>0 && !moving? && !transfer? && movable?
@@ -312,6 +356,7 @@ class Scene_Map
   def update
     ImagoApartment.update($game_player) if ImagoApartment.client
     imago_apartment_update
+    ImagoApartment.clear_portal_input if scene_changing?
     ImagoApartment.apply_graphics if ImagoApartment.client && ImagoApartment.extended?
   end
   alias imago_apartment_update_scene update_scene

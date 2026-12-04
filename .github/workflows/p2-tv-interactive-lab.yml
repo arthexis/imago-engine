@@ -42,7 +42,7 @@ jobs:
           cc -std=gnu99 -fPIC -shared -Wall -Wextra -Werror probes/genesis/tv_awake.c -ldl -o "$d/awake.so"
           cc -std=gnu99 -DFAKE_SDL -fPIC -shared -Wall -Wextra -Werror probes/genesis/test_tv_awake.c -o "$d/libfake_sdl.so"
           cc -std=gnu99 -Wall -Wextra -Werror probes/genesis/test_tv_awake.c -L"$d" -lfake_sdl -o "$d/test"
-          LD_LIBRARY_PATH="$d" LD_PRELOAD="$d/awake.so" "$d/test"
+          IMAGO_TV_AWAKE_STATUS="$d/state" LD_LIBRARY_PATH="$d" LD_PRELOAD="$d/awake.so" "$d/test"
       - name: Native host transport acceptance
         run: |
           d="$RUNNER_TEMP/transport"

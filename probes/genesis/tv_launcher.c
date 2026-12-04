@@ -92,6 +92,8 @@ static int transport(pid_t child,int *status,const char *app,const char *mailbox
     s.conn=mg_ws_connect(&mgr,url,event,&s,NULL);
     if(!s.conn)s.failed=1;
     int exited=0;
+    char last_power[32]="";
+    long long next_power=0;
     while(!stopping){
         if(!alive(child,status)){exited=1;break;}
         long long t=now();
@@ -108,6 +110,17 @@ static int transport(pid_t child,int *status,const char *app,const char *mailbox
             unsigned ack;
             if(n&&sscanf(b,"IMAGOC-TV ACK %32s %u ",id,&ack)==2&&!strcmp(id,ident)&&ack==s.lab_sequence){
                 mg_ws_send(s.conn,b,n,WEBSOCKET_OP_TEXT);s.lab_ack=ack;
+            }
+        }
+        if(s.conn&&s.approved&&!s.failed&&t>=next_power){
+            next_power=t+500;
+            char power[32];
+            if(read_record(mailbox,"awake-status",power,sizeof power)&&strcmp(power,last_power)&&
+                (!strcmp(power,"api-unavailable\n")||!strcmp(power,"subsystem-not-ready\n")||
+                 !strcmp(power,"not-focused\n")||!strcmp(power,"no-physical-pad\n")||
+                 !strcmp(power,"hold-mismatch\n")||!strcmp(power,"hold-requested\n"))){
+                mg_ws_printf(s.conn,WEBSOCKET_OP_TEXT,"IMAGOC-TV POWER %s %s",s.ident,power);
+                snprintf(last_power,sizeof last_power,"%s",power);
             }
         }
         if(s.closed||s.failed){
@@ -153,8 +166,9 @@ int main(void){
     if(fprintf(f,"%s\n",ident)<0||fclose(f)!=0)die("session");
     path(cfg,run,"retroarch.cfg");path(core,app,"cores/mkxp-z_libretro.so");
     path(frontend,app,"retroarch");path(content,app,"Imago-Apartment.mkxpz");path(lib,app,"lib");
-    char awake[PATH_MAX];
+    char awake[PATH_MAX],awake_status[PATH_MAX];
     path(awake,lib,"libimago-tv-awake.so");
+    path(awake_status,mailbox,"awake-status");
     struct stat awake_stat;
     int awake_policy=lstat(awake,&awake_stat)==0 && S_ISREG(awake_stat.st_mode);
     f=fopen(cfg,"wx");if(!f)die("config");
@@ -164,6 +178,7 @@ int main(void){
     if(setenv("LD_LIBRARY_PATH",lib,1)<0||chdir(app)<0)die("environment");
     unsetenv("AEON_VOICE_FD");
     if(awake_policy&&(setenv("SDL_VIDEO_ALLOW_SCREENSAVER","1",1)<0||
+                      setenv("IMAGO_TV_AWAKE_STATUS",awake_status,1)<0||
                       setenv("LD_PRELOAD",awake,1)<0))die("idle policy environment");
     signal(SIGTERM,stop);signal(SIGINT,stop);
     char *const argv[]={frontend,"--config",cfg,"-L",core,content,NULL};

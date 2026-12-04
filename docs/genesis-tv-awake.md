@@ -23,3 +23,14 @@ limitation.
 Reference API: [SDL screensaver](https://wiki.libsdl.org/SDL2/SDL_DisableScreenSaver),
 [window focus](https://wiki.libsdl.org/SDL2/SDL_GetKeyboardFocus), and
 [virtual joystick detection](https://wiki.libsdl.org/SDL2/SDL_JoystickIsVirtual).
+
+## Failed hardware run and next diagnostic
+0.2.7 still entered the actual TV clock screensaver after a three-minute
+hands-off window even though the exact app remained foreground in the
+paired inventory and canonical state still reconciled. A reported SDL hold
+is still not an OS acknowledgement. The additional private lab receipt
+records only focus/controller and SDL hold transitions (at most 16 in the
+paired launch); it does not transmit controller data, affect the world or
+change display settings. This distinguishes uninitialized or unfocused SDL,
+no physical gamepad, an SDL state mismatch, and a requested hold that
+firmware does not honor. No automatic wake/retry.

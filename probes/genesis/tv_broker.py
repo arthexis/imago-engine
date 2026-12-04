@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import ssl
 import sys
+import time
 from websockets.asyncio.server import serve
 from websockets.exceptions import ConnectionClosed
 HERE=Path(__file__).resolve().parent
@@ -20,11 +21,12 @@ from probes.genesis.context_bridge import Bridge
 HELLO=re.compile(r"IMAGOC-TV HELLO ([0-9a-f]{32})")
 LAB_INPUT=re.compile(r"IMAGOC-TV INPUT ([0-9a-f]{32}) ([1-9][0-9]{0,5}) (UP|DOWN|LEFT|RIGHT|X|Y|A|B) ([1-9]|[12][0-9]|30)\n")
 LAB_ACK=re.compile(r"IMAGOC-TV ACK ([0-9a-f]{32}) ([1-9][0-9]{0,5}) ([A-Za-z_][A-Za-z_0-9]{0,63}) ([0-9]{1,3}) ([0-9]{1,3}) ([0-9]{1,3}) (ready|rearming|disconnected|unreported|unknown) ([0-9]{1,8})\n")
+POWER=re.compile(r"IMAGOC-TV POWER ([0-9a-f]{32}) (api-unavailable|subsystem-not-ready|not-focused|no-physical-pad|hold-mismatch|hold-requested)\n")
 class TVBroker:
     def __init__(self,world,root,peer,*,lab_input=False):
         self.world=world;self.root=Path(root);self.peer=peer
         self.bridge=Bridge(world,root,"sleeper.actor",{"controller":"sleeper.npc","principal":None,"generation":1},native_map=True)
-        self.pending=None;self.used=False;self.lab_input=lab_input;self.lab_sequence=0;self.lab_pending=None;self.status("waiting")
+        self.pending=None;self.used=False;self.lab_input=lab_input;self.lab_sequence=0;self.lab_pending=None;self.power=[];self.last_power_at=None;self.status("waiting")
     def status(self,state,**extra):
         atomic_write(self.root/"status.json",(json.dumps({"state":state,"launch":self.pending,"revision":self.world.revision,
             "sequence":self.bridge.sequence,"lab_enabled":self.lab_input,"lab_sequence":self.lab_sequence,"lab_pending":self.lab_pending,**extra},sort_keys=True)+"\n").encode())
@@ -72,6 +74,16 @@ class TVBroker:
             if self.lab_input:sender=asyncio.create_task(self.lab_sender(ws))
             async for message in ws:
                 if not isinstance(message,str):return
+                if message.startswith("IMAGOC-TV POWER "):
+                    m=POWER.fullmatch(message)
+                    if not m or m[1]!=self.pending:return
+                    if not self.lab_input:continue
+                    now=time.monotonic()
+                    if self.power and (self.power[-1]["status"]==m[2] or now-self.last_power_at<.4):continue
+                    self.last_power_at=now
+                    self.power=(self.power+[{"at":time.time(),"status":m[2]}])[-16:]
+                    atomic_write(self.root/"power-receipt.json",(json.dumps({"launch":m[1],"history":self.power})+"\n").encode())
+                    continue
                 if message.startswith("IMAGOC-TV ACK "):
                     m=LAB_ACK.fullmatch(message)
                     if not self.lab_input or not m or m[1]!=self.pending or int(m[2])!=self.lab_pending:return

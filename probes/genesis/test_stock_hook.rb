@@ -396,6 +396,23 @@ class StockHookTest < Minitest::Test
     ImagoApartment.update($game_player)
     assert_equal 1,$game_player.moved
   end
+  def test_y_confirms_only_a_thread_menu
+    w=Window_ImagoContextCommands.allocate
+    def w.open?;true;end
+    def w.active;true;end
+    def w.process_ok;:confirmed;end
+    def w.call_handler(key);key;end
+    Input.key=ImagoControls::THREAD
+    assert_equal :expand,w.process_handling
+    w.instance_variable_set(:@thread_confirms,true)
+    assert_equal :confirmed,w.process_handling
+    Input.key=ImagoControls::CUP
+    assert_equal :confirmed,w.process_handling
+    Input.key=ImagoControls::VEIL
+    assert_equal :inspect,w.process_handling
+    Input.key=[ImagoControls::DAGGER,ImagoControls::THREAD]
+    assert_equal :cancel,ImagoContext.menu_decision(true)
+  end
   def test_diagonal_facing_uses_the_adjacent_cell
     require_relative "aim_controls"
     $game_map.events={}

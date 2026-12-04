@@ -5,6 +5,10 @@ module ImagoContext
   INTERACT_KEY=ImagoControls::THREAD
   class << self
     attr_accessor :client,:event_targets,:pending_mode,:pending_target,:on_result
+    def menu_decision(thread_confirms)
+      decision=ImagoControls.decision
+      thread_confirms && decision==:expand ? :continue : decision
+    end
     def facing_target
       return nil unless @client && @event_targets
       return nil if $game_player.moving? || $game_map.interpreter.running? || $game_message.busy?
@@ -29,8 +33,8 @@ module ImagoContext
 end
 
 class Window_ImagoContextCommands < Window_Command
-  def initialize(entries)
-    @entries=entries
+  def initialize(entries,thread_confirms=false)
+    @entries=entries;@thread_confirms=thread_confirms
     super(0,0)
   end
   def window_width; @entries.any?{|e|e[0].start_with?("visit_")} ? 320 : 200; end
@@ -42,7 +46,7 @@ class Window_ImagoContextCommands < Window_Command
   # Keep stock cursor movement, but never let stock C/B invert the polarities.
   def process_handling
     return unless open? && active
-    case ImagoControls.decision
+    case ImagoContext.menu_decision(@thread_confirms)
     when :cancel
       Sound.play_cancel;call_handler(:cancel)
     when :continue
@@ -153,6 +157,7 @@ class Scene_ImagoContext < Scene_MenuBase
   def start
     super
     @client=ImagoContext.client
+    @thread_confirms=ImagoContext.pending_mode=="menu" && ImagoContext.pending_target!="inner"
     @exit_requested=false;@preview=nil
     @client.start(ImagoContext.pending_mode,ImagoContext.pending_target)
     @last=nil;refresh
@@ -179,7 +184,7 @@ class Scene_ImagoContext < Scene_MenuBase
     @details=nil
     case @client.state
     when "menu"
-      @commands=Window_ImagoContextCommands.new(@client.commands)
+      @commands=Window_ImagoContextCommands.new(@client.commands,@thread_confirms)
       @client.commands.each_with_index{|entry,i|@commands.set_handler(entry[0].to_sym,lambda{choose(i)})}
       @commands.set_handler(:cancel,method(:finish))
       @commands.set_handler(:expand,lambda{expand(false)})
@@ -217,7 +222,7 @@ class Scene_ImagoContext < Scene_MenuBase
       Sound.play_ok;choose(i);return
     end
     # X inspects the selected affordance; Y opens its decision layer.
-    # No action or world mutation occurs until B commits the selection.
+    # Preview does not change the world. Commit from the appropriate menu.
     @preview=[i,inspect]
     @commands.deactivate
     explanation=ImagoControls.description(entry[0])
@@ -277,14 +282,14 @@ class Scene_ImagoContext < Scene_MenuBase
         end
       end
     elsif was_preview && @preview
-      case ImagoControls.decision
+      case ImagoContext.menu_decision(@thread_confirms)
       when :cancel
         Sound.play_cancel;finish
       when :continue
         Sound.play_ok;choose(@preview[0])
       end
     elsif was_text && %w[look message error].include?(@client.state)
-      case ImagoControls.decision
+      case ImagoContext.menu_decision(@thread_confirms)
       when :cancel
         Sound.play_cancel;finish
       when :continue

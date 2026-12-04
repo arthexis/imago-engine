@@ -95,7 +95,9 @@ class StockHookTest < Minitest::Test
     File.write(File.join(@dir,"response"),"IMAGOC1 #{@runtime} #{seq} #{rev} #{kind}\n"+lines.join("\n")+"\n")
   end
   def map13_player(mid,x,y)
-    "MAP #{mid} #{x} #{y} 1 0 1 0 1 7 5 0 0 3 6 6 8 4 540 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0"
+    # Base/stance/book, load/seat, NPC, supplies, dispenser, period items.
+    fields=[mid,x,y,1,0,1,0,1,7,5,0,0,3,6,6,8,4,540,0,0,0,0]
+    "MAP "+(fields+[0]*20).join(" ")
   end
   def approach_bedroom_portal
     $game_map.events={}

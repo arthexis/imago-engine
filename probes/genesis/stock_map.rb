@@ -26,6 +26,12 @@ module ImagoApartment
     def minute;live? ? @confirmed[17] : nil;end
     def grip_active?;!!@grip;end
     def grip_input(player,d)
+      # The same A edge stands from furniture; it must not grab the chair
+      # first and fence off the scene action that requests standing.
+      if resting?
+        @grip=nil
+        return false
+      end
       return false unless manipulation? && !hand_loaded?
       unless Input.press?(ImagoControls::DAGGER)
         @grip=nil;return false

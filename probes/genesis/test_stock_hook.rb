@@ -396,26 +396,43 @@ class StockHookTest < Minitest::Test
     ImagoApartment.update($game_player)
     assert_equal 1,$game_player.moved
   end
-  def assert_dagger_stands_from(stance)
+  def assert_dagger_stands_from(stance, mid, x, y, chair=false)
+    $game_map.map_id=mid
     $game_map.events={}
     @client=ImagoContextClient.new(@dir,true,true,true,true,true,true,true,true,true,true,true,true)
     ImagoApartment.install(@client)
-    fields=map13_player(1,6,4).split
+    if chair
+      ImagoContext.event_targets=IMAGO_EVENTS.merge([mid,88]=>"chair")
+      $game_map.define_singleton_method(:events_xy) { |ex,ey| [EventDouble.new(88)] }
+    end
+    fields=map13_player(mid,x,y).split
     fields[7]=stance.to_s
     respond(1,1,"map",fields.join(" "),"AUDIO apartment none")
     ImagoApartment.update($game_player)
     assert ImagoApartment.resting?
+    assert_equal "chair",ImagoContext.facing_target if chair
+    Input.dir4=0
     Input.key=ImagoControls::DAGGER
+    # Stock Scene_Map runs Game_Player input before updating scene actions.
+    $game_player.move_by_input
+    refute ImagoApartment.grip_active?
     Scene_Map.new.update_scene
     assert_match(/stand self/,File.read(File.join(@dir,"request")))
     assert ImagoApartment.resting?, "do not change posture until the engine confirms"
-    respond(2,2,"message","5374616e64207570",map13_player(1,6,5),"AUDIO apartment fabric")
+    respond(2,2,"message","5374616e64207570",map13_player(mid,x,y+1),"AUDIO apartment fabric")
     ImagoApartment.update($game_player)
     refute ImagoApartment.resting?
-    assert_equal [6,5],[$game_player.x,$game_player.y]
+    assert_equal [x,y+1],[$game_player.x,$game_player.y]
+    if chair
+      Input.key=nil
+      $game_player.move_by_input
+      Input.key=ImagoControls::DAGGER
+      $game_player.move_by_input
+      assert ImagoApartment.grip_active?, "a new A press still grips the chair when standing"
+    end
   end
-  def test_dagger_stands_from_lie;assert_dagger_stands_from(3);end
-  def test_dagger_stands_from_seat;assert_dagger_stands_from(2);end
+  def test_dagger_stands_from_lie;assert_dagger_stands_from(3,1,6,4);end
+  def test_dagger_stands_from_seat;assert_dagger_stands_from(2,2,7,4,true);end
   def test_y_confirms_only_a_thread_menu
     w=Window_ImagoContextCommands.allocate
     def w.open?;true;end

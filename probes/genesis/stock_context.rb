@@ -327,7 +327,7 @@ class Scene_Map
     return unless mode
     target=ImagoContext.facing_target
     if mode=="menu" && defined?(ImagoApartment) && ImagoApartment.extended?
-      target="self" if ImagoApartment.resting? || !target
+      target="self" if ImagoApartment.resting? || (!target && !ImagoApartment.period?)
     end
     return unless target
     ImagoContext.pending_mode=mode;ImagoContext.pending_target=target

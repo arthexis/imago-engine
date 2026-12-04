@@ -219,7 +219,8 @@ def map_tiles(world,room,*,acceptance=False):
             values[x+y*WIDTH]=1536+tile
     return height,values
 
-def build(project,output,*,acceptance=False):
+def build(project,output,*,acceptance=False,tv_lab=False):
+    if acceptance and tv_lab:raise ValueError("lab pairing and automated desktop acceptance are separate")
     project=project.resolve(strict=True);output=output.resolve()
     if project==output or project in output.parents:raise ValueError("output must be outside donor")
     v=load_helper(project);source=project/"Data"
@@ -242,6 +243,9 @@ def build(project,output,*,acceptance=False):
     if acceptance:
         script+=b"\n"+(HERE/"stock_acceptance.rb").read_bytes()+b"\n"
     script+=("\nLIVE_MODE="+("false" if acceptance else "true")+"\n").encode()
+    if tv_lab:
+        for name in ("controller_lifecycle.rb","tv_lab_input.rb","tv_pairing.rb"):
+            script+=b"\n"+(HERE/name).read_bytes()+b"\n"
     script+=b'''
 DataManager.init
 DataManager.setup_new_game
@@ -331,4 +335,5 @@ SceneManager.scene.main while SceneManager.scene
         finally:world.close()
 if __name__=="__main__":
     p=argparse.ArgumentParser();p.add_argument("--project",required=True,type=Path);p.add_argument("--output",required=True,type=Path)
-    a=p.parse_args();print(json.dumps(build(a.project,a.output),indent=2))
+    p.add_argument("--tv-lab",action="store_true")
+    a=p.parse_args();print(json.dumps(build(a.project,a.output,tv_lab=a.tv_lab),indent=2))

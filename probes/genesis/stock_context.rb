@@ -12,7 +12,7 @@ module ImagoContext
       if defined?(ImagoAim) && ImagoApartment.period? && (d=ImagoAim::DELTAS[ImagoAim.direction(player)])
         x,y=player.x+d[0],player.y+d[1]
       else
-        x=$game_map.round_x_with_direction(player.x,player.y,player.direction)
+        x=$game_map.round_x_with_direction(player.x,player.direction)
         y=$game_map.round_y_with_direction(player.y,player.direction)
       end
       targets=$game_map.events_xy(x,y).select{|e| (e.normal_priority? || %w[book table crate wristwatch water.bottle food.packet water.glass neighbor.jug water.dispenser].include?(@event_targets[[$game_map.map_id,e.id]])) && !e.instance_variable_get(:@erased) && !e.instance_variable_get(:@imago_hidden)}

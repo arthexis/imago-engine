@@ -21,3 +21,15 @@ affordance is sold by the cutaway that the engine cannot perform.
 Check whether quiet adjacent rooms and the menu remain legible at TV
 distance. This increment does not claim Bluetooth, speaker output, or
 full ordinary play acceptance; complete those separately in the TV lab.
+
+## 1967 reference and original adaptation
+
+The period drawings of [Type B apartments, Arquitectura México (1966), as
+reproduced by Instituto Mora](https://mora.repositorioinstitucional.mx/jspui/bitstream/1018/367/1/TESIS%20DIEGO%20FRANCO.pdf#page=158)
+show glazed habitable bays, a kitchen/service edge, and circulation that
+reads separately from the dwelling. The game translates these into
+rhythmic metal-sash glazing, framed concrete and red infill, a perforated
+screen at the kitchen worktop, and dark mosaic along the shared landing.
+The screen evokes a service bay without adding another playable area.
+The layouts and materials are original game art, not a reproduction of the
+historical plans; the apartment block and university remain unnamed.

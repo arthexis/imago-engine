@@ -120,10 +120,6 @@ def backdrops(world, active, height):
         if z != 0:
             raise ValueError("unsupported raised wall")
         walls.append((oy+px(y+h),room,entity,ox+px(x),oy+px(y),ox+px(x+w)))
-    # The technical seed left a notch on the bedroom's west edge. It has
-    # never led to a portal: close only the drawing at the frame boundary.
-    bx, by = origins["bedroom"]
-    walls.append((by+3*32,"bedroom","facade.west.blind",bx,by+2*32,bx+6))
     for y1, room, entity, x0, y0, x1 in sorted(walls):
         quiet = room != active
         def tint(rgb):

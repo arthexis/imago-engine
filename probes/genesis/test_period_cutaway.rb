@@ -13,6 +13,15 @@ class Game_Event
   def screen_x;100;end
   def screen_y;200;end
 end
+class Game_Player
+  def screen_x;100;end
+  def screen_y;200;end
+end
+module ImagoApartment
+  def self.period?;@period;end
+  def self.resting?;@resting;end
+  def self.state(period,resting);@period=period;@resting=resting;end
+end
 IMAGO_FIXED_OFFSETS = {[2,3]=>[-4,8]}
 require_relative "period_cutaway"
 bitmap=Object.new
@@ -25,3 +34,11 @@ raise "stock y delegation" unless other.parallax_oy(bitmap)==[:original_y,bitmap
 e=Game_Event.new(2,3);raise "fixed anchor" unless [e.screen_x,e.screen_y]==[96,208]
 e=Game_Event.new(2,4);raise "dynamic anchor" unless [e.screen_x,e.screen_y]==[100,200]
 puts "Period viewport contracts passed"
+
+p=Game_Player.new
+ImagoApartment.state(true,false)
+raise "standing collision anchor" unless [p.screen_x,p.screen_y]==[94,187]
+ImagoApartment.state(true,true)
+raise "resting anchor preserved" unless [p.screen_x,p.screen_y]==[100,200]
+ImagoApartment.state(false,false)
+raise "legacy player anchor preserved" unless [p.screen_x,p.screen_y]==[100,200]

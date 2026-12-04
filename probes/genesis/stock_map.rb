@@ -115,7 +115,11 @@ module ImagoApartment
             end
             display=[previous[0]+[[dx,0.10].min,-0.10].max,previous[1]+[[dy,0.10].min,-0.10].max]
             event.instance_variable_set(:@imago_display_position,display)
-            event.instance_variable_set(:@imago_render_offset,[(display[0]-tx)*32,(display[1]-ty)*32])
+            ox,oy=(display[0]-tx)*32,(display[1]-ty)*32
+            if period? && @confirmed[21]<=1 && defined?(ImagoPeriodFeet)
+              ox+=ImagoPeriodFeet::X;oy+=ImagoPeriodFeet::Y
+            end
+            event.instance_variable_set(:@imago_render_offset,[ox,oy])
             graphic="$Imago"+%w[Person PersonCrouched PersonSeated PersonLying][@confirmed[21]]
             graphic="$ImagoPersonJug" if period? && @confirmed[41]==1 && @confirmed[21]==0
             if refills? && @confirmed[34]>0 && @npc_use_minute!=minute

@@ -4,8 +4,11 @@
 module ImagoControls
   VEIL=Input::X       # physical X: observe
   THREAD=Input::Y     # physical Y: possibilities
-  DAGGER=Input::C     # physical A: interrupt / cancel
-  CUP=Input::B        # physical B: internal / continue
+  # The shipped webOS frontend delivers the labelled A as guest B and
+  # labelled B as guest C. Keep the desktop fixture's bindings separate.
+  TV_FACE_BUTTONS=defined?(IMAGO_TV_LABELLED_FACE_BUTTONS) && IMAGO_TV_LABELLED_FACE_BUTTONS
+  DAGGER=TV_FACE_BUTTONS ? Input::B : Input::C  # physical A: interrupt / cancel
+  CUP=TV_FACE_BUTTONS ? Input::C : Input::B     # physical B: internal / continue
 
   NAVIGATION=%w[posture inventory memories visit_request].freeze
   DETAILS={

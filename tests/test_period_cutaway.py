@@ -62,3 +62,31 @@ class PeriodCutawayTest(unittest.TestCase):
         self.assertIn(b"stand ",send("menu","inner",0))
         self.assertIn(b"message\n",send("stand","self"))
         self.assertNotIn(b"stand ",send("menu","inner",0))
+
+    def test_visible_bedroom_wall_and_study_partition_match_canonical_motion(self):
+        from imago_engine.gameplay import Gameplay
+        from imago_engine.genesis_fixture import place
+        from imago_engine.ontology import Invalid
+        self.world.commit("period","operator",1,[{"op":"period.setup","actor":"sleeper.actor","context":self.ctx}],role="operator")
+        game=Gameplay(self.world)
+        def move(label,x,y):
+            return game.execute(label,"sleeper.actor",self.world.revision,{"action":"move","position":[x,y,0]},context=self.ctx,role="adapter")
+        def blocked(label,x,y,dx,dy,entity):
+            actor=game.g.placement("sleeper.body")
+            with self.assertRaisesRegex(Invalid,entity):
+                game.t._clear(actor["frame"],actor["plane"],game.t._bounds(actor),actor["entity"],(dx,dy,0))
+            with self.assertRaisesRegex(Invalid,"ordinary action unavailable"):
+                move(label,x,y)
+        # The old visually filled notch was not physical. This is the exact
+        # approach from the bedroom's initial tile.
+        before=self.world.revision
+        blocked("blocked.west",0,2,-1000,0,r"bedroom\.wall\.west\.infill")
+        self.assertEqual(self.world.revision,before)
+        self.assertEqual(game.g.placement("sleeper.body")["position"],[1,2,0])
+        for label,x in (("solid",2),("opening",1)):
+            self.world.commit("approach."+label,"operator",self.world.revision,[place("sleeper.body","bedroom",[x,4,0],[.6,.6,1.75],layer="inhabitants")],role="operator")
+            if label=="solid":
+                blocked("blocked.partition",x,5,0,1000,r"study\.partition\.right")
+            else:
+                move("through.opening",x,5)
+                self.assertEqual(game.g.placement("sleeper.body")["position"],[1,5,0])

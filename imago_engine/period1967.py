@@ -78,6 +78,9 @@ def layout_operations():
         ops.append(place(f"{room}.wall.{int(x*10)}.b",room,[x,3,0],[.2,4.8,2.8],layer="architecture"))
     def wall(id,room,pos,dim):
         ops.extend([create(id,"wall"),place(id,room,pos,dim,layer="architecture")])
+    # The technical seed leaves a west-side notch at y=2 with no portal.
+    # Close it in canonical space so the visible facade also blocks movement.
+    wall("bedroom.wall.west.infill","bedroom",[0,2,0],[.2,1,2.8])
     # Interior partitions: openings one tile wide, no fictitious door portals.
     wall("study.partition.left","bedroom",[.2,4.8,0],[.8,.2,2.8])
     wall("study.partition.right","bedroom",[2,4.8,0],[1.8,.2,2.8])

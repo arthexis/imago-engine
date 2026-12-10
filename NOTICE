@@ -1,0 +1,17 @@
+Required Notice: Copyright (c) 2026 arthexis and the respective Imago Engine copyright holders (https://github.com/arthexis/imago-engine)
+
+The PolyForm Noncommercial License 1.0.0 applies to project-owned material unless
+expressly identified as separately licensed. It does not replace existing
+third-party rights or grants. The Required Notice above concerns the
+PolyForm-licensed material, not additional conditions on GPL software.
+
+Existing GPL-2.0-only source files (retain their SPDX identifiers and rights):
+- probes/genesis/tv_launcher.c
+- probes/outbound/launcher.c
+- probes/outbound/continuous_launcher.c
+- probes/projection/session_launcher.c
+
+The complete GPL version 2 text is in LICENSES/GPL-2.0-only.txt.
+The relevant dependency notices and distribution boundaries are in
+docs/licensing.md. Planet Aeon and licensed RPG Maker donor material are
+not licensed by this repository.

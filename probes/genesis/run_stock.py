@@ -15,19 +15,20 @@ sys.path.insert(0,str(HERE.parents[1]))
 from PIL import ImageChops
 from probes.genesis.build_stock import build
 from probes.genesis.context_bridge import Bridge
+from probes.genesis.native_trace import NativeTrace, FIELDS, assert_same_fixture_trace
 from probes.projection.run_libretro import capture,wait
 from imago_engine.world import World
 from imago_engine.genesis_fixture import playable_apartment_operations
 from imago_engine.gameplay import Gameplay
 from imago_engine.projection import atomic_write,bounded_read
 
-def run(project,frontend,core,output):
+def run(project,frontend,core,output,reference_trace=None):
     frontend,core=Path(frontend).resolve(strict=True),Path(core).resolve(strict=True)
     output=Path(output).resolve();output.mkdir(mode=0o700)
     for name in ("saves","states","system","config","cores","screenshots"):(output/name).mkdir()
     receipt={"status":"failed","core_sha256":hashlib.sha256(core.read_bytes()).hexdigest(),"checks":[]}
     fixture=output/"Imago-Apartment.mkxpz"
-    started=time.monotonic();n=0;last=None;w=None
+    started=time.monotonic();last=None;w=None;trace=NativeTrace()
     try:
         receipt["build"]=build(Path(project),fixture,acceptance=True)
         mailbox=output/"saves"/"mkxp-z"/"Saves"/"Imago Apartment".encode("punycode").decode("ascii")/"ImagoContext"
@@ -48,7 +49,7 @@ def run(project,frontend,core,output):
             receipt["pid"]=process.pid
             def observe(**expected):
                 nonlocal last
-                fields=("input","sequence","revision","scene","state","map","x","y","direction","moving","blocked","commands","index","door","book","preview")
+                fields=FIELDS
                 def check():
                     nonlocal last
                     bridge.poll()
@@ -68,9 +69,10 @@ def run(project,frontend,core,output):
                 receipt["checks"].append({"name":name,"observation":obs,"revision":w.revision,"elapsed_s":round(time.monotonic()-started,3)})
                 return im
             def step(key,name=None,**expected):
-                nonlocal n
-                n+=1;atomic_write(mailbox/"fixture-input",f"{n} {key}\n".encode())
+                n=trace.start(key,w.revision)
+                atomic_write(mailbox/"fixture-input",f"{n} {key}\n".encode())
                 obs=observe(input=n,**expected)
+                trace.observe(n,obs,w.revision)
                 if name:return snap(name,obs)
                 return obs
             def mapstate(x,y,rev,mid=1):
@@ -131,6 +133,8 @@ def run(project,frontend,core,output):
                 assert game.g.placement("book") is None
                 step("cancel","book-hidden",book=1,**mapstate(7,5,8))
                 assert w.revision==8 and process.poll() is None
+                if reference_trace is not None:
+                    assert_same_fixture_trace(reference_trace,trace.document())
                 receipt["status"]="passed"
             finally:
                 if process.poll() is None:
@@ -145,9 +149,16 @@ def run(project,frontend,core,output):
         receipt["error"]=repr(e);raise
     finally:
         if w is not None:w.close()
+        receipt["native_trace"]=trace.document()
         (output/"receipt.json").write_text(json.dumps(receipt,indent=2)+"\n")
         fixture.unlink(missing_ok=True)
     print(json.dumps(receipt,indent=2))
 if __name__=="__main__":
     p=argparse.ArgumentParser();p.add_argument("--project",required=True);p.add_argument("--frontend",required=True);p.add_argument("--core",required=True);p.add_argument("--output",required=True)
-    a=p.parse_args();run(a.project,a.frontend,a.core,a.output)
+    p.add_argument("--reference-receipt",type=Path,help="Compare a previous successful disposable fixture run; never source input from it")
+    a=p.parse_args();reference=None
+    if a.reference_receipt is not None:
+        prior=json.loads(bounded_read(a.reference_receipt,262144))
+        if prior["status"]!="passed":p.error("reference fixture must have passed")
+        reference=prior["native_trace"]
+    run(a.project,a.frontend,a.core,a.output,reference)

@@ -43,7 +43,7 @@ class BridgeEvidence:
         response = b.process(raw)
         if response is None:
             record["protocol"] = "not_accepted"
-            return
+            raise Invalid("fixture request not accepted; do not retry")
         from imago_engine.projection import atomic_write
         atomic_write(b.root / "response", response)
         head = response.split(b"\n", 1)[0].decode("ascii").split()

@@ -66,7 +66,7 @@ def run(project,frontend,core,output,reference_trace=None,*,period=False):
                         except FileNotFoundError:raw=b""
                         m=REQUEST.fullmatch(raw)
                         if m and m[1].decode()==bridge.runtime and int(m[2])==bridge.sequence+1:
-                            if m[4:6]==(b"move",b"right"):
+                            if m.group(4,5)==(b"move",b"right"):
                                 gate["request"]=raw
                             elif gate["request"] is not None:
                                 raise AssertionError("held portal request changed")

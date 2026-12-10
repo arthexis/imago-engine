@@ -23,15 +23,15 @@ from imago_engine.genesis_fixture import playable_apartment_operations
 from imago_engine.gameplay import Gameplay
 from imago_engine.projection import atomic_write,bounded_read
 
-def run(project,frontend,core,output,reference_trace=None):
+def run(project,frontend,core,output,reference_trace=None,*,period=False):
     frontend,core=Path(frontend).resolve(strict=True),Path(core).resolve(strict=True)
     output=Path(output).resolve();output.mkdir(mode=0o700)
     for name in ("saves","states","system","config","cores","screenshots"):(output/name).mkdir()
     receipt={"status":"failed","core_sha256":hashlib.sha256(core.read_bytes()).hexdigest(),"checks":[]}
     fixture=output/"Imago-Apartment.mkxpz"
-    started=time.monotonic();last=None;w=None;trace=NativeTrace()
+    started=time.monotonic();last=None;w=None;trace=NativeTrace("stock-map13-v1" if period else "stock-apartment-v1")
     try:
-        receipt["build"]=build(Path(project),fixture,acceptance=True)
+        receipt["build"]=build(Path(project),fixture,acceptance=not period,period_acceptance=period)
         mailbox=output/"saves"/"mkxp-z"/"Saves"/"Imago Apartment".encode("punycode").decode("ascii")/"ImagoContext"
         mailbox.mkdir(parents=True,mode=0o700)
         cfg=output/"retroarch.cfg"
@@ -44,7 +44,7 @@ def run(project,frontend,core,output,reference_trace=None):
         w=World(output/"world.db")
         w.commit("seed","operator",0,playable_apartment_operations(),role="operator")
         actor="sleeper.actor";ctx={"controller":"sleeper.npc","principal":None,"generation":1}
-        game=Gameplay(w);bridge=Bridge(w,mailbox,actor,ctx,native_map=True)
+        game=Gameplay(w);bridge=Bridge(w,mailbox,actor,ctx,native_map=True,clock=(lambda: 0.0) if period else time.monotonic)
         evidence=BridgeEvidence(bridge)
         receipt["bridge_requests"]=evidence.records
         with (output/"runtime.log").open("wb") as log:
@@ -62,7 +62,7 @@ def run(project,frontend,core,output,reference_trace=None):
                     last=dict(zip(fields,parts))
                     for k in fields:
                         if k not in ("scene","state","commands"):last[k]=int(last[k])
-                    if last["blocked"]:raise AssertionError("stock adapter blocked: "+str(last))
+                    if last["blocked"] or last["state"]=="uncertain":raise AssertionError("stock adapter blocked: "+str(last))
                     return last if all(last[k]==v for k,v in expected.items()) else None
                 try:return wait(process,25,check,"missing stock state "+str(expected))
                 except TimeoutError as exc:raise TimeoutError(str(exc)+"; last="+str(last)) from exc
@@ -87,6 +87,13 @@ def run(project,frontend,core,output,reference_trace=None):
             def message(rev):
                 return dict(scene="Scene_ImagoContext",state="message",revision=rev)
             try:
+                if period:
+                    from probes.genesis.period_acceptance import run_scenario
+                    run_scenario(w,game,observe,step,snap)
+                    if reference_trace is not None:
+                        assert_same_fixture_trace(reference_trace,trace.document())
+                    receipt["status"]="passed"
+                    return
                 initial=snap("initial",observe(**mapstate(6,5,1)))
                 # Physical Cup opens internal menu; Thread enters its Posture
                 # branch without executing a posture; Dagger exits the branch.
@@ -161,9 +168,10 @@ def run(project,frontend,core,output,reference_trace=None):
 if __name__=="__main__":
     p=argparse.ArgumentParser();p.add_argument("--project",required=True);p.add_argument("--frontend",required=True);p.add_argument("--core",required=True);p.add_argument("--output",required=True)
     p.add_argument("--reference-receipt",type=Path,help="Compare a previous successful disposable fixture run; never source input from it")
+    p.add_argument("--period",action="store_true",help="Run isolated map13 scenario with fixed host clock")
     a=p.parse_args();reference=None
     if a.reference_receipt is not None:
         prior=json.loads(bounded_read(a.reference_receipt,262144))
         if prior["status"]!="passed":p.error("reference fixture must have passed")
         reference=prior["native_trace"]
-    run(a.project,a.frontend,a.core,a.output,reference)
+    run(a.project,a.frontend,a.core,a.output,reference,period=a.period)

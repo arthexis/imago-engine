@@ -8,12 +8,15 @@ KEYS = frozenset(("look", "interact", "cancel", "confirm",
                   "up", "down", "left", "right"))
 FIELDS = ("input", "sequence", "revision", "scene", "state", "map",
           "x", "y", "direction", "moving", "blocked", "commands",
-          "index", "door", "book", "preview", "frame", "sample_frame")
+          "index", "door", "book", "preview", "stance", "pending", "transfer", "grip", "portal", "frame", "sample_frame")
 MAX_STEPS = 128
 
 
 class NativeTrace:
-    def __init__(self):
+    def __init__(self, fixture="stock-apartment-v1"):
+        if fixture not in ("stock-apartment-v1", "stock-map13-v1"):
+            raise ValueError("unknown fixture")
+        self.fixture = fixture
         self._steps = []
 
     def start(self, key, revision):
@@ -55,7 +58,7 @@ class NativeTrace:
         # Return a detached copy, without runtime nonce, credentials, raw
         # mailbox content or paths. No trace field is executable.
         from copy import deepcopy
-        return {"schema": 2, "fixture": "stock-apartment-v1",
+        return {"schema": 3, "fixture": self.fixture,
                 "steps": deepcopy(self._steps)}
 
 
@@ -69,14 +72,14 @@ def assert_same_fixture_trace(reference, actual):
     for trace in (reference, actual):
         if (not isinstance(trace, dict)
                 or set(trace) != {"schema", "fixture", "steps"}
-                or trace["schema"] != 2
-                or trace["fixture"] != "stock-apartment-v1"
+                or trace["schema"] != 3
+                or trace["fixture"] not in ("stock-apartment-v1", "stock-map13-v1")
                 or not isinstance(trace["steps"], list)
                 or not 0 < len(trace["steps"]) <= MAX_STEPS):
             raise ValueError("invalid fixture trace")
     def stable(trace):
         result = []
-        validator = NativeTrace()
+        validator = NativeTrace(trace["fixture"])
         for step in trace["steps"]:
             if (not isinstance(step, dict)
                     or set(step) != {"input", "key", "before_revision",
@@ -92,5 +95,5 @@ def assert_same_fixture_trace(reference, actual):
             del obs["sample_frame"]
             result.append(dict(step, observation=obs))
         return result
-    if stable(reference) != stable(actual):
+    if reference["fixture"] != actual["fixture"] or stable(reference) != stable(actual):
         raise AssertionError("stock fixture trace diverged")

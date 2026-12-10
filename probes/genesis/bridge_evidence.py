@@ -54,10 +54,15 @@ class BridgeEvidence:
         identity = b.runtime + "." + str(seq)
         ordinary = "ordinary." + hashlib.sha256(
             (b.actor + "\0" + identity).encode()).hexdigest()
-        # The legacy fixture has ordinary actions and no live simulation.
-        # Additional request families must be reviewed for map13 separately.
+        # Map13 setup has launch-scoped identities; cadence has sequence scope.
+        # Only the initial sync may claim setup events, never subsequent polls.
         with b.w.tx():
-            for label, key in (("ordinary", ordinary), ("direct", identity)):
+            families = [("ordinary", ordinary), ("direct", identity),
+                        ("tick", "tick." + identity), ("cadence", "cadence." + identity)]
+            if record["verb"] == "sync" and seq == 1:
+                families.extend((label, label + "." + b.runtime)
+                                for label in ("period", "supplies", "refills", "live"))
+            for label, key in families:
                 row = b.w.db.execute(
                     "SELECT revision,actor,changes FROM events WHERE request_id=?",
                     (key,)).fetchone()
@@ -68,5 +73,6 @@ class BridgeEvidence:
                     if label == "ordinary" and len(changes) == 1:
                         item["action_result"] = changes[0]["outcome"].get("result")
                     record["ledger"].append(item)
+            record["ledger"].sort(key=lambda item: item["revision"])
         # An empty ledger means no matching event in these reviewed families,
         # not a claim that no event occurred anywhere.

@@ -55,6 +55,14 @@ class NativeTraceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             trace.observe(1, observation(), 3)
 
+    def test_invalid_release_serial(self):
+        trace = NativeTrace()
+        trace.start("right", 1)
+        obs = observation()
+        obs["released_input"] = 2
+        with self.assertRaises(ValueError):
+            trace.observe(1, obs, 2)
+
     def test_capacity(self):
         trace = NativeTrace()
         for serial in range(1, MAX_STEPS + 1):

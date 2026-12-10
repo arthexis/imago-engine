@@ -17,6 +17,7 @@ module ImagoAcceptance
       if @normal_update && !@injected
         @injected=true;poll
       end
+      @released_serial=@serial||0 unless @key
     end
     def poll
       clear_input;@serial||=0
@@ -42,7 +43,7 @@ module ImagoAcceptance
         scene.instance_variable_get(:@preview) ? 1 : 0,
         ImagoApartment.seated? ? 2 : ImagoApartment.lying? ? 3 : ImagoApartment.crouched? ? 1 : 0,
         ImagoApartment.pending ? 1 : 0,$game_player.transfer? ? 1 : 0,
-        ImagoApartment.grip_active? ? 1 : 0,ImagoApartment.portal_input_active? ? 1 : 0].join(" ")
+        ImagoApartment.grip_active? ? 1 : 0,ImagoApartment.portal_input_active? ? 1 : 0,(@released_serial||0)].join(" ")
       if data!=@last
         # Preserve change-only publication: frame evidence must not introduce
         # a write on every render frame or perturb short-input timing.

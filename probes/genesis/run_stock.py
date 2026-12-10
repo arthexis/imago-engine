@@ -14,7 +14,7 @@ HERE=Path(__file__).resolve().parent
 sys.path.insert(0,str(HERE.parents[1]))
 from PIL import ImageChops
 from probes.genesis.build_stock import build
-from probes.genesis.context_bridge import Bridge
+from probes.genesis.context_bridge import Bridge, REQUEST
 from probes.genesis.native_trace import NativeTrace, FIELDS, assert_same_fixture_trace
 from probes.genesis.bridge_evidence import BridgeEvidence
 from probes.projection.run_libretro import capture,wait
@@ -46,43 +46,63 @@ def run(project,frontend,core,output,reference_trace=None,*,period=False):
         actor="sleeper.actor";ctx={"controller":"sleeper.npc","principal":None,"generation":1}
         game=Gameplay(w);bridge=Bridge(w,mailbox,actor,ctx,native_map=True,clock=(lambda: 0.0) if period else time.monotonic)
         evidence=BridgeEvidence(bridge)
-        gate={"hold":False,"release_input":None}
+        gate={"hold":False,"release_input":None,"request":None}
         receipt["bridge_requests"]=evidence.records
         with (output/"runtime.log").open("wb") as log:
             process=subprocess.Popen([str(frontend),"--verbose","--config",str(cfg),"-L",str(core),str(fixture)],cwd=output,stdout=log,stderr=subprocess.STDOUT)
             receipt["pid"]=process.pid
+            def read_observation():
+                raw=bounded_read(mailbox/"observation",512).decode()
+                parts=raw.split()
+                if len(parts)!=len(FIELDS):return None
+                return {k: v if k in ("scene","state","commands") else int(v)
+                        for k,v in zip(FIELDS,parts)}
             def observe(**expected):
                 nonlocal last
-                fields=FIELDS
                 def check():
                     nonlocal last
-                    if not gate["hold"]:
-                        evidence.poll()
-                    raw=bounded_read(mailbox/"observation",512).decode()
-                    parts=raw.split()
-                    if len(parts)!=len(fields):return None
-                    last=dict(zip(fields,parts))
-                    for k in fields:
-                        if k not in ("scene","state","commands"):last[k]=int(last[k])
+                    if gate["hold"]:
+                        try: raw=bounded_read(mailbox/"request",320)
+                        except FileNotFoundError:raw=b""
+                        m=REQUEST.fullmatch(raw)
+                        if m and m[1].decode()==bridge.runtime and int(m[2])==bridge.sequence+1:
+                            if m[4:6]==(b"move",b"right"):
+                                gate["request"]=raw
+                            elif gate["request"] is not None:
+                                raise AssertionError("held portal request changed")
+                            else:evidence.poll()
+                    else:evidence.poll()
+                    last=read_observation()
+                    if last is None:return None
                     if gate["hold"] and gate["release_input"]==last["input"]:
-                        gate.update(hold=False,release_input=None)
+                        if gate["request"] is None or bounded_read(mailbox/"request",320)!=gate["request"]:
+                            raise AssertionError("missing exact held portal request")
+                        gate.update(hold=False,release_input=None,request=None)
                         evidence.poll()
                     if last["blocked"] or last["state"]=="uncertain":raise AssertionError("stock adapter blocked: "+str(last))
+                    evidence.observe_guest(last)
                     return last if all(last[k]==v for k,v in expected.items()) else None
                 try:return wait(process,25,check,"missing stock state "+str(expected))
                 except TimeoutError as exc:raise TimeoutError(str(exc)+"; last="+str(last)) from exc
             def snap(name,obs):
                 time.sleep(.15)
+                pre=read_observation()
                 im=capture(output/(name+".png"))
+                post=read_observation()
+                fields=("scene","map","x","y","stance","revision")
+                stable=bool(pre and post and all(pre[k]==obs[k]==post[k] for k in fields))
+                if not stable:raise AssertionError("visual checkpoint changed during capture")
                 receipt["checks"].append({"name":name,"observation":obs,"revision":w.revision,
                     "sha256":hashlib.sha256((output/(name+".png")).read_bytes()).hexdigest(),
-                    "bridge_sequence":obs["sequence"],"elapsed_s":round(time.monotonic()-started,3)})
+                    "bridge_sequence":obs["sequence"],"capture_before":pre,"capture_after":post,
+                    "semantic_checkpoint_stable":stable,"elapsed_s":round(time.monotonic()-started,3)})
                 return im
             def step(key,name=None,*,hold=False,release=False,**expected):
                 n=trace.start(key,w.revision)
                 if hold:
                     if not period or gate["hold"]:raise AssertionError("invalid fixture gate")
                     gate["hold"]=True
+                    expected["released_input"]=n
                 if release:
                     if not period or not gate["hold"]:raise AssertionError("invalid fixture release")
                     gate["release_input"]=n

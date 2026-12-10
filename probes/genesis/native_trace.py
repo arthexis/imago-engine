@@ -8,7 +8,7 @@ KEYS = frozenset(("look", "interact", "cancel", "confirm",
                   "up", "down", "left", "right"))
 FIELDS = ("input", "sequence", "revision", "scene", "state", "map",
           "x", "y", "direction", "moving", "blocked", "commands",
-          "index", "door", "book", "preview", "stance", "pending", "transfer", "grip", "portal", "frame", "sample_frame")
+          "index", "door", "book", "preview", "stance", "pending", "transfer", "grip", "portal", "released_input", "frame", "sample_frame")
 MAX_STEPS = 128
 
 
@@ -49,7 +49,8 @@ class NativeTrace:
         if (observation["input"] != serial or type(revision) is not int
                 or revision < step["before_revision"]
                 or observation["revision"] != revision
-                or observation["blocked"] or not 0 <= observation["sample_frame"] <= observation["frame"]):
+                or observation["blocked"] or not 0 <= observation["released_input"] <= serial
+                or not 0 <= observation["sample_frame"] <= observation["frame"]):
             raise ValueError("uncorrelated fixture observation")
         step.update(outcome="assertions_matched", observation=dict(observation),
                     after_revision=revision)
@@ -58,7 +59,7 @@ class NativeTrace:
         # Return a detached copy, without runtime nonce, credentials, raw
         # mailbox content or paths. No trace field is executable.
         from copy import deepcopy
-        return {"schema": 3, "fixture": self.fixture,
+        return {"schema": 4, "fixture": self.fixture,
                 "steps": deepcopy(self._steps)}
 
 
@@ -72,7 +73,7 @@ def assert_same_fixture_trace(reference, actual):
     for trace in (reference, actual):
         if (not isinstance(trace, dict)
                 or set(trace) != {"schema", "fixture", "steps"}
-                or trace["schema"] != 3
+                or trace["schema"] != 4
                 or trace["fixture"] not in ("stock-apartment-v1", "stock-map13-v1")
                 or not isinstance(trace["steps"], list)
                 or not 0 < len(trace["steps"]) <= MAX_STEPS):
@@ -93,6 +94,9 @@ def assert_same_fixture_trace(reference, actual):
             obs = dict(step["observation"])
             del obs["frame"]
             del obs["sample_frame"]
+            del obs["released_input"]
+            if trace["fixture"] == "stock-map13-v1":
+                del obs["sequence"]  # no-op live pulses are frame-scheduled
             result.append(dict(step, observation=obs))
         return result
     if reference["fixture"] != actual["fixture"] or stable(reference) != stable(actual):

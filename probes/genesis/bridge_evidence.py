@@ -28,10 +28,19 @@ class BridgeEvidence:
         except (FileNotFoundError, Invalid):
             return
         m = REQUEST.fullmatch(raw)
-        if not m or m[1].decode() != b.runtime or int(m[2]) != before + 1:
-            # Preserve existing idempotent reply recovery for old requests.
-            b.poll()
+        if not m or m[1].decode() != b.runtime:
             return
+        if int(m[2]) == before:
+            # Only restore the exact prior response, never reread a new request.
+            response = b.process(raw)
+            if response is not None:
+                from imago_engine.projection import atomic_write
+                try: old = bounded_read(b.root / "response", MAX_RESPONSE)
+                except (FileNotFoundError, Invalid): old = None
+                if old != response: atomic_write(b.root / "response", response)
+            return
+        if int(m[2]) != before + 1:
+            raise Invalid("unexpected fixture request sequence")
         if len(self.records) >= MAX_REQUESTS:
             raise Invalid("fixture bridge evidence exhausted")
         seq = int(m[2])
@@ -76,3 +85,20 @@ class BridgeEvidence:
             record["ledger"].sort(key=lambda item: item["revision"])
         # An empty ledger means no matching event in these reviewed families,
         # not a claim that no event occurred anywhere.
+
+    def observe_guest(self, observation):
+        # Sequence is allocated before a request is sent. Only a matching
+        # response revision in a non-waiting state proves guest receipt.
+        # Movement/render application is asserted separately by the scenario.
+        seq = observation["sequence"]
+        if not 1 <= seq <= len(self.records):
+            return
+        record = self.records[seq - 1]
+        if (record["sequence"] == seq and record["protocol"] == "responded"
+                and observation["revision"] == record["response_revision"]
+                and observation["state"] not in ("waiting", "uncertain")
+                and not observation["blocked"]):
+            record.setdefault("guest_receipt_observed", {
+                k: observation[k] for k in ("frame", "state", "scene",
+                                             "map", "x", "y", "stance",
+                                             "pending", "transfer")})

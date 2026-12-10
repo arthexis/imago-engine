@@ -12,6 +12,11 @@ on:
       - 'probes/projection/runtime-build.sh'
       - '.github/workflows/p1-native.yml'
   workflow_dispatch:
+    inputs:
+      cold_build:
+        description: 'Bypass both runtime and WASI caches for isolated acceptance'
+        type: boolean
+        default: false
 permissions:
   contents: read
 env:
@@ -27,6 +32,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Restore previously verified runtime (read only)
+        if: ${{ !inputs.cold_build }}
         id: runtime
         uses: actions/cache/restore@v4
         with:
@@ -41,7 +47,7 @@ jobs:
           persist-credentials: false
           submodules: recursive
       - name: Restore previously built WASI stage (read only)
-        if: steps.runtime.outputs.cache-hit != 'true'
+        if: ${{ !inputs.cold_build && steps.runtime.outputs.cache-hit != 'true' }}
         id: stage1
         uses: actions/cache/restore@v4
         with:
@@ -62,7 +68,7 @@ jobs:
               DEBIAN_FRONTEND=noninteractive apt-get install -y file git curl ca-certificates build-essential automake libtool zip universal-ctags ruby meson ninja-build cmake pkg-config
               git config --global --add safe.directory "*"
               mkdir -p "$RUNNER_TEMP"
-              if [ "$STAGE1_HIT" != true ]; then
+              if [ "${STAGE1_HIT:-false}" != true ]; then
                 bash probes/projection/runtime-build.sh stage1
               fi
               bash probes/projection/runtime-build.sh host

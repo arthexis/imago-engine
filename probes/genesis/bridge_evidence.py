@@ -1,0 +1,72 @@
+"""Test-only bridge evidence. Never reads a live mailbox or submits requests.
+
+Match exact durable ledger identities, not revision increments. A protocol
+response is independent of a committed event and of guest application.
+Only the stock fixture's known request families are recognized here.
+"""
+import hashlib
+import json
+from probes.genesis.context_bridge import REQUEST, MAX_RESPONSE
+from imago_engine.projection import bounded_read
+from imago_engine.ontology import Invalid
+
+MAX_REQUESTS = 256
+
+
+class BridgeEvidence:
+    def __init__(self, bridge):
+        self.bridge = bridge
+        self.records = []
+
+    def poll(self):
+        b = self.bridge
+        before = b.sequence
+        # Capture intent before processing. A crash after a commit but before a
+        # response stays unknown in this trace, never becomes a replay request.
+        try:
+            raw = bounded_read(b.root / "request", 320)
+        except (FileNotFoundError, Invalid):
+            return
+        m = REQUEST.fullmatch(raw)
+        if not m or m[1].decode() != b.runtime or int(m[2]) != before + 1:
+            # Preserve existing idempotent reply recovery for old requests.
+            b.poll()
+            return
+        if len(self.records) >= MAX_REQUESTS:
+            raise Invalid("fixture bridge evidence exhausted")
+        seq = int(m[2])
+        record = {"sequence": seq, "base_revision": int(m[3]),
+                  "verb": m[4].decode(), "target": m[5].decode(),
+                  "protocol": "unknown", "ledger": []}
+        self.records.append(record)
+        # Process the exact bytes just captured, not a second mailbox read.
+        response = b.process(raw)
+        if response is None:
+            record["protocol"] = "not_accepted"
+            return
+        from imago_engine.projection import atomic_write
+        atomic_write(b.root / "response", response)
+        head = response.split(b"\n", 1)[0].decode("ascii").split()
+        if len(response) > MAX_RESPONSE or head[:3] != ["IMAGOC1", b.runtime, str(seq)]:
+            raise Invalid("uncorrelated fixture response")
+        record.update(protocol="responded", response_kind=head[4],
+                      response_revision=int(head[3]))
+        identity = b.runtime + "." + str(seq)
+        ordinary = "ordinary." + hashlib.sha256(
+            (b.actor + "\0" + identity).encode()).hexdigest()
+        # The legacy fixture has ordinary actions and no live simulation.
+        # Additional request families must be reviewed for map13 separately.
+        with b.w.tx():
+            for label, key in (("ordinary", ordinary), ("direct", identity)):
+                row = b.w.db.execute(
+                    "SELECT revision,actor,changes FROM events WHERE request_id=?",
+                    (key,)).fetchone()
+                if row is not None:
+                    changes = json.loads(row["changes"])
+                    item = {"identity_family": label, "revision": row["revision"],
+                            "operations": [c["op"] for c in changes]}
+                    if label == "ordinary" and len(changes) == 1:
+                        item["action_result"] = changes[0]["outcome"].get("result")
+                    record["ledger"].append(item)
+        # An empty ledger means no matching event in these reviewed families,
+        # not a claim that no event occurred anywhere.

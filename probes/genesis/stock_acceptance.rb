@@ -24,6 +24,7 @@ module ImagoAcceptance
       m=/\A([1-9][0-9]{0,5}) (look|interact|cancel|confirm|up|down|left|right)\n\z/.match(raw)
       if m && m[1].to_i==@serial+1
         @serial+=1;@key=KEYS[m[2]];@direction=DIRS[m[2]]||0
+        @sample_frame=Graphics.frame_count
       end
     rescue Errno::ENOENT
     end
@@ -43,7 +44,7 @@ module ImagoAcceptance
         # Preserve change-only publication: frame evidence must not introduce
         # a write on every render frame or perturb short-input timing.
         tmp=File.join(ROOT,"observation.tmp")
-        File.open(tmp,"wb"){|f|f.write(data+" "+Graphics.frame_count.to_s+"\n")}
+        File.open(tmp,"wb"){|f|f.write(data+" "+Graphics.frame_count.to_s+" "+(@sample_frame||0).to_s+"\n")}
         File.rename(tmp,File.join(ROOT,"observation"))
         @last=data
       end

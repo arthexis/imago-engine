@@ -16,6 +16,7 @@ from PIL import ImageChops
 from probes.genesis.build_stock import build
 from probes.genesis.context_bridge import Bridge
 from probes.genesis.native_trace import NativeTrace, FIELDS, assert_same_fixture_trace
+from probes.genesis.bridge_evidence import BridgeEvidence
 from probes.projection.run_libretro import capture,wait
 from imago_engine.world import World
 from imago_engine.genesis_fixture import playable_apartment_operations
@@ -44,6 +45,8 @@ def run(project,frontend,core,output,reference_trace=None):
         w.commit("seed","operator",0,playable_apartment_operations(),role="operator")
         actor="sleeper.actor";ctx={"controller":"sleeper.npc","principal":None,"generation":1}
         game=Gameplay(w);bridge=Bridge(w,mailbox,actor,ctx,native_map=True)
+        evidence=BridgeEvidence(bridge)
+        receipt["bridge_requests"]=evidence.records
         with (output/"runtime.log").open("wb") as log:
             process=subprocess.Popen([str(frontend),"--verbose","--config",str(cfg),"-L",str(core),str(fixture)],cwd=output,stdout=log,stderr=subprocess.STDOUT)
             receipt["pid"]=process.pid
@@ -52,7 +55,7 @@ def run(project,frontend,core,output,reference_trace=None):
                 fields=FIELDS
                 def check():
                     nonlocal last
-                    bridge.poll()
+                    evidence.poll()
                     raw=bounded_read(mailbox/"observation",512).decode()
                     parts=raw.split()
                     if len(parts)!=len(fields):return None
@@ -66,7 +69,9 @@ def run(project,frontend,core,output,reference_trace=None):
             def snap(name,obs):
                 time.sleep(.15)
                 im=capture(output/(name+".png"))
-                receipt["checks"].append({"name":name,"observation":obs,"revision":w.revision,"elapsed_s":round(time.monotonic()-started,3)})
+                receipt["checks"].append({"name":name,"observation":obs,"revision":w.revision,
+                    "sha256":hashlib.sha256((output/(name+".png")).read_bytes()).hexdigest(),
+                    "bridge_sequence":obs["sequence"],"elapsed_s":round(time.monotonic()-started,3)})
                 return im
             def step(key,name=None,**expected):
                 n=trace.start(key,w.revision)

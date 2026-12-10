@@ -6,7 +6,7 @@ from probes.genesis.native_trace import (
 
 def observation(serial=1, revision=2, frame=90):
     data = dict.fromkeys(FIELDS, 0)
-    data.update(input=serial, revision=revision, frame=frame,
+    data.update(input=serial, revision=revision, frame=frame, sample_frame=frame-1,
                 scene="Scene_Map", state="idle", commands="-")
     return data
 

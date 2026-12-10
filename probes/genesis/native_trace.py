@@ -1,14 +1,14 @@
 """Bounded native acceptance evidence for disposable Genesis fixtures only.
 
 An observation matching the fixture assertion is not proof that a particular
-world transaction committed. Frame is the observation frame, not input sample
-time. This recorder never sends input or imports a live session receipt.
+world transaction committed. Frame and sample_frame distinguish observation from normalized fixture
+input sampling. This recorder never sends input or imports a live session receipt.
 """
 KEYS = frozenset(("look", "interact", "cancel", "confirm",
                   "up", "down", "left", "right"))
 FIELDS = ("input", "sequence", "revision", "scene", "state", "map",
           "x", "y", "direction", "moving", "blocked", "commands",
-          "index", "door", "book", "preview", "frame")
+          "index", "door", "book", "preview", "frame", "sample_frame")
 MAX_STEPS = 128
 
 
@@ -46,7 +46,7 @@ class NativeTrace:
         if (observation["input"] != serial or type(revision) is not int
                 or revision < step["before_revision"]
                 or observation["revision"] != revision
-                or observation["blocked"] or observation["frame"] < 0):
+                or observation["blocked"] or not 0 <= observation["sample_frame"] <= observation["frame"]):
             raise ValueError("uncorrelated fixture observation")
         step.update(outcome="assertions_matched", observation=dict(observation),
                     after_revision=revision)
@@ -55,7 +55,7 @@ class NativeTrace:
         # Return a detached copy, without runtime nonce, credentials, raw
         # mailbox content or paths. No trace field is executable.
         from copy import deepcopy
-        return {"schema": 1, "fixture": "stock-apartment-v1",
+        return {"schema": 2, "fixture": "stock-apartment-v1",
                 "steps": deepcopy(self._steps)}
 
 
@@ -69,7 +69,7 @@ def assert_same_fixture_trace(reference, actual):
     for trace in (reference, actual):
         if (not isinstance(trace, dict)
                 or set(trace) != {"schema", "fixture", "steps"}
-                or trace["schema"] != 1
+                or trace["schema"] != 2
                 or trace["fixture"] != "stock-apartment-v1"
                 or not isinstance(trace["steps"], list)
                 or not 0 < len(trace["steps"]) <= MAX_STEPS):
@@ -89,6 +89,7 @@ def assert_same_fixture_trace(reference, actual):
             validator.observe(serial, step["observation"], step["after_revision"])
             obs = dict(step["observation"])
             del obs["frame"]
+            del obs["sample_frame"]
             result.append(dict(step, observation=obs))
         return result
     if stable(reference) != stable(actual):

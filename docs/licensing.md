@@ -58,3 +58,6 @@ texts and notices, and durable access to corresponding source for the
 required period. If coverage cannot be established, stop publication
 or replace the dependency through reviewed changes. No donor material
 may enter public artifacts. Preserve rights previously granted.
+
+See [public artifact audit and publication hold](public-artifact-audit.md)
+for #38 inventory, containment and outstanding release gates.

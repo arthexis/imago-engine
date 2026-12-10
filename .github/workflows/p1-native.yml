@@ -17,16 +17,16 @@ permissions:
 env:
   ENGINE_REV: ef4d336850bf749b531386522109a165c002354b
 jobs:
-  runtime-build:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
+  actual-guest:
+    # Keep the exact Ubuntu 24.04 runtime recipe, but render on the newer
+    # graphics userspace. Never upload a core or save a new binary cache.
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Install binary verification prerequisites
-        run: sudo apt-get update && sudo apt-get install -y file
-      - name: Restore exact compiled runtime
+      - name: Restore previously verified runtime (read only)
         id: runtime
         uses: actions/cache/restore@v4
         with:
@@ -40,68 +40,38 @@ jobs:
           path: engine
           persist-credentials: false
           submodules: recursive
-      - name: Install cold-build prerequisites
-        if: steps.runtime.outputs.cache-hit != 'true'
-        run: sudo apt-get install -y build-essential automake libtool zip universal-ctags ruby meson ninja-build cmake pkg-config
-      # Legacy stage-one key is valid ONLY for this exact pinned guest build.
-      # Change it if guest source, flags or toolchain inputs change.
-      - name: Restore pinned WASI stage
+      - name: Restore previously built WASI stage (read only)
         if: steps.runtime.outputs.cache-hit != 'true'
         id: stage1
         uses: actions/cache/restore@v4
         with:
           path: engine/libretro/build/libretro-stage1
           key: mkxp-libretro-stage1-ef4d336-wasi30-binaryen126-linux-x64-v1
-      - name: Build pinned WASI guest
-        if: steps.runtime.outputs.cache-hit != 'true' && steps.stage1.outputs.cache-hit != 'true'
-        run: bash probes/projection/runtime-build.sh stage1
-      - name: Save newly built WASI stage
-        if: steps.runtime.outputs.cache-hit != 'true' && steps.stage1.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: engine/libretro/build/libretro-stage1
-          key: mkxp-libretro-stage1-ef4d336-wasi30-binaryen126-linux-x64-v1
-      - name: Build native host core
+      - name: Build exact runtime locally on cache miss
         if: steps.runtime.outputs.cache-hit != 'true'
-        run: bash probes/projection/runtime-build.sh host
-      - name: Verify exact runtime identity and checksum
-        run: bash probes/projection/runtime-build.sh verify
-      - name: Publish verified runtime for rendering job
-        uses: actions/upload-artifact@v4
-        with:
-          name: imago-native-ubuntu24-x64-${{ hashFiles('probes/projection/runtime-build.sh') }}
-          path: |
-            .native-runtime/mkxp-z_libretro.so
-            .native-runtime/BUILD-IDENTITY
-            .native-runtime/SHA256SUMS
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 30
-      - name: Save verified compiled runtime
-        if: steps.runtime.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: .native-runtime
-          key: imago-native-ubuntu24-x64-${{ hashFiles('probes/projection/runtime-build.sh') }}
-  actual-guest:
-    needs: runtime-build
-    # The original passing native test used Ubuntu 26.04/Mesa 26.2.
-    # Ubuntu 24.04's GLX rejects the required OpenGL 4.6 context.
-    # Keep the pinned 24.04 build/cache identity; test the exact binary on
-    # the newer graphics userspace, without faking the GL version.
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
+        env:
+          STAGE1_HIT: ${{ steps.stage1.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          # The build container and render job share only the disposable
+          # checkout. No token or live world is passed into the container.
+          docker run --rm -v "$PWD:/workspace" -w /workspace \
+            -e RUNNER_TEMP=/tmp/imago-runtime -e STAGE1_HIT \
+            ubuntu:24.04 bash -euc '
+              apt-get update
+              DEBIAN_FRONTEND=noninteractive apt-get install -y file git curl ca-certificates build-essential automake libtool zip universal-ctags ruby meson ninja-build cmake pkg-config
+              git config --global --add safe.directory "*"
+              mkdir -p "$RUNNER_TEMP"
+              if [ "$STAGE1_HIT" != true ]; then
+                bash probes/projection/runtime-build.sh stage1
+              fi
+              bash probes/projection/runtime-build.sh host
+              bash probes/projection/runtime-build.sh verify
+            '
+          sudo chown -R "$(id -u):$(id -g)" engine .native-runtime
       - name: Install rendering prerequisites
         run: sudo apt-get update && sudo apt-get install -y retroarch xvfb xauth libgl1-mesa-dri mesa-utils imagemagick python3-pil python3-venv file ruby
-      - uses: actions/download-artifact@v4
-        with:
-          name: imago-native-ubuntu24-x64-${{ hashFiles('probes/projection/runtime-build.sh') }}
-          path: .native-runtime
-      - name: Verify exact artifact and graphics capability
+      - name: Verify exact local runtime and graphics capability
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
         run: |
@@ -150,7 +120,7 @@ jobs:
           ruby -c probes/genesis/stock_map.rb
           ruby probes/genesis/test_stock_hook.rb
           xvfb-run -a -s '-screen 0 1024x768x24' /usr/bin/python3 probes/genesis/run_context.py --frontend "$(command -v retroarch)" --core .native-runtime/mkxp-z_libretro.so --output context-evidence
-      - name: Publish bounded private runtime evidence
+      - name: Publish bounded synthetic runtime evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:

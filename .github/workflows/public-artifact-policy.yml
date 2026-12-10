@@ -1,0 +1,57 @@
+name: Public artifact policy
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/**'
+      - 'docs/public-artifact-audit.md'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/**'
+      - 'docs/public-artifact-audit.md'
+permissions:
+  contents: read
+jobs:
+  publication-hold:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify reviewed evidence-only upload paths
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          workflows = Path(".github/workflows")
+          allowed = {
+              "p0-libretro.yml": {"evidence/receipt.json", "evidence/runtime.log"},
+              "p1-native.yml": {
+                  "graphics.txt", "evidence/receipt.json", "evidence/runtime.log",
+                  "evidence/intact.png", "evidence/cracked.png", "evidence/recovered.png",
+                  "session-evidence/receipt.json", "session-evidence/snapshot-intact.png",
+                  "session-evidence/delta-reconnected.png", "session-evidence/broker-restarted.png",
+                  "session-evidence/fresh-launch.png", "session-evidence/frontend-*.log",
+                  "session-evidence/launcher.log", "session-evidence/guest-*.txt",
+                  "context-evidence/receipt.json", "context-evidence/runtime.log",
+                  "context-evidence/*.png",
+              },
+          }
+          for file in workflows.glob("*.yml"):
+              lines = file.read_text().splitlines()
+              assert not any("uses: actions/cache@" in l or "uses: actions/cache/save@" in l for l in lines), file
+              uploads = [i for i,l in enumerate(lines) if "uses: actions/upload-artifact@" in l]
+              if file.name not in allowed:
+                  assert not uploads, file
+                  continue
+              assert len(uploads) == 1, file
+              i = uploads[0]
+              idx = next(j for j in range(i+1,len(lines)) if lines[j].strip() == "path: |")
+              indent = len(lines[idx]) - len(lines[idx].lstrip())
+              found = set()
+              for line in lines[idx+1:]:
+                  if not line.strip() or len(line)-len(line.lstrip()) <= indent:
+                      break
+                  found.add(line.strip())
+              assert found == allowed[file.name], (file, found)
+          PY

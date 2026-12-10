@@ -46,6 +46,7 @@ def run(project,frontend,core,output,reference_trace=None,*,period=False):
         actor="sleeper.actor";ctx={"controller":"sleeper.npc","principal":None,"generation":1}
         game=Gameplay(w);bridge=Bridge(w,mailbox,actor,ctx,native_map=True,clock=(lambda: 0.0) if period else time.monotonic)
         evidence=BridgeEvidence(bridge)
+        gate={"hold":False,"release_input":None}
         receipt["bridge_requests"]=evidence.records
         with (output/"runtime.log").open("wb") as log:
             process=subprocess.Popen([str(frontend),"--verbose","--config",str(cfg),"-L",str(core),str(fixture)],cwd=output,stdout=log,stderr=subprocess.STDOUT)
@@ -55,13 +56,17 @@ def run(project,frontend,core,output,reference_trace=None,*,period=False):
                 fields=FIELDS
                 def check():
                     nonlocal last
-                    evidence.poll()
+                    if not gate["hold"]:
+                        evidence.poll()
                     raw=bounded_read(mailbox/"observation",512).decode()
                     parts=raw.split()
                     if len(parts)!=len(fields):return None
                     last=dict(zip(fields,parts))
                     for k in fields:
                         if k not in ("scene","state","commands"):last[k]=int(last[k])
+                    if gate["hold"] and gate["release_input"]==last["input"]:
+                        gate.update(hold=False,release_input=None)
+                        evidence.poll()
                     if last["blocked"] or last["state"]=="uncertain":raise AssertionError("stock adapter blocked: "+str(last))
                     return last if all(last[k]==v for k,v in expected.items()) else None
                 try:return wait(process,25,check,"missing stock state "+str(expected))
@@ -73,8 +78,14 @@ def run(project,frontend,core,output,reference_trace=None,*,period=False):
                     "sha256":hashlib.sha256((output/(name+".png")).read_bytes()).hexdigest(),
                     "bridge_sequence":obs["sequence"],"elapsed_s":round(time.monotonic()-started,3)})
                 return im
-            def step(key,name=None,**expected):
+            def step(key,name=None,*,hold=False,release=False,**expected):
                 n=trace.start(key,w.revision)
+                if hold:
+                    if not period or gate["hold"]:raise AssertionError("invalid fixture gate")
+                    gate["hold"]=True
+                if release:
+                    if not period or not gate["hold"]:raise AssertionError("invalid fixture release")
+                    gate["release_input"]=n
                 atomic_write(mailbox/"fixture-input",f"{n} {key}\n".encode())
                 obs=observe(input=n,**expected)
                 trace.observe(n,obs,w.revision)

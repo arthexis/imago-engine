@@ -23,6 +23,7 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import re
           workflows = Path(".github/workflows")
           allowed = {
               "p0-libretro.yml": {"evidence/receipt.json", "evidence/runtime.log"},
@@ -39,8 +40,8 @@ jobs:
           }
           for file in workflows.glob("*.yml"):
               lines = file.read_text().splitlines()
-              assert not any("uses: actions/cache@" in l or "uses: actions/cache/save@" in l for l in lines), file
-              uploads = [i for i,l in enumerate(lines) if "uses: actions/upload-artifact@" in l]
+              assert not any(re.match(r"^\s*(?:-\s+)?uses:\s+actions/cache(?:/save)?@", l) for l in lines), file
+              uploads = [i for i,l in enumerate(lines) if re.match(r"^\s*(?:-\s+)?uses:\s+actions/upload-artifact@", l)]
               if file.name not in allowed:
                   assert not uploads, file
                   continue

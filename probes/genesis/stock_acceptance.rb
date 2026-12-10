@@ -38,9 +38,13 @@ module ImagoAcceptance
         $game_player.y,$game_player.direction,$game_player.moving? ? 1 : 0,
         ImagoApartment.blocked ? 1 : 0,c.commands.map{|x|x[0]}.join(",").empty? ? "-" : c.commands.map{|x|x[0]}.join(","),index,
         $game_self_switches[[1,1,"A"]] ? 1 : 0,$game_self_switches[[1,2,"A"]] ? 1 : 0,
-        scene.instance_variable_get(:@preview) ? 1 : 0,Graphics.frame_count].join(" ")+"\n"
+        scene.instance_variable_get(:@preview) ? 1 : 0].join(" ")
       if data!=@last
-        File.open(File.join(ROOT,"observation"),"wb"){|f|f.write(data)}
+        # Preserve change-only publication: frame evidence must not introduce
+        # a write on every render frame or perturb short-input timing.
+        tmp=File.join(ROOT,"observation.tmp")
+        File.open(tmp,"wb"){|f|f.write(data+" "+Graphics.frame_count.to_s+"\n")}
+        File.rename(tmp,File.join(ROOT,"observation"))
         @last=data
       end
     end

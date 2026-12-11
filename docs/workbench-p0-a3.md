@@ -75,3 +75,33 @@ verification, and writes only bounded evidence in the private repository.
 The runner failed before executing any steps due to account billing/spending
 limits; native stock acceptance remains unverified. No public donor artifact,
 runtime binary upload, donor main change, deployment or live TV action.
+
+
+## P0-B5 / C1 disposable authoring and manifestation candidates
+
+`EditWorkspace` creates a new owner-only directory and canonical SQLite
+fixture; it refuses existing paths. Only reviewed object/book/furniture
+matter condition/integrity/mass edits are accepted. Preview executes the
+actual World.commit on an in-memory backup, returns canonical changes,
+and stores a bounded opaque one-use preview. Apply commits through
+World.commit with the exact base revision and request identity; stale
+or consumed previews reject. Uncertain outcomes can be inspected against
+the exact canonical fingerprint; no automatic retry. Preview metadata is
+process-local, not a restart-durable authorization journal. No HTTP or MCP
+write route, arbitrary SQL, existing-world authoring, or provider activation.
+
+Manifestation v1 captures bounded placed-entity geometry and reviewed
+matter fields from a read-only SQLite snapshot. Version negotiation,
+fresh stream identity, ordered snapshot/delta, exact base/target digests,
+full candidate validation and staged atomic in-memory swap are implemented.
+A receive acknowledgement is distinct from in-memory application;
+neither is a durable native receipt. Discard leaves prior state intact.
+Fresh stream snapshot is explicit resync. No asset bytes, executable
+payloads, native renderer integration, or persistent delivery journal yet.
+The existing reviewed P1 door transport remains unchanged.
+
+Protected native alternative investigation: the donor repository has no
+registered self-hosted runners. Existing gway-001 ARM/webOS binaries
+cannot substitute for a verified compatible host frontend; no RetroArch,
+Ruby or QEMU executables were found on PATH. No infrastructure provision,
+billing change, public donor workflow or installation is authorized.

@@ -43,3 +43,17 @@ registration. Stop with Ctrl-C. This is an operator-local session, not a
 multi-user authorization system, and SQLite may maintain WAL shared-memory
 sidecars. Use disposable fixtures for acceptance. Physical/stock native
 acceptance and richer entity/geometry/clock/asset inspection remain pending.
+
+## P0-B4 inspection views
+
+All three interfaces accept `view` (summary, entities, frames, placements,
+portals, clock, ledger, assets), bounded `limit`, `offset` for list views,
+`after` for ledger/summary, and optional expected world `revision` to reject
+stale multi-page reads. Summary's original shape remains unchanged. Geometry
+uses canonical integer millimetres. Entity lists expose identity/kind/pattern
+and modified revision, not raw aspect payloads. Ledger lists operation names,
+not raw operations or request identifiers. Clock includes current visit phase
+when present. An optional operator-selected existing `--library` enables
+asset digest/size/license/provenance metadata, never asset bytes; its snapshot
+is independent of the world snapshot (not an atomic cross-database claim).
+No arbitrary paths or SQL accepted from callers; no migrations or writes.

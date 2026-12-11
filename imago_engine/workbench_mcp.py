@@ -7,7 +7,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from .workbench_inspect import inspect_world
+from .workbench_inspect import inspect_world, VIEWS
 
 MAX_LINE = 16384
 VERSIONS = ("2024-11-05", "2025-03-26", "2025-06-18")
@@ -16,20 +16,24 @@ TOOL = {
     "description": "Read a bounded snapshot of the operator-selected world.",
     "inputSchema": {"type": "object", "additionalProperties": False,
                     "properties": {"after": {"type": "integer", "minimum": 0},
-                                   "limit": {"type": "integer", "minimum": 1, "maximum": 100}}},
+                                   "limit": {"type": "integer", "minimum": 1, "maximum": 100},
+                                   "view": {"type": "string", "enum": list(VIEWS)},
+                                   "offset": {"type": "integer", "minimum": 0, "maximum": 100000},
+                                   "revision": {"type": "integer", "minimum": 0}}},
     "annotations": {"readOnlyHint": True, "destructiveHint": False,
                     "idempotentHint": True, "openWorldHint": False},
 }
 
 
-def call_inspect(path, arguments):
-    if not isinstance(arguments, dict) or set(arguments) - {"after", "limit"}:
+def call_inspect(path, arguments, *, library=None):
+    if not isinstance(arguments, dict) or set(arguments) - {"after", "limit", "view", "offset", "revision"}:
         raise ValueError("invalid inspection arguments")
-    return inspect_world(path, **arguments)
+    return inspect_world(path, library=library, **arguments)
 
 
-def serve(path, source, sink):
+def serve(path, source, sink, *, library=None):
     path = Path(path).resolve(strict=True)
+    library = Path(library).resolve(strict=True) if library is not None else None
     initialized = False
     def send(message):
         sink.write((json.dumps(message, ensure_ascii=True, allow_nan=False) + "\n").encode())
@@ -69,7 +73,7 @@ def serve(path, source, sink):
                 result = {"tools": [TOOL]}
             elif method == "tools/call" and params.get("name") == TOOL["name"]:
                 try:
-                    data = call_inspect(path, params.get("arguments", {}))
+                    data = call_inspect(path, params.get("arguments", {}), library=library)
                     result = {"content": [{"type": "text", "text": json.dumps(data, sort_keys=True)}]}
                 except Exception:
                     # Do not expose database paths or SQLite exception details.
@@ -88,8 +92,9 @@ def serve(path, source, sink):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--world", required=True)
+    p.add_argument("--library")
     a = p.parse_args()
-    serve(a.world, sys.stdin.buffer, sys.stdout.buffer)
+    serve(a.world, sys.stdin.buffer, sys.stdout.buffer, library=a.library)
 
 
 if __name__ == "__main__":

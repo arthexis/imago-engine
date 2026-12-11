@@ -22,8 +22,5 @@ jobs:
           python3 probes/mailbox/probe.py build dist/Imago-Mailbox-Probe.mkxpz
           cd dist
           sha256sum Imago-Mailbox-Probe.mkxpz > SHA256SUMS
-      - uses: actions/upload-artifact@v4
-        with:
-          name: imago-mailbox-probe
-          path: dist/
-          if-no-files-found: error
+      - name: Record binary checksums without publishing binaries (#38)
+        run: cat dist/SHA256SUMS

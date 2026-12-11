@@ -27,7 +27,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y build-essential automake libtool zip universal-ctags ruby meson ninja-build cmake pkg-config retroarch xvfb xauth libgl1-mesa-dri
       - name: Cache pinned stage one
         id: stage1
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: engine/libretro/build/libretro-stage1
           key: mkxp-libretro-stage1-ef4d336-wasi30-binaryen126-linux-x64-v1
@@ -54,7 +54,7 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE: '1'
         run: |
           xvfb-run -a -s '-screen 0 1024x768x24' python3 probes/mailbox/run_libretro.py --frontend "$(command -v retroarch)" --core engine/build/mkxp-z_libretro.so --output evidence --timeout 30
-      - name: Publish bounded private runtime evidence
+      - name: Publish bounded synthetic runtime evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:

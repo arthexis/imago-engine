@@ -26,3 +26,20 @@ The stdio server exposes only workbench_inspect, calling the same bounded
 read-only function as workbench_cli. Path is operator-configured, not
 caller-provided. No remote registration, browser listener, edit capability
 or deployment. Test coverage checks output parity and path/argument fencing.
+
+
+## P0-B3 local browser candidate
+
+Run `python -m imago_engine.workbench_browser --world EXISTING_PRIVATE_DB`.
+The operator starts a loopback-only HTTP listener (ephemeral port by default),
+opens the printed URL and pastes the per-process random token into the page.
+Only the existing read-only inspection function is exposed, using bounded
+pagination identical to CLI/MCP. No world path or SQL is accepted from the
+browser. Authentication uses a bearer header, never a URL or persistent
+browser storage; do not share the terminal output or enable proxy forwarding.
+Host and Origin checks reject rebinding and cross-origin requests. Responses
+are non-cacheable; there is no public listener, write route or provider
+registration. Stop with Ctrl-C. This is an operator-local session, not a
+multi-user authorization system, and SQLite may maintain WAL shared-memory
+sidecars. Use disposable fixtures for acceptance. Physical/stock native
+acceptance and richer entity/geometry/clock/asset inspection remain pending.

@@ -17,6 +17,7 @@ module ImagoAcceptance
       if @normal_update && !@injected
         @injected=true;poll
       end
+      @released_serial=@serial||0 unless @key
     end
     def poll
       clear_input;@serial||=0
@@ -24,6 +25,7 @@ module ImagoAcceptance
       m=/\A([1-9][0-9]{0,5}) (look|interact|cancel|confirm|up|down|left|right)\n\z/.match(raw)
       if m && m[1].to_i==@serial+1
         @serial+=1;@key=KEYS[m[2]];@direction=DIRS[m[2]]||0
+        @sample_frame=Graphics.frame_count
       end
     rescue Errno::ENOENT
     end
@@ -38,9 +40,16 @@ module ImagoAcceptance
         $game_player.y,$game_player.direction,$game_player.moving? ? 1 : 0,
         ImagoApartment.blocked ? 1 : 0,c.commands.map{|x|x[0]}.join(",").empty? ? "-" : c.commands.map{|x|x[0]}.join(","),index,
         $game_self_switches[[1,1,"A"]] ? 1 : 0,$game_self_switches[[1,2,"A"]] ? 1 : 0,
-        scene.instance_variable_get(:@preview) ? 1 : 0].join(" ")+"\n"
+        scene.instance_variable_get(:@preview) ? 1 : 0,
+        ImagoApartment.seated? ? 2 : ImagoApartment.lying? ? 3 : ImagoApartment.crouched? ? 1 : 0,
+        ImagoApartment.pending ? 1 : 0,$game_player.transfer? ? 1 : 0,
+        ImagoApartment.grip_active? ? 1 : 0,ImagoApartment.portal_input_active? ? 1 : 0,(@released_serial||0)].join(" ")
       if data!=@last
-        File.open(File.join(ROOT,"observation"),"wb"){|f|f.write(data)}
+        # Preserve change-only publication: frame evidence must not introduce
+        # a write on every render frame or perturb short-input timing.
+        tmp=File.join(ROOT,"observation.tmp")
+        File.open(tmp,"wb"){|f|f.write(data+" "+Graphics.frame_count.to_s+" "+(@sample_frame||0).to_s+"\n")}
+        File.rename(tmp,File.join(ROOT,"observation"))
         @last=data
       end
     end
@@ -53,7 +62,14 @@ module Input
     alias imago_accept_repeat repeat?
     alias imago_accept_press press?
     alias imago_accept_dir4 dir4
-    def update;imago_accept_update;ImagoAcceptance.input_update;end
+    def update
+      result=imago_accept_update
+      ImagoAcceptance.input_update
+      if ImagoApartment.portal_input_active?
+        ImagoApartment.sample_portal_input(dir4)
+      end
+      result
+    end
     def trigger?(key);ImagoAcceptance.key==key || imago_accept_trigger(key);end
     def repeat?(key);ImagoAcceptance.key==key || imago_accept_repeat(key);end
     def press?(key);ImagoAcceptance.key==key || imago_accept_press(key);end

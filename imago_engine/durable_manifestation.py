@@ -225,6 +225,19 @@ class DurableReplica:
             replica,refs=self._load()
             return {"state":replica.state(),"assets":refs,"sequence":replica.sequence}
 
+    def pending(self):
+        """Recover exact staged envelope identity without applying or resending."""
+        with self.tx():
+            replica,_=self._load()
+            row=self.db.execute("SELECT envelope,digest FROM pending WHERE singleton=1").fetchone()
+            if row is None:return None
+            message=json.loads(row[0])
+            actual,ack=self._stage(replica,message)
+            if actual!=row[1]:raise Conflict("stored pending digest mismatch")
+            return {"sequence":ack["sequence"],"envelope_digest":actual,
+                    "target_digest":message["frame"]["target_digest"],
+                    "status":"received","applied":False}
+
     def discard(self,checksum):
         with self.tx():
             self._load()

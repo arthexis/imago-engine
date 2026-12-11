@@ -128,3 +128,17 @@ commit together. Exact receipt lookup is read-only in meaning, and duplicate
 application is rejected. A durable derived receipt is explicitly not native
 renderer evidence. Bounded asset/receipt budgets fail closed. No asset or
 binary publication, and no canonical world mutation by the replica.
+
+
+## P0-C3 reviewed native sprite evidence
+
+The synthetic real WASI door fixture now stages a canonical placed-entity
+snapshot/delta with reviewed asset bytes in a private durable replica. The
+exact pending native delivery identity is bound before dispatch. The
+existing native guest acknowledgement and actual screenshot pixel checks
+remain required. A separate scoped native sprite observation is retained
+before reopening the replica and applying its pending derived frame.
+Recovery reads exact persisted intent and observation, without replaying
+the canonical cast or rendering request. This is evidence for one reviewed
+sprite, not native manifestation of all world entities or the private donor.
+No database or runtime binaries are added to public artifact uploads.

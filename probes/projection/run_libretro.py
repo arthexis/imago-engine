@@ -18,6 +18,9 @@ from imago_engine.library import Library
 from imago_engine.representation import seed_door_library,PATTERN
 from imago_engine.casting import Casting
 from imago_engine.projection import Delivery,atomic_write,bounded_read
+from imago_engine.genesis_fixture import create, frame, place
+from imago_engine.durable_manifestation import DurableReplica
+from probes.projection.replica_evidence import DoorReplicaEvidence
 
 def wait(process,timeout,fn,message):
     deadline=time.monotonic()+timeout
@@ -91,13 +94,20 @@ def run(frontend,core,output,timeout):
     w=World(output/"world.db");l=Library(output/"library.db")
     result={"status":"failed","fixture_sha256":fixture_hash,"core_sha256":hashlib.sha256(core.read_bytes()).hexdigest(),
             "runtime":runtime,"mailbox":str(mailbox.relative_to(output)),"checks":[]}
+    replica=None
     started=time.monotonic()
     def record(name,**fields):
         result["checks"].append({"check":name,"elapsed_s":round(time.monotonic()-started,3),**fields})
     try:
         seed_door_library(l)
         w.commit("seed","operator",0,[l.instantiate(PATTERN,"door.north")],role="operator")
-        w.commit("unrelated","operator",1,[{"op":"create","id":"room","kind":"area"}],role="operator")
+        w.commit("unrelated","operator",1,[create("realm","realm"),create("room","area"),
+            frame("room",None,[0,0,0],[4,4,3]),
+            place("door.north","room",[1,1,0],[.2,1,2.2],layer="architecture")],role="operator")
+        replica=DurableReplica(output/"derived",secrets.token_hex(16))
+        bridge=DoorReplicaEvidence(replica)
+        baseline,initial_ack,_=bridge.stage(output/"world.db",output/"library.db","intact")
+        replica.apply(initial_ack["envelope_digest"])
         casting=Casting(w,l);delivery=Delivery(w,mailbox)
         with (output/"runtime.log").open("wb") as log:
             process=subprocess.Popen([str(frontend),"--verbose","--config",str(cfg),"-L",str(core),str(fixture)],
@@ -121,6 +131,9 @@ def run(frontend,core,output,timeout):
                 assert committed["revision"]==3 and committed["manifestation"]=="pending_projection"
                 d=delivery.next()
                 assert (d["sequence"],d["revision"])==(1,3)
+                target,delta_ack,ref=bridge.stage(output/"world.db",output/"library.db","cracked",base=baseline)
+                checksum=bridge.bind(delta_ack,d,ref,3)
+                assert bridge.reconcile(checksum)["status"]=="unknown"
                 # Stage wrong bytes first, then command. Guest must not acknowledge
                 # or draw a different image until exact bytes arrive.
                 atomic_write(mailbox/"sprite.png",b"corrupt")
@@ -141,6 +154,21 @@ def run(frontend,core,output,timeout):
                     return (after,metric) if metric else None
                 after,metric=wait(process,timeout,manifested,"crack not visible in native frame")
                 record("native_sprite_changed",**metric,receipt=receipt)
+                observed=bridge.observe(checksum,receipt,observation=bounded_read(mailbox/"observation",128),
+                                        frame_sha256=hashlib.sha256((output/"cracked.png").read_bytes()).hexdigest())
+                # Recover pending replica intent and independently persisted native
+                # observation after reopening; no semantic/native redispatch.
+                stream=replica.stream
+                replica.close()
+                replica=DurableReplica.reopen(output/"derived",stream)
+                bridge=DoorReplicaEvidence(replica)
+                assert replica.pending()["envelope_digest"]==checksum
+                assert bridge.reconcile(checksum)==observed
+                applied=replica.apply(checksum)
+                assert applied["durable"] and not applied["native_applied"]
+                assert replica.state()["state"]==target
+                record("durable_replica_and_native_sprite",derived=applied,native=observed)
+                
                 (mailbox/"receipt").unlink()
                 wait(process,timeout,lambda:(mailbox/"receipt").is_file() and bounded_read(mailbox/"receipt",320).endswith(b"\n"),"lost receipt not restored")
                 observation(b"1 3 cracked ok 1\n")
@@ -160,6 +188,7 @@ def run(frontend,core,output,timeout):
         result["error"]=repr(exc)
         raise
     finally:
+        if replica is not None:replica.close()
         w.close();l.close()
         (output/"receipt.json").write_text(json.dumps(result,indent=2)+"\n")
     print(json.dumps(result,indent=2))

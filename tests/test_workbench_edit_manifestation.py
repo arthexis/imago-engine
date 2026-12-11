@@ -64,3 +64,48 @@ class WorkbenchEditManifestationTests(unittest.TestCase):
                 self.assertEqual(ws.world.revision,2)
             finally:
                 ws.close()
+
+    def test_uncertain_apply_reconciles_without_second_commit(self):
+        with tempfile.TemporaryDirectory() as d:
+            ws=EditWorkspace(Path(d)/"new",playable_apartment_operations())
+            try:
+                preview=ws.preview({"entity":"book","property":"condition","value":"cracked"},revision=1)
+                original=ws.world.commit
+                def commit_then_lose_response(*args,**kwargs):
+                    original(*args,**kwargs)
+                    raise OSError("simulated lost response")
+                ws.world.commit=commit_then_lose_response
+                with self.assertRaises(OSError):ws.apply(preview["preview"])
+                self.assertEqual(ws.world.revision,2)
+                with self.assertRaises(Conflict):ws.apply(preview["preview"])
+                self.assertEqual(ws.reconcile(preview["preview"])["state"],"committed")
+                self.assertEqual(ws.world.revision,2)
+            finally:ws.close()
+
+    def test_delta_removal_and_wrong_base(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)/"new"
+            ws=EditWorkspace(root,playable_apartment_operations())
+            try:
+                before=capture(root/"world.db")
+                # Derived protocol fixture only: simulate a removal from view,
+                # not deletion from the canonical world.
+                import copy
+                after=copy.deepcopy(before)
+                after["revision"]+=1
+                del after["entities"]["book"]
+                stream="c"*32
+                replica=Replica(stream,[1])
+                ack=replica.stage(frame(stream,1,before))
+                replica.apply(ack["frame_digest"])
+                delta=frame(stream,2,after,before)
+                self.assertEqual(delta["payload"]["remove"],["book"])
+                bad=copy.deepcopy(delta)
+                bad["base_digest"]="0"*64
+                with self.assertRaises(Conflict):replica.stage(bad)
+                self.assertEqual(replica.state(),before)
+                ack=replica.stage(delta)
+                replica.apply(ack["frame_digest"])
+                self.assertEqual(replica.state(),after)
+                self.assertEqual(capture(root/"world.db"),before)
+            finally:ws.close()

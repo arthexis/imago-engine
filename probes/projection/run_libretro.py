@@ -168,7 +168,7 @@ def run(frontend,core,output,timeout):
                 assert applied["durable"] and not applied["native_applied"]
                 assert replica.state()["state"]==target
                 record("durable_replica_and_native_sprite",derived=applied,native=observed)
-                
+
                 (mailbox/"receipt").unlink()
                 wait(process,timeout,lambda:(mailbox/"receipt").is_file() and bounded_read(mailbox/"receipt",320).endswith(b"\n"),"lost receipt not restored")
                 observation(b"1 3 cracked ok 1\n")

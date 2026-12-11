@@ -57,3 +57,21 @@ when present. An optional operator-selected existing `--library` enables
 asset digest/size/license/provenance metadata, never asset bytes; its snapshot
 is independent of the world snapshot (not an atomic cross-database claim).
 No arbitrary paths or SQL accepted from callers; no migrations or writes.
+
+## P0-A4 host visit/reconnect and protected route
+
+The deterministic host test runs a fresh map13 bridge twice with an injected
+clock, takes the neighbor's jug, restarts the host using the same disposable
+SQLite world and a new private mailbox, rejects the prior runtime request,
+checks resync without a repeated setup/clock catch-up, fills and returns the
+jug, and observes departure. It compares normalized ledger/phase/time traces.
+Authoring positioning checkpoints are explicit test-only placement operations;
+this does not assert native movement or real guest reconnect.
+
+A private workflow-only acceptance branch was created in the private donor
+repository based on the unchanged pinned donor revision. It selects an exact
+public engine commit, reuses the retained private native core after checksum
+verification, and writes only bounded evidence in the private repository.
+The runner failed before executing any steps due to account billing/spending
+limits; native stock acceptance remains unverified. No public donor artifact,
+runtime binary upload, donor main change, deployment or live TV action.

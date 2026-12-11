@@ -1,10 +1,18 @@
 import tempfile
+import http.client
+import json
+import subprocess
+import sys
+import threading
+from urllib.parse import urlencode
 import unittest
 from pathlib import Path
 from imago_engine.world import World
 from imago_engine.genesis_fixture import playable_apartment_operations
 from imago_engine.library import Library
-from imago_engine.workbench_inspect import inspect_world
+from imago_engine.workbench_inspect import inspect_world, VIEWS
+from imago_engine.workbench_mcp import call_inspect
+from imago_engine.workbench_browser import WorkbenchServer
 
 
 class WorkbenchViewsTests(unittest.TestCase):
@@ -43,6 +51,41 @@ class WorkbenchViewsTests(unittest.TestCase):
                 self.assertFalse((Path(d)/"missing").exists())
                 self.assertEqual(w.revision,1)
                 self.assertEqual(lib.asset(digest),b"synthetic")
+                with WorkbenchServer(world, library=library) as server:
+                    worker=threading.Thread(target=server.serve_forever)
+                    worker.start()
+                    try:
+                        for view in VIEWS:
+                            args={"view":view,"limit":1,"revision":1}
+                            expected=inspect_world(world,library=library,**args)
+                            self.assertEqual(call_inspect(world,args,library=library),expected)
+                            cli=json.loads(subprocess.check_output(
+                                [sys.executable,"-m","imago_engine.workbench_cli","--world",str(world),
+                                 "--library",str(library),"--view",view,"--limit","1","--revision","1"]))
+                            self.assertEqual(cli,expected)
+                            conn=http.client.HTTPConnection("127.0.0.1",server.server_port,timeout=5)
+                            try:
+                                conn.request("GET","/api/inspect?"+urlencode(args),
+                                             headers={"Authorization":"Bearer "+server.token})
+                                response=conn.getresponse()
+                                self.assertEqual(response.status,200,view)
+                                self.assertEqual(json.loads(response.read()),expected)
+                            finally:
+                                conn.close()
+                        conn=http.client.HTTPConnection("127.0.0.1",server.server_port,timeout=5)
+                        try:
+                            conn.request("GET","/api/inspect?view=assets&library=/etc/passwd",
+                                         headers={"Authorization":"Bearer "+server.token})
+                            self.assertEqual(conn.getresponse().status,400)
+                        finally:
+                            conn.close()
+                    finally:
+                        server.shutdown()
+                        worker.join(timeout=5)
+                        self.assertFalse(worker.is_alive())
+                with self.assertRaises(ValueError):
+                    call_inspect(world,{"view":"assets","library":"/etc/passwd"},library=library)
+                self.assertEqual(w.revision,1)
             finally:
                 lib.close()
                 w.close()

@@ -1,0 +1,45 @@
+name: License policy
+on:
+  pull_request:
+    paths:
+      - 'LICENSE'
+      - 'LICENSES/**'
+      - 'NOTICE'
+      - 'README.md'
+      - 'CONTRIBUTING.md'
+      - 'docs/licensing.md'
+      - 'probes/**/*.c'
+      - '.github/workflows/license-policy.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'LICENSE'
+      - 'LICENSES/**'
+      - 'NOTICE'
+      - 'README.md'
+      - 'CONTRIBUTING.md'
+      - 'docs/licensing.md'
+      - 'probes/**/*.c'
+      - '.github/workflows/license-policy.yml'
+permissions:
+  contents: read
+jobs:
+  policy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify exact license and existing exceptions
+        run: |
+          set -eu
+          printf '%s\n' 'c0ea4a896d2c8c394b29f9427589996db826cd501c512279ff0ed3ef48fabbe5  LICENSE' '8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643  LICENSES/GPL-2.0-only.txt' | sha256sum -c
+          for f in probes/genesis/tv_launcher.c probes/outbound/launcher.c probes/outbound/continuous_launcher.c probes/projection/session_launcher.c; do
+            grep -F 'SPDX-License-Identifier: GPL-2.0-only' "$f"
+            grep -Fx -- "- $f" NOTICE
+          done
+          grep -F 'Required Notice: Copyright' NOTICE
+          grep -F 'PolyForm-Noncommercial-1.0.0' README.md
+          grep -F 'separate written contributor agreement' CONTRIBUTING.md
+          grep -F 'Planet Aeon' docs/licensing.md

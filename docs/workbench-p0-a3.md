@@ -105,3 +105,26 @@ registered self-hosted runners. Existing gway-001 ARM/webOS binaries
 cannot substitute for a verified compatible host frontend; no RetroArch,
 Ruby or QEMU executables were found on PATH. No infrastructure provision,
 billing change, public donor workflow or installation is authorized.
+
+
+## P0-B6 / C2 durable local receipts
+
+The explicitly created disposable edit workspace now persists preview bodies
+and dispatch state in its own canonical world database, in separate Workbench
+metadata tables. Reopening requires an existing private owner-only workspace
+with the expected schema, seed receipt and marker. An unknown dispatch stays
+unknown even if no event is found; exact canonical event fingerprint and
+changes reconcile a committed response without a second commit. No remote
+write route or automatic resume of an uncertain action.
+
+The derived replica has a separate private SQLite journal. An asset envelope
+binds full target entity/role/style references to exact content hashes, sizes,
+license/provenance and patterns. Exact library selection is explicit, not a
+visual inference. Verify bytes before staging and again before applying;
+asset references cannot select files or executable operations. Full desired
+bindings replace previous bindings. The staged envelope and received status
+survive restart; atomic state, reference digest and application receipt
+commit together. Exact receipt lookup is read-only in meaning, and duplicate
+application is rejected. A durable derived receipt is explicitly not native
+renderer evidence. Bounded asset/receipt budgets fail closed. No asset or
+binary publication, and no canonical world mutation by the replica.

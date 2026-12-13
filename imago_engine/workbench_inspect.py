@@ -13,6 +13,14 @@ MAX_OFFSET = 100000
 MAX_REVISION = 2**63-1
 
 
+class InvalidInspection(ValueError):
+    """Caller-supplied inspection parameters are invalid."""
+
+
+class StaleInspection(ValueError):
+    """The expected world revision no longer matches the read snapshot."""
+
+
 def open_readonly(path):
     uri = Path(path).resolve(strict=True).as_uri() + "?mode=ro"
     db = sqlite3.connect(uri, uri=True, timeout=5, isolation_level=None)
@@ -49,10 +57,10 @@ def inspect_world(path, *, after=0, limit=50, view="summary", offset=0,
             type(offset) is not int or not 0 <= offset <= MAX_OFFSET or
             type(view) is not str or view not in VIEWS or
             (revision is not None and (type(revision) is not int or not 0 <= revision <= MAX_REVISION))):
-        raise ValueError("invalid inspection bounds")
+        raise InvalidInspection("invalid inspection bounds")
     if (view in ("summary", "clock", "ledger") and offset != 0 or
             view not in ("summary", "ledger") and after != 0):
-        raise ValueError("unsupported pagination for view")
+        raise InvalidInspection("unsupported pagination for view")
     db = open_readonly(path)
     try:
         schema, actual = db.execute(
@@ -61,7 +69,7 @@ def inspect_world(path, *, after=0, limit=50, view="summary", offset=0,
         if schema != CURRENT:
             raise ValueError("unsupported inspection schema; no migration performed")
         if revision is not None and revision != actual:
-            raise ValueError("world revision changed; restart inspection")
+            raise StaleInspection("world revision changed; restart inspection")
         common = {"schema": 1, "world_schema": schema, "revision": actual}
         if view == "summary":
             rows = db.execute(

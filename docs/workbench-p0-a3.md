@@ -142,3 +142,15 @@ Recovery reads exact persisted intent and observation, without replaying
 the canonical cast or rendering request. This is evidence for one reviewed
 sprite, not native manifestation of all world entities or the private donor.
 No database or runtime binaries are added to public artifact uploads.
+
+
+## P0-B7 revision-fenced browser pagination
+
+The browser now pins the first successful world revision and exposes explicit
+next-page and restart controls. Summary/ledger use revision cursors, other
+list views use offsets, and clock has no pagination. Stale world revisions
+return HTTP 409 instead of a generic 503; invalid inspection parameters
+return 400. The browser refuses automatic cursor advancement outside exact
+JavaScript integer precision; CLI/MCP remain available for full 64-bit
+values. Asset library pages are explicitly independent of the world revision.
+No new routes, write capability, credential storage or provider activation.

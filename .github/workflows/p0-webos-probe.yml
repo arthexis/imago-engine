@@ -2,6 +2,7 @@ name: P0 native TV probe
 on:
   pull_request:
     paths:
+      - 'builds/**'
       - 'probes/webos/**'
       - '.github/workflows/p0-webos-probe.yml'
 permissions:
@@ -16,26 +17,5 @@ jobs:
         run: |
           cc -std=c99 -Wall -Wextra -Werror -O2 -fsyntax-only probes/webos/launcher.c
           python3 -m py_compile probes/webos/assemble.py
-      - name: Acquire pinned ARM SDK
-        run: |
-          mkdir -p "$RUNNER_TEMP/webos-sdk"
-          cd "$RUNNER_TEMP/webos-sdk"
-          f=arm-webos-linux-gnueabi_sdk-buildroot_linux-aarch64.tar.bz2
-          curl -fLsS --retry 2 -o "$f" "https://github.com/webosbrew/native-toolchain/releases/download/webos-d7ed7ee.6/$f"
-          echo "45a2d12ff557457d92cde4fddaa77a6f1090fca03adc43bb74397e5e0c379501  $f" | sha256sum -c
-          tar -xjf "$f"
-          cd arm-webos-linux-gnueabi_sdk-buildroot
-          ./relocate-sdk.sh
-          echo "WEBOS_SDK=$PWD" >> "$GITHUB_ENV"
-      - name: Compile ARM32 diagnostic launcher
-        run: |
-          mkdir -p dist
-          "$WEBOS_SDK/bin/arm-webos-linux-gnueabi-gcc" -std=c99 -Wall -Wextra -Werror -O2 probes/webos/launcher.c -o dist/launcher
-          readelf -h dist/launcher | grep -E 'Class:.*ELF32'
-          readelf -h dist/launcher | grep -E 'Machine:.*ARM$'
-          readelf -l dist/launcher | grep -F '/lib/ld-linux.so.3]'
-          readelf -d dist/launcher
-          cd dist
-          sha256sum launcher > SHA256SUMS
-      - name: Record binary checksums without publishing binaries (#38)
-        run: cat dist/SHA256SUMS
+      - name: Verify isolated ARM build
+        run: python3 builds/build.py probe --output dist

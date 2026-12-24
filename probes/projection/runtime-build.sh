@@ -16,21 +16,16 @@ host_check() {
     test "$( . /etc/os-release; printf '%s:%s' "$ID" "$VERSION_ID")" = ubuntu:24.04
 }
 host_check
+test "$root" = "${IMAGO_ATTEMPT:?use builds/build.py native}"
+test "$(cat "$root/engine-revision")" = "$ENGINE_REV"
 case "${1:-}" in
     stage1)
-        test "$(git -C "$engine" rev-parse HEAD)" = "$ENGINE_REV"
-        mkdir -p "$RUNNER_TEMP/wasi-sdk" "$RUNNER_TEMP/binaryen"
-        curl -fLsS --retry 2 https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-30/wasi-sdk-30.0-x86_64-linux.tar.gz -o "$RUNNER_TEMP/wasi-sdk.tar.gz"
-        curl -fLsS --retry 2 https://github.com/WebAssembly/binaryen/releases/download/version_126/binaryen-version_126-x86_64-linux.tar.gz -o "$RUNNER_TEMP/binaryen.tar.gz"
-        printf '%s  %s\n' "$WASI_SHA" "$RUNNER_TEMP/wasi-sdk.tar.gz" | sha256sum -c
-        printf '%s  %s\n' "$BINARYEN_SHA" "$RUNNER_TEMP/binaryen.tar.gz" | sha256sum -c
-        tar -xzf "$RUNNER_TEMP/wasi-sdk.tar.gz" -C "$RUNNER_TEMP/wasi-sdk" --strip-components=1
-        tar -xzf "$RUNNER_TEMP/binaryen.tar.gz" -C "$RUNNER_TEMP/binaryen" --strip-components=1
+        python3 builds/download.py https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-30/wasi-sdk-30.0-x86_64-linux.tar.gz "$WASI_SHA" "$RUNNER_TEMP/wasi-sdk"
+        python3 builds/download.py https://github.com/WebAssembly/binaryen/releases/download/version_126/binaryen-version_126-x86_64-linux.tar.gz "$BINARYEN_SHA" "$RUNNER_TEMP/binaryen"
         cd "$engine/libretro"
         make -j2 WASI_SDK="$RUNNER_TEMP/wasi-sdk" WASM_OPT="$RUNNER_TEMP/binaryen/bin/wasm-opt"
         ;;
     host)
-        test "$(git -C "$engine" rev-parse HEAD)" = "$ENGINE_REV"
         meson setup "$engine/build" "$engine" --buildtype release -Db_lto=false -Dstatic_libstdcpp=true -Dneon=false -Dlibretro=true -Dlibretro_save_states=true
         ninja -C "$engine/build" -j2
         mkdir -p "$bundle"

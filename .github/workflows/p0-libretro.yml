@@ -13,10 +13,12 @@ env:
   ENGINE_REV: ef4d336850bf749b531386522109a165c002354b
 jobs:
   actual-guest:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/checkout@v4
         with:
           repository: mkxp-z/mkxp-z
@@ -24,10 +26,28 @@ jobs:
           path: engine
           persist-credentials: false
           submodules: recursive
-      - name: Install isolated runner prerequisites
-        run: sudo apt-get update && sudo apt-get install -y build-essential automake libtool zip universal-ctags ruby meson ninja-build cmake pkg-config retroarch xvfb xauth libgl1-mesa-dri
-      - name: Build and verify isolated runtime
-        run: python3 builds/build.py native --output .native-runtime
+      - name: Build exact runtime locally
+        run: |
+          set -euo pipefail
+          # The build container and render job share only the disposable
+          # checkout. No token or live world is passed into the container.
+          docker run --rm -v "$PWD:/workspace" -w /workspace \
+            -e RUNNER_TEMP=/tmp/imago-runtime \
+            ubuntu:24.04 bash -euc '
+              apt-get update
+              DEBIAN_FRONTEND=noninteractive apt-get install -y file git curl ca-certificates python3 build-essential automake libtool zip universal-ctags ruby meson ninja-build cmake pkg-config
+              git config --global --add safe.directory "*"
+              python3 builds/build.py native --output .native-runtime
+            '
+          sudo chown -R "$(id -u):$(id -g)" .native-runtime
+      - name: Install rendering prerequisites
+        run: sudo apt-get update && sudo apt-get install -y retroarch xvfb xauth libgl1-mesa-dri mesa-utils imagemagick python3-pil python3-venv file ruby
+      - name: Check OpenGL 4.6 for the real guest
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          xvfb-run -a -s '-screen 0 1024x768x24' glxinfo -B | tee graphics.txt
+          grep -E 'OpenGL core profile version string: (4\.[6-9]|[5-9]\.)' graphics.txt
       - name: Verify live exchange in one running WASI guest
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'

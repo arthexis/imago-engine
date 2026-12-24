@@ -34,10 +34,10 @@ step. Historical licensing work in #38 remains open.
 
 The build reads tracked working files under the listed source roots, including
 uncommitted edits. Stage new source paths in the Git index before building.
-Untracked files and the original checkout are never cleaned. sources.tar holds
+Untracked files and the original checkout are never cleaned. sources.tar.gz holds
 the actual tracked inputs, recipes, workflows, notices and licenses. Native
-builds add the upstream dependency sources at their resolved commits and
-the engine's patch files. Retain the distribution toolchain and system package
+builds keep upstream dependency sources at their resolved commits in
+dependencies.tar.gz alongside the engine recipes and patches. Retain the distribution toolchain and system package
 records for any release review. The receipt identifies build checks only.
 Keep later acceptance receipts independently. Compare the printed receipt
 digest with an independently retained copy. Verification detects changes,
@@ -68,6 +68,6 @@ not simultaneous substitution of the result and trusted digest.
   must be quarantined for review. The runner never deletes output paths.
 
 Run python3 -B -m unittest discover -s builds -v without network or devices.
-A local host launcher fixture used about 2.3 MB of staging and left zero
+A local host launcher fixture used about 1.5 MB of staging and left zero
 allocated scratch bytes after normal completion, failure and SIGTERM.
 This is a small lifecycle measurement, not a capacity estimate for ARM or WASI.

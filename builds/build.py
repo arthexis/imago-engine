@@ -61,9 +61,9 @@ def sources(work, target):
         meta.update(engine=ENGINE, submodules=modules)
         snapshot(engine, work / "engine", ["."])
         (work / "engine-revision").write_text(ENGINE)
-    with tarfile.open(work / "sources.tar", "x") as archive:
+    with tarfile.open(work / "sources.tar.gz", "x:gz", compresslevel=3) as archive:
         for item in sorted(work.iterdir()):
-            if item.name != "sources.tar":
+            if item.name != "sources.tar.gz":
                 archive.add(item, arcname=item.name)
     if target == "native":
         # Supply Meson's vcs_tag without copying Git history or updating the checkout.
@@ -81,7 +81,7 @@ def save_dependencies(work, meta):
     deps = [downloads / name for name in ("ruby", "wabt", "libyaml", "zlib")]
     deps.append(build / "libretro-stage1/boost_predef")
     meta["dependencies"] = {}
-    with tarfile.open(work / "sources.tar", "a") as archive:
+    with tarfile.open(work / "dependencies.tar.gz", "x:gz", compresslevel=3) as archive:
         for dep in deps:
             meta["dependencies"][dep.name] = git(dep, "rev-parse", "HEAD").decode().strip()
             # Store pristine sources. Engine patches and flags are in the recipe.
@@ -102,7 +102,7 @@ def verify(output):
     receipt = json.loads(regular(output / "receipt.json").read_text())
     files = inventory(output)
     del files["receipt.json"]
-    if not files or receipt["files"] != files or "sources.tar" not in files:
+    if not files or receipt["files"] != files or "sources.tar.gz" not in files:
         raise ValueError("result changed")
     return receipt
 
@@ -118,16 +118,26 @@ def seal(work, output, meta):
         if not expected or sorted(sums) != expected:
             raise ValueError("checksum mismatch")
         print(*sums, sep="\n")
-    (work / "sources.tar").rename(result / "sources.tar")
+    (work / "sources.tar.gz").rename(result / "sources.tar.gz")
+    if meta["target"] == "native":
+        evidence = result / "dependencies.tar.gz"
+        (work / evidence.name).rename(evidence)
+        with tarfile.open(evidence) as archive:
+            names = {m.name.split("/")[1] for m in archive if m.isfile()}
+            if names != set(meta["dependencies"]) | {"picosha2.h"}:
+                raise ValueError("incomplete dependency sources")
     dep = work / "tmp/transport"
     if meta["target"] in ("outbound", "genesis", "session"):
         for name in ("mongoose.c", "mongoose.h"):
             shutil.copy2(regular(dep / name), result / name)
     meta["files"] = inventory(result)
-    with tarfile.open(result / "sources.tar") as archive:
+    with tarfile.open(result / "sources.tar.gz") as archive:
         for required in ("LICENSE", "NOTICE", "builds/build.py", "builds/workspace.py"):
             if not archive.getmember(required).isfile():
                 raise ValueError("missing source evidence")
+    print(json.dumps({"target": meta["target"], "checks": meta["checks"],
+                      "evidence": {k: v for k, v in meta["files"].items()
+                                   if k.endswith(".tar.gz")}}))
     output.mkdir(mode=0o700)
     for name in meta["files"]:
         shutil.move(result / name, output / name)

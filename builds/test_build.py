@@ -30,6 +30,7 @@ class Lifecycle(unittest.TestCase):
             work = job.path / "attempt"
             work.mkdir()
             meta = build.sources(work, "probe")
+            meta["checks"] = "synthetic host compile only"
             dist = work / "dist"
             dist.mkdir()
             job.run(["cc", "probes/webos/launcher.c", "-o", "dist/launcher"], cwd=work)
@@ -38,12 +39,24 @@ class Lifecycle(unittest.TestCase):
         self.assertGreater(job.peak, 0)
         self.assertEqual(job.residual, 0)
         build.verify(self.result)
-        with tarfile.open(self.result / "sources.tar") as archive:
+        with tarfile.open(self.result / "sources.tar.gz") as archive:
             for name in ("LICENSE", "NOTICE", "probes/webos/launcher.c", "builds/probe.sh"):
                 self.assertTrue(archive.getmember(name).isfile())
         (self.result / "launcher").write_bytes(b"corrupt")
         with self.assertRaises(ValueError):
             build.verify(self.result)
+
+    def test_reject_existing_output_and_symlink_parent(self):
+        from argparse import Namespace
+        self.result.mkdir()
+        (self.result / "runtime").write_text("active")
+        link = self.base / "alias"
+        link.symlink_to(self.result)
+        for output in (self.result, link / "new", ws.ROOT / "outside"):
+            with self.assertRaises(ValueError):
+                build.build(Namespace(output=output))
+        self.assertEqual((self.result / "runtime").read_text(), "active")
+        self.assertFalse((self.result / "new").exists())
 
     def test_failed_process(self):
         with self.assertRaises(subprocess.CalledProcessError):

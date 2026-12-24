@@ -58,6 +58,25 @@ class Lifecycle(unittest.TestCase):
         self.assertEqual((self.result / "runtime").read_text(), "active")
         self.assertFalse((self.result / "new").exists())
 
+    def test_long_dependency_paths(self):
+        root = self.base / "engine/libretro/build"
+        deps = root / "downloads"
+        (deps / "picosha2").mkdir(parents=True)
+        (deps / "picosha2/picosha2.h").write_text("fixture")
+        name = "x" * 130
+        for dep in ("ruby", "wabt", "libyaml", "zlib", "boost_predef"):
+            folder = (root / "libretro-stage1" if dep == "boost_predef" else deps) / dep
+            folder.mkdir(parents=True)
+            build.git(folder, "init", "-q")
+            (folder / name).write_text(dep)
+            build.git(folder, "add", name)
+            build.git(folder, "-c", "user.name=fixture", "-c", "user.email=test@example.invalid",
+                      "commit", "-qm", "test")
+        build.save_dependencies(self.base, {})
+        with tarfile.open(self.base / "dependencies.tar.gz") as archive:
+            self.assertEqual(archive.extractfile("dependencies/ruby/" + name).read(), b"ruby")
+            self.assertTrue(all(n.startswith("dependencies/") for n in archive.getnames()))
+
     def test_failed_process(self):
         with self.assertRaises(subprocess.CalledProcessError):
             with ws.workspace() as job:

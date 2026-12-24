@@ -91,6 +91,9 @@ def save_dependencies(work, meta):
                     for item in source:
                         data = source.extractfile(item) if item.isfile() else None
                         item.name = f"dependencies/{dep.name}/{item.name}"
+                        # A Git PAX path overrides TarInfo.name for long or UTF-8
+                        # paths. Regenerate it with the dependency prefix intact.
+                        item.pax_headers.pop("path", None)
                         archive.addfile(item, data)
                 if child.wait():
                     raise ValueError("source archive failed")

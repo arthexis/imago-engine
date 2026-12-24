@@ -7,7 +7,7 @@ The launcher starts the exact accepted 0.2.4 RetroArch and mkxp-z core with expl
 ## Preparation
 
 - Build ARM32 launcher via private workflow; verify CI exact revision, artifact digest, SHA256SUMS, ELF interpreter/dependencies.
-- On 001 assemble a private staged app directory with `python3 probes/webos/assemble.py --base <accepted 0.2.4 IPK> --launcher <verified launcher> --launcher-sha <verified sha> --fixture <verified CI fixture> --output <new directory>`. Uses only allowlisted runtime files and licenses; verifies pinned core/frontend/fixture/base and explicit launcher hash. Do not redistribute. Use existing ares-package to produce a distinct IPK and inspect package metadata/payload before any installation.
+- Follow the [private IPK build and verification procedure](../../docs/build-storage.md). Retain the verified private result and source evidence. Do not redistribute.
 - Only install/launch after agreed TV test window; preserve existing apps, existing rollback, pairing and current playback. Capture start closed, open at rev1 and closed at rev2, no restart. Compare installed core/frontend hashes. Receipt from guest display and native parent are distinct evidence; app-private receipt may be unavailable to developer shell. Do not claim independent parent receipt if inaccessible. No root or jail bypass. If child cannot become foreground or effective save path mismatches, report actual failure and investigate supported interfaces.
 
 ## Next

@@ -1,0 +1,19 @@
+name: Build lifecycle
+on:
+  pull_request:
+    paths:
+      - 'builds/**'
+      - 'probes/webos/**'
+      - 'probes/projection/*.sh'
+      - '.github/workflows/build-lifecycle.yml'
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -B -m unittest discover -s builds -v

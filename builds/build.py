@@ -8,6 +8,7 @@ import subprocess
 import tarfile
 import tempfile
 
+import runtime
 from workspace import ROOT, inventory, private, regular, sha, size, workspace
 
 REPO = Path(__file__).resolve().parents[1]
@@ -28,13 +29,15 @@ def git(root, *args):
                                    env=dict(os.environ, GIT_OPTIONAL_LOCKS="0"))
 
 
-def snapshot(root, dest, paths):
+def snapshot(root, dest, paths, exclude=()):
     # Use working bytes (including local edits), never export .git or untracked data.
     files = git(root, "ls-files", "--recurse-submodules", "-z", "--", *paths)
     for raw in files.split(b"\0"):
         if not raw:
             continue
         name = os.fsdecode(raw)
+        if name in exclude:
+            continue
         src, dst = root / name, dest / name
         dst.parent.mkdir(parents=True, exist_ok=True)
         if src.is_symlink() and src.resolve().is_relative_to(root) and root != REPO:
@@ -59,7 +62,8 @@ def sources(work, target):
         if any(not line.startswith(" ") for line in modules):
             raise ValueError("uninitialized or changed submodule")
         meta.update(engine=ENGINE, submodules=modules)
-        snapshot(engine, work / "engine", ["."])
+        snapshot(engine, work / "engine", ["."], exclude={runtime.BANK})
+        runtime.prepare(work / "engine")
         (work / "engine-revision").write_text(ENGINE)
     with tarfile.open(work / "sources.tar.gz", "x:gz", compresslevel=3) as archive:
         for item in sorted(work.iterdir()):
@@ -176,6 +180,8 @@ def build(args):
             job.run(["bash", "-euo", "pipefail", f"builds/{args.target}.sh"],
                     cwd=work, env=env)
         if args.target == "native":
+            meta["ruby_types_sha256"] = runtime.verify_native(work)
+            print("ruby_types_sha256=" + meta["ruby_types_sha256"])
             save_dependencies(work, meta)
         job.sample()
         meta["sampled_peak_bytes"] = job.peak

@@ -20,6 +20,11 @@ test "$root" = "${IMAGO_ATTEMPT:?use builds/build.py native}"
 test "$(cat "$root/engine-revision")" = "$ENGINE_REV"
 case "${1:-}" in
     stage1)
+        sha256sum -c <<'OVERLAY'
+abde9d697a44bc64ff382b94755721ff249494888f4b7d2676dc554b3789a614  builds/runtime.py
+330a05b04339421d156a97bf90b42bb308497b0cfde5c1cef80573704b4cc999  builds/ruby_types.py
+3b72db4a380087734100e17877fea587f081777d7d59b33536a62a25f9589049  builds/external_sf.h
+OVERLAY
         python3 builds/download.py https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-30/wasi-sdk-30.0-x86_64-linux.tar.gz "$WASI_SHA" "$RUNNER_TEMP/wasi-sdk"
         python3 builds/download.py https://github.com/WebAssembly/binaryen/releases/download/version_126/binaryen-version_126-x86_64-linux.tar.gz "$BINARYEN_SHA" "$RUNNER_TEMP/binaryen"
         cd "$engine/libretro"

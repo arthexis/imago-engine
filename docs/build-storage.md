@@ -71,3 +71,27 @@ Run python3 -B -m unittest discover -s builds -v without network or devices.
 A local host launcher fixture used about 1.5 MB of staging and left zero
 allocated scratch bytes after normal completion, failure and SIGTERM.
 This is a small lifecycle measurement, not a capacity estimate for ARM or WASI.
+
+### Native runtime inputs and verification (#38)
+
+Keep the pinned upstream checkout intact. The native snapshot omits
+`engine/assets/GMGSx.sf2` before copying and applies `builds/runtime.py`
+before creating `sources.tar.gz`. The archive already contains the modified
+engine, including the stage-one generator and PhysFS callbacks. Apply the
+overlay only once. When updating the pin, review the three input hashes
+and refresh the overlay checksums in `probes/projection/runtime-build.sh`.
+
+No SoundFont is selected by default. To supply your own authorized bank,
+set `"midiSoundFont": "Audio/custom.sf2"` in the game's `mkxp.json` and
+make that file available under the virtual game root. Missing banks have
+no bundled fallback. The Linux loader masks the path from FluidSynth's
+host loaders. The build checks the final ELF for a bank symbol and RIFF
+SoundFont data.
+
+For two independent native builds, compare `ruby_types_sha256` in the
+receipts. WABT 1.0.37 already hashes each serialized function signature
+in `mkxp-sandbox-ruby_0.c`. The generator matches all 90 declarations by
+name and emits those 32-byte constants in sorted order. Verification
+regenerates the header before cleanup. This check covers the identifiers
+only. Full ELF reproducibility and redistribution clearance remain open.
+Historical private IPKs contain prebuilt inputs and are unchanged.

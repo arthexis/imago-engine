@@ -27,7 +27,7 @@ case "${1:-}" in
 719822e46139b11c2a2933fff231a667cdff56534c4a97a94c4d26f9da3e5f61  builds/runtime.py
 330a05b04339421d156a97bf90b42bb308497b0cfde5c1cef80573704b4cc999  builds/ruby_types.py
 3b72db4a380087734100e17877fea587f081777d7d59b33536a62a25f9589049  builds/external_sf.h
-128a49df811b6adc866cec50f9b2fdc20dc9ec596a1a9af6c2e7e7b5f5186a26  builds/normalize.py
+fe0864aab574dcad170eac13603bd12390ca57426ab9ab9fa2716173d4ce9345  builds/normalize.py
 OVERLAY
         python3 builds/download.py https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-30/wasi-sdk-30.0-x86_64-linux.tar.gz "$WASI_SHA" "$RUNNER_TEMP/wasi-sdk"
         python3 builds/download.py https://github.com/WebAssembly/binaryen/releases/download/version_126/binaryen-version_126-x86_64-linux.tar.gz "$BINARYEN_SHA" "$RUNNER_TEMP/binaryen"

@@ -17,6 +17,7 @@ class Reproducibility(unittest.TestCase):
                 work.mkdir()
                 path = work / "dist.zip"
                 files = {"lib/": b"", "lib/rbconfig.rb": bytes(work) + b"/sdk", "bin/app": b"test"}
+                files["lib/pkgconfig/ruby-3.3.pc"] = b"Libs: -L" + bytes(work) + b"/lib"
                 with zipfile.ZipFile(path, "w") as z:
                     for name in sorted(files, reverse=bool(i)):
                         entry = zipfile.ZipInfo(name, (2024 + i, 1, 1, 0, 0, 0))
@@ -26,6 +27,7 @@ class Reproducibility(unittest.TestCase):
                 with zipfile.ZipFile(path) as z:
                     self.assertEqual(z.read("lib/rbconfig.rb"), b"/imago/build/sdk")
                     self.assertEqual(z.read("bin/app"), b"test")
+                    self.assertEqual(z.read("lib/pkgconfig/ruby-3.3.pc"), b"Libs: -L/imago/build/lib")
                     self.assertEqual(z.getinfo("bin/app").external_attr >> 16, 0o100755)
                     self.assertEqual(z.namelist(), sorted(files))
                 results.append(path.read_bytes())

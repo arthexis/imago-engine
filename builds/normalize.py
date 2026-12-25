@@ -18,7 +18,7 @@ def normalize(path, attempt):
         for name in sorted(names):
             entry = source.getinfo(name)
             data = source.read(entry)
-            if name.endswith("/rbconfig.rb"):
+            if name.endswith("/rbconfig.rb") or name == "lib/pkgconfig/ruby-3.3.pc":
                 data = data.replace(prefix + b"/", ROOT + b"/")
             if prefix in data:
                 raise ValueError(f"build path in {name}")

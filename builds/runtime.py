@@ -6,6 +6,7 @@ from ruby_types import generate
 
 BANK = "assets/GMGSx.sf2"
 INPUTS = {
+    "libretro/sandbox-bindgen.rb": "a80521c0cd3855195b24bb50b01e28eb65cbf508cf07002824e72346dc23922b",
     "assets/meson.build": "e1c5fa2b1d6b84b01ec28b4ce2d361be31bf8a54aa9e415f9a07cfc487fc0ab5",
     "src/audio/sharedmidistate.h": "afaf073f0cbb9347fe19c8efc85bb3d08decbd37192dbda070c4379cc4ed4802",
     "libretro/Makefile": "ce2ae7a9899739c6bd420e3bff36c81447c791c0f5f0fc7fa6170f57f06770a1",
@@ -17,7 +18,7 @@ def prepare(engine):
         raise ValueError("bundled SoundFont in staging")
     for name, digest in INPUTS.items():
         path = engine / name
-        if path.is_symlink() or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+        if not path.is_file() or path.is_symlink() or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
             raise ValueError(f"review engine overlay for {name}")
 
     assets = engine / "assets/meson.build"
@@ -28,6 +29,21 @@ def prepare(engine):
     start = code.index("\t\textern const uint8_t mkxp_gmgsx_sf2")
     end = code.index("#else", start)
     midi.write_text(code[:start] + "\t\timago_sf::load(syn, flSettings, soundFont);\n" + code[end:])
+
+    # Array#hash is salted per Ruby process. Keep the actual type names
+    # in these internal C++ symbols and reject any future ambiguity.
+    bindings = engine / "libretro/sandbox-bindgen.rb"
+    code = bindings.read_text()
+    start = code.index("$call_type_hash_salt = 0")
+    end = code.index("HEADER_START =", start)
+    bindings.write_text(code[:start] + """def call_type_hash(call_type)
+  call_type.flatten.join("_")
+end
+
+names = CALL_TYPES.map { |type| call_type_hash(type) }
+abort "ambiguous callback names" unless names.uniq.length == names.length
+
+""" + code[end:])
 
     make = engine / "libretro/Makefile"
     code = make.read_text().replace("&: $(WASM2C) $(LIBDIR)/Dist/bin/ruby",

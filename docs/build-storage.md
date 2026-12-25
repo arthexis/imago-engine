@@ -78,7 +78,7 @@ Keep the pinned upstream checkout intact. The native snapshot omits
 `engine/assets/GMGSx.sf2` before copying and applies `builds/runtime.py`
 before creating `sources.tar.gz`. The archive already contains the modified
 engine, including the stage-one generator and PhysFS callbacks. Apply the
-overlay only once. When updating the pin, review the three input hashes
+overlay only once. When updating the pin, review the four input hashes
 and refresh the overlay checksums in `probes/projection/runtime-build.sh`.
 
 No SoundFont is selected by default. To supply your own authorized bank,
@@ -107,6 +107,8 @@ are unavailable in this mode. Ordinary builds retain random paths.
 The recipe fixes the epoch, timezone, locale and Binaryen worker count,
 maps compiler paths and rewrites Ruby configuration paths in the embedded
 ZIP only. Entries are sorted with fixed dates, modes and no host extras.
+Ruby callback names use the return and argument types. A second Ruby
+process must reproduce both generated C++ binding files.
 Compare the logged SHA-256 values of both ZIPs, WASM Ruby, the function
 type header, BUILD-IDENTITY and mkxp-z_libretro.so across independent
 runs at the same revision. The receipt and source TAR include job metadata

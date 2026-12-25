@@ -21,7 +21,7 @@ test "$(cat "$root/engine-revision")" = "$ENGINE_REV"
 case "${1:-}" in
     stage1)
         sha256sum -c <<'OVERLAY'
-abde9d697a44bc64ff382b94755721ff249494888f4b7d2676dc554b3789a614  builds/runtime.py
+719822e46139b11c2a2933fff231a667cdff56534c4a97a94c4d26f9da3e5f61  builds/runtime.py
 330a05b04339421d156a97bf90b42bb308497b0cfde5c1cef80573704b4cc999  builds/ruby_types.py
 3b72db4a380087734100e17877fea587f081777d7d59b33536a62a25f9589049  builds/external_sf.h
 OVERLAY

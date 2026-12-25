@@ -78,9 +78,9 @@ class Runtime(unittest.TestCase):
         header.write_bytes(ruby_types.generate(path))
         core = self.root / "dist/mkxp-z_libretro.so"
         core.parent.mkdir()
-        core.write_bytes(b"synthetic")
+        core.write_bytes(b"RIFFLISTsfbkINFOsdtapdta")
         self.assertEqual(runtime.verify_native(self.root), hashlib.sha256(header.read_bytes()).hexdigest())
-        for content in (b"mkxp_gmgsx_sf2", b"xxxRIFF1234sfbk"):
+        for content in (b"mkxp_gmgsx_sf2", b"xxxRIFF\x10\0\0\0sfbkLIST\x04\0\0\0INFO"):
             core.write_bytes(content)
             with self.assertRaisesRegex(ValueError, "embedded"):
                 runtime.verify_native(self.root)

@@ -51,7 +51,11 @@ def verify_native(work):
             # A stripped binary may have no symbols. Check RIFF SoundFont data too.
             offset = core.find(b"RIFF")
             while offset >= 0:
-                if core[offset+8:offset+12] == b"sfbk":
+                # FluidSynth itself contains the FourCC table RIFFLISTsfbkINFO.
+                # A real RIFF declares a little-endian length after its tag.
+                length = int.from_bytes(core[offset+4:offset+8], "little")
+                if (core[offset+8:offset+12] == b"sfbk"
+                        and 4 <= length <= len(core) - offset - 8):
                     raise ValueError("embedded SoundFont")
                 offset = core.find(b"RIFF", offset + 4)
             if core.find(b"mkxp_gmgsx_sf2") >= 0:

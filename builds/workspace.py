@@ -154,9 +154,15 @@ def interrupt(signum, frame):
 
 
 @contextlib.contextmanager
-def workspace(resume=None, keep=False):
+def workspace(resume=None, keep=False, *, isolated=False):
+    if isolated and (resume is not None or keep):
+        raise ValueError("isolated container requires a fresh workspace")
     expire()
     key = resume if resume is not None else uuid.uuid4().hex
+    if isolated:
+        # Each disposable build container has a separate /tmp. Exclusive
+        # creation and the normal lease still reject any existing directory.
+        key = "0" * 32
     with locked(key, resume is None) as (path, fd, validate):
         job = Job(path, fd)
         previous = {s: signal.signal(s, interrupt)

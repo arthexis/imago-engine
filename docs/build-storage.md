@@ -95,3 +95,19 @@ name and emits those 32-byte constants in sorted order. Verification
 regenerates the header before cleanup. This check covers the identifiers
 only. Full ELF reproducibility and redistribution clearance remain open.
 Historical private IPKs contain prebuilt inputs and are unchanged.
+
+### Comparing native rebuilds
+
+P0 and P1 each run `python3 builds/build.py native --isolated-container --output .native-runtime`
+in a fresh Ubuntu 24.04 container with its own private /tmp. This opt-in
+uses a fixed job and attempt name so tool paths embedded by Ruby/WASI
+are stable. Existing jobs block admission. Resume and keep-on-failure
+are unavailable in this mode. Ordinary builds retain random paths.
+
+The recipe fixes the epoch, timezone, locale and Binaryen worker count,
+maps compiler paths and rewrites Ruby configuration paths in the embedded
+ZIP only. Entries are sorted with fixed dates, modes and no host extras.
+Compare the logged SHA-256 values of both ZIPs, WASM Ruby, the function
+type header, BUILD-IDENTITY and mkxp-z_libretro.so across independent
+runs at the same revision. The receipt and source TAR include job metadata
+and are outside the ELF comparison. Publication remains on hold.

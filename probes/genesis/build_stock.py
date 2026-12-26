@@ -250,7 +250,8 @@ def native_tileset_names(acceptance):
     names[4]=b"ImagoFloor" if acceptance else b"ImagoCollision"
     return names
 
-def build(project,output,*,acceptance=False,tv_lab=False):
+def build(project,output,*,acceptance=False,tv_lab=False,period_acceptance=False):
+    if period_acceptance and (acceptance or tv_lab):raise ValueError("separate fixture modes required")
     if acceptance and tv_lab:raise ValueError("lab pairing and automated desktop acceptance are separate")
     project=project.resolve(strict=True);output=output.resolve()
     if project==output or project in output.parents:raise ValueError("output must be outside donor")
@@ -272,7 +273,7 @@ def build(project,output,*,acceptance=False,tv_lab=False):
     script=b"IMAGO_TV_LABELLED_FACE_BUTTONS=true\n" if tv_lab else b""
     script+=b"\n".join((HERE/n).read_bytes() for n in ("native_audio.rb","context_client.rb","polar_controls.rb","stock_context.rb","stock_map.rb"))
     script+=("\nIMAGO_EVENTS="+ruby_map+"\n").encode()
-    if acceptance:
+    if acceptance or period_acceptance:
         script+=b"\n"+(HERE/"stock_acceptance.rb").read_bytes()+b"\n"
     script+=("\nLIVE_MODE="+("false" if acceptance else "true")+"\n").encode()
     if tv_lab:

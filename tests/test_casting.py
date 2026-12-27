@@ -45,6 +45,51 @@ class Cast(unittest.TestCase):
         self.assertTrue(self.cast(p)["duplicate"])
         self.assertEqual(self.w.revision,2)
         self.assertNotIn("preview_id",self.preview())
+    def test_fraying_authority_and_cost(self):
+        p = self.preview()
+        self.assertEqual(p["fraying"]["cost"], 300000)
+        for limit in (True, -1, 299999, 1000001):
+            with self.assertRaises(Invalid):
+                Casting(self.w, fraying_limit=limit).cast(p["preview_id"], actor="operator", role="operator")
+        self.w.db.execute("DELETE FROM property_capability WHERE practice='fraying'")
+        with self.assertRaises(Invalid):
+            self.cast(p)
+        self.assertEqual(self.preview()["status"], "rejected")
+        self.assertEqual(self.w.revision, 1)
+        self.assertEqual(self.w.db.execute("SELECT count(*) FROM matter_fraying").fetchone()[0], 0)
+
+    def test_fraying_rollback_and_replay(self):
+        from imago_engine import fraying
+        p = self.preview("reduce integrity of door to 0.999999")
+        self.assertEqual(p["fraying"]["cost"], 1)
+        with patch.object(fraying, "receipt", side_effect=Conflict("receipt write failed")):
+            with self.assertRaises(Conflict):
+                self.cast(p)
+        self.assertEqual(self.w.revision, 1)
+        self.assertEqual(self.w.db.execute("SELECT count(*) FROM matter_fraying").fetchone()[0], 0)
+        self.assertEqual(self.w.entity("door")["aspects"]["matter"]["properties"]["integrity"]["value"], 1)
+        first = self.cast(p)
+        self.assertEqual(self.cast(p)["fraying"], first["fraying"])
+        self.assertEqual(self.w.db.execute("SELECT count(*) FROM matter_fraying").fetchone()[0], 1)
+        self.assertEqual(self.w.db.execute("PRAGMA foreign_key_check").fetchall(), [])
+
+    def test_fraying_cli(self):
+        import json
+        import subprocess
+        import sys
+        def run(*args):
+            return json.loads(subprocess.check_output(
+                [sys.executable, "-m", "imago_engine", "--world", str(self.path), *args]))
+        preview = run("preview", "reduce integrity of door to 0.75", "--fraying-limit", "250000")
+        args = ("cast", preview["preview_id"], "--fraying-limit", "250000")
+        receipt = run(*args)
+        self.assertEqual(receipt["fraying"]["ceiling"], 250000)
+        self.assertEqual(receipt["fraying"]["revision"], receipt["revision"])
+        self.assertEqual(receipt["fraying"]["cost"], 250000)
+        replay = run(*args)
+        self.assertTrue(replay["duplicate"])
+        self.assertEqual(receipt["fraying"], replay["fraying"])
+
     def test_stale_and_authority(self):
         p=self.preview()
         with self.assertRaises(Invalid):

@@ -115,9 +115,11 @@ class SoundscapeTest(unittest.TestCase):
                 original = w.entity("bedroom")
                 history = w.history()
                 with w.tx():
+                    w.db.execute("DROP TABLE matter_fraying")
+                    w.db.execute("DELETE FROM property_capability WHERE practice='fraying'")
                     w.db.execute("DROP TABLE spirit_resonance_zone")
                     w.db.execute("DELETE FROM property_definition WHERE owner='spirit'")
-                    w.db.execute("DELETE FROM schema_migrations WHERE version=26")
+                    w.db.execute("DELETE FROM schema_migrations WHERE version>=26")
                     w.db.execute("UPDATE world_meta SET schema_version=25")
             finally:
                 w.close()

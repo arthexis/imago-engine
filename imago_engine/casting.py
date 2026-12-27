@@ -8,6 +8,7 @@ import json
 import re
 from copy import deepcopy
 
+from . import fraying
 from .compiler import classify, _plan, Unresolved
 from .ontology import Invalid, identifier, new_aspects, property_value, validate_property
 from .world import Conflict, encode
@@ -91,7 +92,8 @@ def expected_state(before, imago, plan, revision):
     return entities,relations
 
 class Casting:
-    def __init__(self,world,library=None):
+    def __init__(self,world,library=None,*,fraying_limit=fraying.SCALE):
+        self.fraying_limit = fraying_limit
         self.world=world
         self.library=library
         self.projections=ProjectionQueue(world)
@@ -121,6 +123,8 @@ class Casting:
             plan["committed"]=False
             if plan["status"]!="planned":
                 return plan
+            if "fraying" in plan:
+                fraying.authorize(plan["fraying"], self.fraying_limit)
             expected_state(snapshot(w),i,plan,w.revision+1)
             body={"version":PLANNER_VERSION,"actor":actor,"intent":intent,"plan":plan}
             serialized=encode(body)
@@ -150,9 +154,13 @@ class Casting:
                 event=w.db.execute("SELECT request_id,actor FROM events WHERE revision=?",(row["committed_revision"],)).fetchone()
                 if not event or (event["request_id"],event["actor"])!=(request,actor):
                     raise Conflict("receipt integrity failure")
+                extra = {}
+                if "fraying" in body["plan"]:
+                    extra["fraying"] = fraying.receipt(w.db, row["committed_revision"],
+                                                        preview_id, body["plan"]["fraying"])
                 projection=self.projections.for_revision(row["committed_revision"])
                 return {"status":"committed","revision":row["committed_revision"],"preview_id":preview_id,
-                        "duplicate":True,"manifestation":"pending_projection" if projection else "not_integrated",
+                        "duplicate":True, **extra, "manifestation":"pending_projection" if projection else "not_integrated",
                         **({"projection":projection} if projection else {})}
             if body["version"]!=PLANNER_VERSION:
                 raise Conflict("planner changed; prepare a new preview")
@@ -165,6 +173,8 @@ class Casting:
             fresh["committed"]=False
             if fresh["status"]!="planned" or encode(fresh)!=encode(approved):
                 raise Conflict("plan changed; prepare a new preview")
+            if "fraying" in fresh:
+                fraying.authorize(fresh["fraying"], self.fraying_limit)
             before=snapshot(w)
             base=w.revision
             expected=expected_state(before,i,fresh,base+1)
@@ -176,6 +186,9 @@ class Casting:
             receipt=w._commit_locked(request,actor,base,ops,fingerprint)
             if snapshot(w)!=expected or receipt["revision"]!=base+1 or w.revision!=base+1:
                 raise Conflict("postcondition or preservation invariant failed")
+            if "fraying" in fresh:
+                receipt["fraying"] = fraying.record(w.db, receipt["revision"], preview_id,
+                                                    fresh["fraying"], self.fraying_limit)
             projection=None
             if i.capability=="crack_material":
                 projection=self.projections.enqueue(receipt["revision"],i.subject,fresh["representation"],self.library)

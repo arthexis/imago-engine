@@ -33,13 +33,17 @@ hosts, fonts, linkers or library versions can produce different hashes.
 CI records checksums only. It has no upload, deployment or service step.
 
 Click a footprint or press Tab to cycle selectable objects, including
-overlapping items. WASD pans, + and - or the wheel zoom. G toggles the
+overlapping items. Ceiling outlines are selectable with Tab and never
+intercept a click on the furniture below. WASD pans, + and - or the wheel zoom. G toggles the
 metre grid, collision boxes and pink portal anchors. C includes ceiling
 outlines. P switches between physical and twilight. An empty plane
 means no exported placements there. Brackets step between snapshots.
 Esc exits. For PNG capture the second argument after --capture is a
 sequence of up to 128 ASCII control keys, applied from the first frame.
-Use an empty string for the opening view. No commands are evaluated.
+Use an empty string for the opening view. To replay a click, include
+`@` in the sequence and append integer pixel coordinates, for example
+`--capture 'c@]]' 280 548` selects the bedroom door under the ceiling
+overlay and advances two snapshots. No commands are evaluated.
 
 ## Contract and ownership
 
@@ -96,8 +100,23 @@ review under #38. This is a source-only probe using primitives.
 
 The [pinned Windows bootstrap notes](https://github.com/anomalyco/blood/blob/v0.0.22/docs/windows-bootstrap.md)
 describe experimental x86-64 MSVC support with LLVM, lld-link and the
-Windows SDK. The current ABI and UI tests are not established there.
-A Windows port needs matching SDL/Cairo libraries, a regenerated header,
-Windows entry-point and binary stdout handling, then native input and
-pixel tests. #46's CPython executable is separate evidence. This probe
-does not claim Windows, ARM64 or physical display acceptance.
+Windows SDK. Run `bash probes/atlas/windows-probe.sh` from Linux with Clang 18
+and the pinned compiler to reproduce the cross-target checks.
+
+* Blood 0.0.22 rejects `--emit staticlib --target x86_64-pc-windows-msvc`
+  before compilation. The static archive used on Linux is unavailable
+  for that target.
+* The same sources with `--emit cdylib` reach lld-link on Ubuntu 24.04.
+  The Linux runner lacks the Windows SDK and runtime import libraries,
+  including kernel32.lib, ucrt.lib and vcruntime.lib. The probe checks
+  these specific diagnostics and rejects unrelated linker failures.
+  A green probe establishes this boundary, not a Windows build.
+* A native experiment still needs an MSVC developer environment,
+  regenerated header and an import library for the five canvas callbacks
+  or a revised ABI. The Linux experiment did not establish whether these
+  callbacks resolve under MSVC. Verify matching SDL/Cairo libraries, SDL
+  entry point handling and binary stdout before attempting the same pixel
+  and input checks. #46's CPython executable is separate evidence.
+
+No Windows DLL or executable was produced in this experiment. Windows,
+ARM64 and physical display acceptance remain open.

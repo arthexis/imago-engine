@@ -57,6 +57,11 @@ class Bridge:
             with self.w.tx():
                 return self.game._body(self.actor,self.context)["frame"] in ("living","bedroom")
         return False
+    def authorize_request(self,verb,target):
+        """Optional stricter policy for shared, single-writer sessions."""
+        pass
+    def look_note(self,target):
+        return ""
     def process(self,data):
         if not isinstance(data,bytes) or len(data)>320:return None
         m=REQUEST.fullmatch(data)
@@ -80,6 +85,7 @@ class Bridge:
         if realtime:self._observe_period_play(verb)
         kind="message";lines=[];failed=False;knock=False
         try:
+            self.authorize_request(verb,target)
             if dialogue_request:
                 focus=None
                 if self.multiple and verb=="dialogue_thread" and re.fullmatch(r"active\.[0-3]",target):
@@ -210,7 +216,8 @@ class Bridge:
                 with self.w.tx():
                     self.game._body(self.actor,self.context)
                     items=self.game.inventory(self.actor);revision=self.w.revision
-                kind="look";lines=[hx("Inventory"),hx("\n".join(v["label"] for v in items) if items else "You are carrying nothing.")]
+                text="\n".join(v["label"] for v in items) if items else "You are carrying nothing."
+                kind="look";lines=[hx("Inventory"),hx(text+self.look_note("inventory"))]
             elif verb=="look":
                 distance=None;aim_revision=None
                 if target.startswith(("aim.","ground.")) and not self.period:
@@ -240,6 +247,7 @@ class Bridge:
                     if "door_state" in obj:text+="\nIt is "+obj["door_state"]+"."
                     if "condition" in obj:text+="\nIt looks "+obj["condition"]+"."
                     if distance:text+="\nAbout %d %s away."%(distance,"meter" if distance==1 else "meters")
+                text+=self.look_note(obj["id"] if details is not None else target)
                 kind="look";lines=[hx(title),hx(text)]
             elif verb=="menu":
                 if target=="inner" and self.extended:

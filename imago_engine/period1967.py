@@ -188,7 +188,7 @@ def setup(w,op,revision):
         ops.extend([create(id,"object",properties={"matter":{"mass":property_value("known",mass,"fixture")}}),
             place(id,room,pos,dim,solid=False,size=200 if id==JUG else 50),
             {"op":"ordinary.present","id":id,"label":label,"portable":True},
-            {"op":"ordinary.describe","id":id,"description":"An empty plastic gallon jug." if id==JUG else "A plain drinking glass.","profile":"none","response":None},
+            {"op":"ordinary.describe","id":id,"description":"A plastic gallon jug." if id==JUG else "A plain drinking glass.","profile":"none","response":None},
             {"op":"ordinary.consumable","id":id,"need":"thirst","portions":0,"relief":35},
             {"op":"ordinary.refillable","id":id,"capacity":capacity}])
     ops.extend([{"op":"mind.knowledge","mind":"neighbor.mind","subject":"apartment.door.1","label":"Home",

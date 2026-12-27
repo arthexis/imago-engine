@@ -56,6 +56,9 @@ def main():
     preview=sub.add_parser("propose");preview.add_argument("intent");preview.add_argument("--library")
     save=sub.add_parser("preview");save.add_argument("intent");save.add_argument("--library")
     cast=sub.add_parser("cast");cast.add_argument("preview_id");cast.add_argument("--library")
+    for command in (save, cast):
+        command.add_argument("--fraying-limit", type=int, default=1_000_000,
+                             help="operator per-cast limit in millionths of integrity")
     deps=sub.add_parser("dependencies");deps.add_argument("signals",nargs="+")
     graph=sub.add_parser("related");graph.add_argument("id");graph.add_argument("--kind",action="append",required=True);graph.add_argument("--depth",type=int,default=2)
     a=p.parse_args()
@@ -93,7 +96,7 @@ def main():
                 if a.op=="propose":
                     result=propose(w,a.intent,library)
                 else:
-                    casting=Casting(w,library)
+                    casting=Casting(w,library,fraying_limit=a.fraying_limit)
                     if a.op=="preview":
                         result=casting.preview(a.intent,actor="local.operator",role="operator")
                     else:

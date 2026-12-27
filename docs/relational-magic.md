@@ -79,16 +79,38 @@ The active key is unique per source pattern, target subject and kind.
 Intervals are half-open ledger revisions. History retains the closed row.
 No automatic reverse link, Fate meaning or remote targeting authority.
 
+## Schema 27 · Matter Fraying
+
+The operator grammar now compiles a reduction of known door integrity
+to the fixed parameterized SELECT in imago_engine/fraying.py. The query
+joins subjects.matter to matter_property, the property definition,
+the operation grant and the current world revision. The compiler emits
+one audited set from the authorized delta. Rehearse on a disposable seed
+
+```sh
+db=$(mktemp -d)/world
+python -m imago_engine --world "$db" seed
+pid=$(python -m imago_engine --world "$db" preview 'reduce integrity of door.north to 0.7' --fraying-limit 300000 | python -c 'import json,sys; print(json.load(sys.stdin)["preview_id"])')
+python -m imago_engine --world "$db" cast "$pid" --fraying-limit 300000
+```
+
+The provisional cost is the absolute reduction in millionths of normalized
+integrity. Both endpoints must be representable at six decimals. Trusted
+operators can set a per-cast limit from 0 to 1000000 (default 1000000).
+This is a change budget only. There is no Mana balance or player grant.
+The preview binds the exact cost. Cast recomputes the plan, checks the
+current limit and verifies the complete semantic frame. The event, preview
+completion and matter_fraying receipt share one transaction. Repeating
+the cast returns the same receipt. Re-preview pending pre-27 reductions.
+Committed historical receipts remain readable. The new policy covers
+door integrity reductions only. Other target kinds fail closed for this
+operation. Existing cracking and resistance plans keep their own rules.
+
 ## Next relational plans
 
-1. Add a reviewed Matter Fraying plan. Compile a restricted intention to
-   a bound SELECT of a typed delta, for example
-   `SELECT pattern_id, integrity AS old, :new AS proposed FROM matter_property WHERE pattern_id=:authorized AND integrity_state='known' AND :new BETWEEN 0 AND integrity`.
-   Re-derive scope, capability, cost and revision inside the existing
-   cast transaction. Verify before/after frames, charge once and commit
-   via typed ledger operations with the same request fingerprint.
-   Perfecting needs its own inverse bounds. Weaving requires reviewed
-   edge deltas, Making requires validated inserts. No SQL supplied by users.
+1. Add explicit resource accounts once costs are reviewed. Perfecting
+   needs its own inverse bounds. Weaving requires reviewed edge deltas,
+   Making validated inserts. No SQL supplied by users.
 2. Give effects stable instance IDs, atomic start, expiry and dispel.
    Time joins local rates and scheduler boundaries to the existing minute
    kernel. Forces resolves bounded spatial fields and movement consequences.

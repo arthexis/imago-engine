@@ -131,10 +131,16 @@ def _plan_core(world, i, library=None):
             return _result(i,"rejected",reason="fixture integrity is normalized to [0,1]")
         if (direction=="reduce" and value>old["value"]) or (direction=="increase" and value<old["value"]):
             return _result(i,"rejected",reason="value contradicts requested direction")
+        extra = {}
+        if p == "integrity" and direction == "reduce":
+            from .fraying import plan
+            delta = plan(world.db, i)
+            value = delta["after_units"] / 1_000_000
+            extra["fraying"] = delta
         prop=property_value("known",value,"imago.proposal")
         validate_property("matter",p,prop)
         ops=[] if value==old["value"] else [{"op":"set","id":i.subject,"arcanum":"matter","property":p,"value":prop}]
-        return _result(i,"planned" if ops else "already_satisfied",operations=ops,
+        return _result(i,"planned" if ops else "already_satisfied",operations=ops, **extra,
                        postconditions=[{"entity":i.subject,"property":"matter."+p,"equals":value}],
                        preserve=["all other semantic properties and relationships except derived Time metadata"],
                        manifestation={"status":"not_integrated","requires":"semantic_projection"})

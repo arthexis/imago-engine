@@ -1,0 +1,27 @@
+name: Windows Genesis
+on:
+  pull_request:
+    paths:
+      - 'imago_engine/**'
+      - 'probes/genesis/**'
+      - 'probes/windows/**'
+      - '.github/workflows/windows-genesis.yml'
+permissions:
+  contents: read
+jobs:
+  native-x64:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.10'
+          architecture: x64
+      - name: Install pinned desktop dependencies
+        run: python -m pip install --only-binary=:all: -r probes/windows/requirements.txt
+      - name: Build portable client and exercise Windows SDL and local saves
+        shell: pwsh
+        run: ./probes/windows/check.ps1

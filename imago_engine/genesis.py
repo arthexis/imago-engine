@@ -176,6 +176,8 @@ class Genesis:
         if "display_name" in op:
             name=text(op["display_name"],80)
             if any(ord(c)<32 for c in name):raise Invalid("invalid display name")
+            from .patterns import ensure
+            ensure(self.db, actor, "space")
             self.db.execute("INSERT INTO character_profiles VALUES(?,?,?)",(actor,name,"genesis.v1"))
             profile={"display_name":name,"provenance":"genesis.v1"}
         self.w._touch(self.w.entity(actor),revision)

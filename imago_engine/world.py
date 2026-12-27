@@ -3,6 +3,7 @@ import contextlib
 import hashlib
 import json
 import sqlite3
+from . import patterns
 from .migrations import migrate, aliases, index_subjects, normalize_alias
 from .geometry import Geometry
 from .traversal import Traversal
@@ -96,6 +97,7 @@ class World:
             result.append(event)
         return result
     def _save(self, body):
+        patterns.sync(self.db, body)
         self.db.execute("UPDATE entities SET body=? WHERE id=?", (encode(body),body["id"]))
     def _touch(self, body, revision):
         body["aspects"]["time"]["properties"]["modified_revision"] = property_value("known",revision,"ledger")
@@ -104,6 +106,9 @@ class World:
         if not isinstance(op,dict):
             raise Invalid("invalid operation")
         action = op.get("op")
+        if action in ("space.sympathy.add", "space.sympathy.end"):
+            from .sympathy import apply
+            return apply(self, op, revision)
         if action=="period.setup":
             from .period1967 import setup
             return setup(self,op,revision)
@@ -165,6 +170,7 @@ class World:
             if "aliases" in op:
                 body["aliases"]=aliases(op["aliases"])
             self.db.execute("INSERT INTO entities VALUES(?,?)",(eid,encode(body)))
+            patterns.register(self.db, body)
             if kind=="mind":
                 from .thoughts import ensure_self
                 ensure_self(self.db,eid)
@@ -200,6 +206,8 @@ class World:
                     return None
                 if kind in ("destination","iris_destination","home","sleep_place") and self.db.execute("SELECT 1 FROM relations WHERE source=? AND kind=?",relation[:2]).fetchone():
                     raise Conflict("remove previous destination explicitly")
+                patterns.ensure(self.db, source["id"], "space")
+                patterns.ensure(self.db, target["id"], "space")
                 self.db.execute("INSERT INTO relations VALUES(?,?,?)",relation)
             else:
                 if not exists:

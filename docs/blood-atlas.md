@@ -81,7 +81,7 @@ overlay and advances two snapshots. No commands are evaluated.
   capped at 2 MiB and 64 snapshots with up to 512 entries per snapshot.
   Use locally generated data only. The pre-alpha compiler is not an
   untrusted document sandbox. Invalid traces fail with a nonzero exit.
-* The C++ host links the generated static library and header. Its five
+* The Linux C++ host links the generated static library and header. Its five
   callbacks draw a rectangle, draw UTF-8 text, present/wait for input
   and read pointer X/Y. SDL2 owns window and input, Cairo a software
   surface and PNG encoding. No Python process, game engine, second
@@ -111,12 +111,42 @@ and the pinned compiler to reproduce the cross-target checks.
   including kernel32.lib, ucrt.lib and vcruntime.lib. The probe checks
   these specific diagnostics and rejects unrelated linker failures.
   A green probe establishes this boundary, not a Windows build.
-* A native experiment still needs an MSVC developer environment,
-  regenerated header and an import library for the five canvas callbacks
-  or a revised ABI. The Linux experiment did not establish whether these
-  callbacks resolve under MSVC. Verify matching SDL/Cairo libraries, SDL
-  entry point handling and binary stdout before attempting the same pixel
-  and input checks. #46's CPython executable is separate evidence.
 
-No Windows DLL or executable was produced in this experiment. Windows,
-ARM64 and physical display acceptance remain open.
+## Experimental Windows x64 host
+
+The native route uses the Windows SDK directly. It leaves the Linux
+static-library path intact. The Win32 executable exports the five canvas
+callbacks and MSVC generates AtlasView.lib. Blood links against that import
+library and produces atlas.dll. The executable locates the DLL beside
+itself, uses the generated header for a compile-time signature check and
+calls imago_draw. Keep the executable name AtlasView.exe unchanged.
+GDI renders the rectangles and text into a 32-bit bitmap. A window
+displays that bitmap, or --capture sends a BMP to binary stdout. Atlas
+does not load a game project, query storage or use the Python Windows
+game client.
+
+Use a disposable x64 Visual Studio 2022 Developer PowerShell 7.4+ session
+with LLVM, the Windows SDK, MSVC C++ tools, Python 3.12.10 and Pillow
+11.3.0. From the repository root run the following commands.
+
+```powershell
+./probes/atlas/win/check.ps1
+# Set $work to the local test directory printed above.
+& "$work/a/AtlasView.exe" "$work/México 1967.json"
+```
+
+The script downloads the official Blood 0.0.22 Windows x64 archive,
+checks its SHA-256 before extraction and runs it from a temporary directory.
+Keep compiler examples outside the source tree because Blood discovers
+sources recursively. The Windows Server 2022 trial used MSVC 14.44.35207,
+Clang 19.1.5 and SDK 10.0.26100.0. The runner image can change. Tool
+versions and executable hashes are logged. Two clean builds must agree
+on the EXE, DLL and initial RGB frame on the same runner. Matching Linux
+glyph rasterization or byte identity across toolchain versions is not required.
+
+The window smoke sends synthetic click, replay, zoom, selection and quit
+messages and requires revision 12. The capture suite uses the same
+coordinate, door, actor, selection, plane and malformed-input assertions
+as Linux. These checks do not establish physical keyboard layout, DPI,
+display, ThinkPad or ARM64 acceptance. No build folder or trace is uploaded.
+Distribution of any Windows package remains subject to #38.

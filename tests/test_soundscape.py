@@ -115,6 +115,9 @@ class SoundscapeTest(unittest.TestCase):
                 original = w.entity("bedroom")
                 history = w.history()
                 with w.tx():
+                    w.db.execute("DROP VIEW magic_available")
+                    for name in ("magic_reservation", "magic_fraying_grant", "magic_fixture_account"):
+                        w.db.execute("DROP TABLE " + name)
                     w.db.execute("DROP TABLE matter_fraying")
                     w.db.execute("DELETE FROM property_capability WHERE practice='fraying'")
                     w.db.execute("DROP TABLE spirit_resonance_zone")

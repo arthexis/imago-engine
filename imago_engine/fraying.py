@@ -1,4 +1,4 @@
-"""Operator-only Matter Fraying pilot. Cost is a per-cast change limit."""
+"""Operator and explicitly granted Matter Fraying pilot. Cost is a per-cast change limit."""
 from .ontology import Invalid
 from .world import Conflict
 
@@ -29,7 +29,7 @@ JOIN property_capability c ON c.property=d.property AND c.arcanum=d.owner
 JOIN world_meta w ON w.singleton=1
 WHERE u.subject_id=:subject AND w.revision=:revision
  AND d.version=1 AND d.cardinality='one' AND d.value_type='number' AND d.unit='normalized'
- AND c.practice=:practice AND c.capability=:capability AND c.visibility='operator'
+ AND c.practice=:practice AND c.capability=:capability AND c.visibility=:visibility
  AND c.target_kind=json_extract(e.body,'$.kind') AND c.target_kind='door'
  AND m.integrity_state='known' AND m.integrity BETWEEN 0 AND 1
  AND m.integrity=round(m.integrity,6)
@@ -37,7 +37,7 @@ WHERE u.subject_id=:subject AND w.revision=:revision
 """
 
 
-def plan(db, imago):
+def plan(db, imago, *, player=False):
     cls = imago.classification
     proposed = imago.arguments["value"]
     if (cls.principal, cls.practice, cls.supporting, imago.capability) != (
@@ -47,7 +47,8 @@ def plan(db, imago):
     if units / SCALE != proposed:
         raise Invalid("integrity exceeds six decimal places")
     row = db.execute(DELTA, dict(arc=cls.principal, practice=cls.practice,
-        capability=imago.capability, subject=imago.subject, units=units,
+        capability="player_fraying" if player else imago.capability,
+        visibility="visible_grant" if player else "operator", subject=imago.subject, units=units,
         revision=imago.expected_world_revision)).fetchone()
     if row is None:
         raise Invalid("unavailable Matter Fraying delta")

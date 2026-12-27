@@ -77,6 +77,9 @@ class ThoughtTest(unittest.TestCase):
                     for view in ("space_property", "matter_property", "forces_property",
                                  "space_name", "relationship"):
                         w.db.execute("DROP VIEW " + view)
+                    w.db.execute("DROP VIEW magic_available")
+                    for name in ("magic_reservation", "magic_fraying_grant", "magic_fixture_account"):
+                        w.db.execute("DROP TABLE " + name)
                     for table in ("matter_fraying", "spirit_resonance_zone", "property_capability", "property_definition", "space_sympathy",
                                   "subjects", *(a + "_pattern" for a in ARCANA)):
                         w.db.execute("DROP TABLE " + table)

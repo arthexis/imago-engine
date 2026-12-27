@@ -27,8 +27,14 @@ def main():
     sub.add_parser("seed-apartment")
     sub.add_parser("seed-inhabited-apartment")
     sub.add_parser("seed-playable-apartment")
-    for name in ("game-view","game-action","game-look","game-interact","rehearse-knowing"):
+    for name in ("game-view","game-action","game-look","game-interact","rehearse-knowing","game-fraying"):
         g=sub.add_parser(name);g.add_argument("actor");g.add_argument("--controller",required=True);g.add_argument("--principal");g.add_argument("--generation",type=int,required=True)
+        if name=="game-fraying":
+            g.add_argument("action", choices=("reserve", "confirm", "cancel"))
+            g.add_argument("target")
+            g.add_argument("--grant", required=True)
+            g.add_argument("--request", required=True)
+            g.add_argument("--revision", type=int, required=True)
         if name=="rehearse-knowing":
             g.add_argument("intent")
             g.add_argument("--revision", type=int, required=True)
@@ -105,10 +111,14 @@ def main():
                 if library: library.close()
         elif a.op=="seed-playable-apartment":
             result=w.commit("genesis.playable","local.operator",0,playable_apartment_operations(),role="operator")
-        elif a.op in ("game-view","game-action","game-look","game-interact","rehearse-knowing"):
+        elif a.op in ("game-view","game-action","game-look","game-interact","rehearse-knowing","game-fraying"):
             context={"controller":a.controller,"principal":a.principal,"generation":a.generation}
             game=Gameplay(w)
-            if a.op=="rehearse-knowing":
+            if a.op=="game-fraying":
+                from .player_magic import execute
+                result=execute(w, a.actor, context, role="adapter", action=a.action, target=a.target,
+                               grant=a.grant, request=a.request, revision=a.revision)
+            elif a.op=="rehearse-knowing":
                 from .knowing import rehearse
                 result=rehearse(w,a.actor,context,a.intent,a.revision,role="operator")
             elif a.op=="game-view":result=game.view(a.actor,context=context,role="adapter")

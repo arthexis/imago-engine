@@ -8,7 +8,11 @@ if ($LASTEXITCODE) { throw 'Windows AMD64 Python required' }
 $root = Join-Path ([IO.Path]::GetTempPath()) ("Imago " + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $root | Out-Null
 $save = Join-Path $root 'Prueba México 1967'
-python -m PyInstaller --clean --onedir --noupx --paths . --name Genesis --distpath "$root/app" --workpath "$root/build" --specpath "$root" probes/windows/genesis.py
+# PyInstaller computes the entry script relative to the spec file.
+# The runner checkout and TEMP may live on different volumes.
+$entry = Join-Path $root 'genesis.py'
+Copy-Item -LiteralPath 'probes/windows/genesis.py' -Destination $entry
+python -m PyInstaller --clean --onedir --noupx --paths . --name Genesis --distpath "$root/app" --workpath "$root/build" --specpath "$root" "$entry"
 if ($LASTEXITCODE) { throw 'Packaging failed' }
 $folder = Join-Path $root 'app/Genesis'
 $exe = Join-Path $folder 'Genesis.exe'

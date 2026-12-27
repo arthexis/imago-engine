@@ -1,0 +1,239 @@
+namespace atlas
+
+@derive(std.Json)
+struct Box { x: i64, y: i64, z: i64, w: i64, d: i64, h: i64 }
+
+@derive(std.Json)
+struct Entity {
+    id: str, label: str, kind: str, room: str, layer: str, plane: str,
+    detail: str, link: str, support: str, actions: str, bounds: Box, boxes: Vec<Box>,
+}
+
+@derive(std.Json)
+struct Frame {
+    effects: i64, revision: i64, minute: i64, schema: i64, phase: str, omitted: str, items: Vec<Entity>,
+}
+
+@derive(std.Json)
+struct Trace { format: str, world: str, frames: Vec<Frame> }
+
+struct Camera { x: i64, y: i64, zoom: i64, debug: bool, plane: str, ceiling: bool }
+
+extern service Canvas {
+    fn rect(x: i64, y: i64, w: i64, h: i64, rgb: i64, line: i64) = "atlas_rect";
+    fn text(x: i64, y: i64, size: i64, rgb: i64, value: [u8]) = "atlas_text";
+    fn event() -> i64 = "atlas_event";
+    fn mouse_x() -> i64 = "atlas_x";
+    fn mouse_y() -> i64 = "atlas_y";
+}
+
+fn text(x: i64, y: i64, size: i64, color: i64, value: str) needs { Canvas } {
+    let b = std.bytes.Bytes.new()
+    b.push_str(value)
+    Canvas.text(x, y, size, color, b.view_of())
+}
+
+fn join(left: str, right: str) -> str {
+    let result = left.clone()
+    result.push(right)
+    result
+}
+
+fn number(left: str, n: i64) -> str {
+    let result = left.clone()
+    result.push_i64(n)
+    result
+}
+
+fn xyz(x: i64, y: i64, z: i64) -> str {
+    let result = number("", x)
+    result.push(" / ")
+    result.push_i64(y)
+    result.push(" / ")
+    result.push_i64(z)
+    result
+}
+
+fn valid(b: Box) -> bool {
+    b.x >= -100000 && b.x <= 100000 && b.y >= -100000 && b.y <= 100000 &&
+    b.w >= 0 && b.w <= 100000 && b.d >= 0 && b.d <= 100000 && b.h >= 0 && b.h <= 100000
+}
+
+fn visible(e: Entity, c: Camera) -> bool {
+    e.plane == c.plane && (e.kind != "anchor" || c.debug) &&
+    (e.layer != "overhead" || c.ceiling)
+}
+
+fn sx(c: Camera, n: i64) -> i64 { 360 + c.x + (n - 6000) * c.zoom / 1000 }
+fn sy(c: Camera, n: i64) -> i64 { 414 + c.y + (n - 9000) * c.zoom / 1000 }
+
+fn outline(c: Camera, b: Box, color: i64, line: i64) needs { Canvas } {
+    let x = sx(c, b.x)
+    let y = sy(c, b.y)
+    Canvas.rect(x, y, sx(c, b.x + b.w) - x, sy(c, b.y + b.d) - y, color, line)
+}
+
+fn tint(e: Entity) -> i64 {
+    if e.kind == "door" {
+        if e.detail == "open" { return 0x60d8ab }
+        if e.detail == "closed" { return 0xf18464 }
+        return 0xd58bec
+    }
+    if e.kind == "body" { return 0xf4ca74 }
+    if e.layer == "architecture" { return 0xa3b7c0 }
+    if e.boxes.len() == 0 { return 0x90cbd4 }
+    0x447e8d
+}
+
+fn draw(s: Frame, c: Camera, selected: str) needs { Canvas } {
+    Canvas.rect(0, 0, 1140, 820, 0x101e28, 0)
+    for e in s.items {
+        if e.kind == "frame" && e.id != "building" && visible(e,c) {
+            outline(c,e.bounds,0x1a313b,0)
+            text(sx(c,e.bounds.x)+10,sy(c,e.bounds.y)-10,14,0x84cdc2,e.label)
+        }
+    }
+    for e in s.items {
+        if !visible(e,c) { continue }
+        let x = sx(c,e.bounds.x)
+        let y = sy(c,e.bounds.y)
+        if e.kind == "frame" {
+            outline(c,e.bounds,0x516674,1)
+        } else if e.kind == "anchor" {
+            Canvas.rect(x-4,y-4,8,8,0xee9ed0,2)
+        } else {
+            outline(c,e.bounds,tint(e),if e.layer == "overhead" { 2 } else { 0 })
+            if c.debug {
+                for b in e.boxes { outline(c,b,0xf4b499,1) }
+            }
+            if e.kind == "body" { text(x+5,y-8,13,0xf4ca74,e.label) }
+        }
+    }
+    if c.debug {
+        for i in 0..13 {
+            let x = sx(c, i.to_i64() * 1000)
+            Canvas.rect(x,sy(c,0),1,c.zoom*18,0x344951,0)
+        }
+        for i in 0..19 {
+            let y = sy(c, i.to_i64() * 1000)
+            Canvas.rect(sx(c,0),y,c.zoom*12,1,0x344951,0)
+        }
+    }
+    for e in s.items {
+        if e.id == selected && visible(e,c) {
+            let b = e.bounds
+            Canvas.rect(sx(c,b.x)-5,sy(c,b.y)-5,b.w*c.zoom/1000+10,b.d*c.zoom/1000+10,0xffffff,2)
+        }
+    }
+    Canvas.rect(0,0,720,52,0x101e28,0)
+    text(28,34,16,0xc3d2cf,"IMAGO    /    AUTHOR PLAN                                 GENESIS   1967")
+    Canvas.rect(0,772,720,48,0x101e28,0)
+    text(28,801,14,0xc3d2cf,"WASD  pan     +/-  zoom     Tab  select     G  grid + collision     P  plane     C  ceilings")
+    Canvas.rect(720,0,420,820,0x1b303b,0)
+    text(752,43,15,0x84cdc2,number("REPLAY    /    REVISION   ",s.revision))
+    text(752,88,28,0xf3ead9,join("Visit: ",s.phase))
+    let clock = number("",(s.minute / 60) % 24)
+    clock.push(if s.minute % 60 < 10 { ":0" } else { ":" })
+    clock.push_i64(s.minute % 60)
+    text(752,120,18,0xc3d2cf,join(join(clock,"    /    "),c.plane))
+    text(752,151,14,0x96b3be,join(number("",c.zoom)," px/m     [ ]  previous / next     Esc  exit"))
+    Canvas.rect(752,176,352,1,0x507180,0)
+    let found = false
+    for e in s.items {
+        if e.id != selected || !visible(e,c) { continue }
+        found = true
+        let b = e.bounds
+        text(752,220,23,0xf4ca74,e.label)
+        text(752,249,16,0xd4e1df,e.id)
+        text(752,282,15,0x84cdc2,join(join(e.room,"   /   "),e.layer))
+        text(752,316,15,0xf3ead9,join("XYZ   ",xyz(b.x,b.y,b.z)))
+        text(752,342,15,0xf3ead9,join("W D H   ",xyz(b.w,b.d,b.h)))
+        text(752,374,15,0x96b3be,"Building coordinates in millimetres")
+        text(752,415,17,0xf3ead9,e.detail)
+        text(752,443,15,0xc3d2cf,e.link)
+        text(752,478,15,0xc3d2cf,join("Support    ",if e.support == "" { "none recorded" } else { e.support }))
+        let count: i64 = 0
+        for b2 in e.boxes { count += 1 }
+        text(752,504,15,0xc3d2cf,number("Collision boxes    ",count))
+        text(752,544,14,0x84cdc2,"RESIDENT MENU")
+        text(752,570,15,0xf3ead9,if e.actions == "" { "not applicable" } else { e.actions })
+    }
+    if !found { text(752,226,16,0xf3ead9,"No selection visible on this plane") }
+    Canvas.rect(752,606,352,1,0x507180,0)
+    text(752,643,15,0xf4ca74,"Actor")
+    text(830,643,15,0xf18464,"Closed")
+    text(920,643,15,0x60d8ab,"Open")
+    text(998,643,15,0xee9ed0,"Anchor")
+    text(752,689,14,0x96b3be,join("Unmapped frame: ",s.omitted))
+    text(752,719,14,0x96b3be,"No inferred floors or carried-item positions")
+    text(752,757,14,0x96b3be,number("Active Mind influences    ",s.effects))
+    text(752,787,14,0x84cdc2,number("Read only    /    Imago schema ",s.schema))
+}
+
+fn show(trace: Trace) -> i64 needs { Canvas } {
+    if trace.format != "imago.author.mm.v1" || trace.world != "synthetic.genesis.1967" ||
+       trace.frames.len() == 0 || trace.frames.len() > 64 { return 0 }
+    let last: i64 = 0
+    for frame in trace.frames {
+        if frame.revision <= last || frame.minute < 0 || frame.schema != 24 || frame.items.len() > 512 { return 0 }
+        last = frame.revision
+        for e in frame.items {
+            if !valid(e.bounds) || e.id.len() == 0 || e.boxes.len() > 16 { return 0 }
+            for b in e.boxes { if !valid(b) { return 0 } }
+        }
+    }
+    let camera = Camera { x: 0, y: 0, zoom: 38, plane: "physical", debug: false, ceiling: false }
+    let selected = "sleeper.body"
+    let index: u64 = 0
+    while true {
+        let frame = trace.frames[index]
+        draw(frame,camera,selected)
+        let key = Canvas.event()
+        if key == 0 { return frame.revision }
+        if key == 93 && index + 1 < trace.frames.len() { index += 1 }
+        if key == 91 && index > 0 { index -= 1 }
+        if key == 97 && camera.x < 2000 { camera.x += 32 }
+        if key == 100 && camera.x > -2000 { camera.x -= 32 }
+        if key == 119 && camera.y < 2000 { camera.y += 32 }
+        if key == 115 && camera.y > -2000 { camera.y -= 32 }
+        if key == 43 && camera.zoom < 150 { camera.zoom += 8 }
+        if key == 45 && camera.zoom > 14 { camera.zoom -= 8 }
+        if key == 103 { camera.debug = !camera.debug }
+        if key == 99 { camera.ceiling = !camera.ceiling }
+        if key == 112 { camera.plane = if camera.plane == "physical" { "twilight" } else { "physical" } }
+        if key == 9 {
+            let first = ""
+            let take = false
+            let next = ""
+            for e in frame.items {
+                if !visible(e,camera) { continue }
+                if first == "" { first = e.id.clone() }
+                if take { next = e.id.clone(); break }
+                if e.id == selected { take = true }
+            }
+            selected = if next == "" { first } else { next }
+        }
+        if key == 1 {
+            let x = Canvas.mouse_x()
+            let y = Canvas.mouse_y()
+            if x < 720 {
+                selected = ""
+                for e in frame.items {
+                    if !visible(e,camera) { continue }
+                    let b = e.bounds
+                    if x >= sx(camera,b.x)-3 && x <= sx(camera,b.x+b.w)+3 &&
+                       y >= sy(camera,b.y)-3 && y <= sy(camera,b.y+b.d)+3 {
+                        selected = e.id.clone()
+                    }
+                }
+            }
+        }
+    }
+    0
+}
+
+@export("imago_draw")
+pub fn imago_draw(raw: [u8]) -> i64 {
+    let trace = std.json.decode_bytes<Trace>(raw) ?? return 0
+    provide { Canvas } { show(trace) }
+}

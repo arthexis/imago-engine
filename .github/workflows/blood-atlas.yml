@@ -1,0 +1,26 @@
+name: Blood author view
+on:
+  pull_request:
+    paths:
+      - 'probes/atlas/**'
+      - 'imago_engine/**'
+      - '.github/workflows/blood-atlas.yml'
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare Linux x86-64 tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y clang-18 g++ libsdl2-dev libcairo2-dev fonts-dejavu-core python3-pil xvfb xauth xdotool
+          bash probes/atlas/compiler.sh "$RUNNER_TEMP/blood"
+      - name: Compare two builds and test the native entry point
+        run: |
+          export PATH="$RUNNER_TEMP/blood:/usr/bin:$PATH"
+          ATLAS_WINDOW=1 bash probes/atlas/check.sh

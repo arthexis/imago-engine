@@ -11,8 +11,8 @@ from tempfile import TemporaryDirectory
 from PIL import Image
 
 
-def run(binary, source, keys="", reject=False):
-    result = subprocess.run([binary, source, "--capture", keys], capture_output=True, timeout=10,
+def run(binary, source, keys="", reject=False, pointer=()):
+    result = subprocess.run([binary, source, "--capture", keys, *map(str, pointer)], capture_output=True, timeout=10,
                             env=dict(os.environ, SDL_VIDEODRIVER="dummy"))
     if reject:
         assert result.returncode in (1, 2) and not result.stdout
@@ -50,6 +50,18 @@ def main(binary, source):
     assert initial.tobytes() == run(binary, source, "]][[").tobytes()
     for keys in ["g", "p", "c", "+", "a", "\t"]:
         assert initial.tobytes() != run(binary, source, keys).tobytes()
+    # Select the door with and without the ceiling overlay. Identity must
+    # survive replay, while the state and collision count must change.
+    panel = (730, 185, 1130, 600)
+    door = run(binary, source, "@", pointer=(280, 548))
+    ceiling = run(binary, source, "c@", pointer=(280, 548))
+    assert door.crop(panel).tobytes() == ceiling.crop(panel).tobytes()
+    changed = run(binary, source, "@]]", pointer=(280, 548))
+    for region, same in [((748, 190, 1120, 260), True), ((748, 390, 1120, 425), False),
+                         ((748, 484, 1120, 515), False)]:
+        assert (door.crop(region).tobytes() == changed.crop(region).tobytes()) == same
+    assert door.crop(panel).tobytes() != initial.crop(panel).tobytes()
+    assert run(binary, source, "p").getpixel((280, 548)) == (16, 30, 40)
     assert source.read_bytes() == original
     with TemporaryDirectory() as folder:
         bad = Path(folder) / "bad"

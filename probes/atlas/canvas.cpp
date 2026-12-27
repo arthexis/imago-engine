@@ -4,6 +4,7 @@
 #include <cairo/cairo.h>
 #include <cstdio>
 #include <cstring>
+#include <charconv>
 #include <fstream>
 #include <string>
 #include <vector>
@@ -55,7 +56,11 @@ extern "C" int64_t atlas_event() {
         return 0;
     }
     SDL_RenderPresent(renderer);
-    if (keys) return *keys ? *keys++ : 0;
+    if (keys) {
+        if (!*keys) return 0;
+        const char key = *keys++;
+        return key == '@' ? 1 : key;
+    }
     SDL_Event event;
     while (SDL_WaitEvent(&event)) {
         switch (event.type) {
@@ -80,14 +85,23 @@ extern "C" int64_t atlas_event() {
     return 0;
 }
 
+static bool coordinate(const char *value, int limit, int &out) {
+    const char *end = value + std::strlen(value);
+    auto result = std::from_chars(value, end, out);
+    return result.ec == std::errc{} && result.ptr == end && out >= 0 && out < limit;
+}
+
 int main(int argc, char **argv) {
-    if (argc != 2 && argc != 4) {
-        std::fprintf(stderr, "usage: atlas TRACE.json [--capture KEYS > frame.png]\n");
+    if (argc != 2 && argc != 4 && argc != 6) {
+        std::fprintf(stderr, "usage: atlas TRACE.json [--capture KEYS [X Y] > frame.png]\n");
         return 2;
     }
-    if (argc == 4) {
+    if (argc >= 4) {
         if (std::string(argv[2]) != "--capture" || std::strlen(argv[3]) > 128) return 2;
         keys = argv[3];
+        if ((std::strchr(keys, '@') != nullptr) != (argc == 6)) return 2;
+        if (argc == 6 && (!coordinate(argv[4], width, mx) || !coordinate(argv[5], height, my)))
+            return 2;
     }
     std::ifstream input(argv[1], std::ios::binary | std::ios::ate);
     const auto size = input.tellg();

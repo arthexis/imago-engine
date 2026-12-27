@@ -216,10 +216,12 @@ fn show(trace: Trace) -> i64 needs { Canvas } {
         if key == 1 {
             let x = Canvas.mouse_x()
             let y = Canvas.mouse_y()
-            if x < 720 {
+            if x < 720 && y >= 52 && y < 772 {
                 selected = ""
                 for e in frame.items {
-                    if !visible(e,camera) { continue }
+                    // Ceiling outlines must not intercept picks on the floor below.
+                    // Tab still reaches every visible ceiling.
+                    if !visible(e,camera) || e.layer == "overhead" { continue }
                     let b = e.bounds
                     if x >= sx(camera,b.x)-3 && x <= sx(camera,b.x+b.w)+3 &&
                        y >= sy(camera,b.y)-3 && y <= sy(camera,b.y+b.d)+3 {

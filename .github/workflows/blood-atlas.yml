@@ -24,3 +24,7 @@ jobs:
         run: |
           export PATH="$RUNNER_TEMP/blood:/usr/bin:$PATH"
           ATLAS_WINDOW=1 bash probes/atlas/check.sh
+      - name: Probe Windows MSVC cross-target diagnostics without running PE files
+        run: |
+          export PATH="$RUNNER_TEMP/blood:/usr/bin:$PATH"
+          bash probes/atlas/windows-probe.sh

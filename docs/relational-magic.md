@@ -119,3 +119,68 @@ operation. Existing cracking and resistance plans keep their own rules.
    Spirit consumes canonical resonance for filtered cues and later
    event contributions. Fate predicates can select eligible quest seeds
    without determining choices. No renderer owns simulation state.
+
+## Schema 28 · player authorization and reservations
+
+The first player rehearsal accepts only a visible door and an explicit
+operator-authored Fraying grant. New and upgraded worlds start with zero
+accounts and grants. The normal Genesis character sheet is a Sleeper and
+is denied even if controlled by a player. This pilot only supports a
+synthetic observer without a Genesis sheet, with an explicitly provisioned
+fixture account and a separate grant. There is no Awakening operation.
+A missing sheet alone confers nothing.
+
+The trusted adapter supplies the authenticated principal, controller,
+generation and actor to player_magic.execute. game-fraying is a **local
+CLI rehearsal** of that adapter. Never trust player-supplied controller
+arguments on a server. No network endpoint or automatic grant is installed.
+
+Run the isolated fixture and real CLI test from the repository root
+
+```sh
+python -m unittest discover -s tests -p test_player_magic.py -v
+```
+
+The test constructs a temporary world and invokes this command with
+reserve, then confirm, then confirm again in independent processes
+
+```sh
+python -m imago_engine --world "$db" game-fraying demo.actor reserve door.bedroom \
+  --controller demo.player --principal demo.user --generation 2 \
+  --grant permit --request one --revision 2
+```
+
+Only trusted World.commit operations configure the fixture. The illustrative
+values below are test inputs. No Mana conversion, price schedule, starting
+balance, progression, recharge or automatic rank follows from them.
+
+* magic.fixture_account binds an actor's Prime pattern to opening units
+  and an explicit policy ID. The test uses 5 units of test.tokens.v1.
+* magic.grant_fraying names the actor, control generation, door, grant ID,
+  positive price and exact reduction in millionths of integrity. The test
+  spends 3 units for 100000 millionths. The server supplies both numbers.
+* magic.revoke_fraying takes the actor and immutable grant ID. Reissue uses
+  another ID. No reverse authorization follows from a relationship.
+
+The observer's Prime pattern pays. The target's Matter pattern receives
+the delta. Both are reached through subjects. Authorization checks current
+volitional control, visibility, the specific grant and a separate player
+capability. No operator preview, baseline, source ID or SQL is projected.
+Unavailable authority, missing targets, insufficient funds and hidden
+targets share the same denial.
+
+The request key is scoped to a grant. A reservation binds it to one
+world revision and plan. SQLite serializes admission with BEGIN IMMEDIATE.
+magic_available subtracts settled charges and live holds from opening
+units. Cancel releases a hold. Any world revision invalidates outstanding
+holds, so concurrent unrelated actions require a fresh request. Abandoned
+holds otherwise persist until cancellation, revocation or a revision
+change. No wall-clock timeout or background worker runs.
+
+Confirmation rechecks authority and the SQL delta, verifies the semantic
+frame and commits the world event, matter_fraying receipt and settlement
+together. Failure preserves the prior hold for retry or cancellation.
+The charge remains after revocation. An authorized retry returns the
+original public receipt without another debit. The operator can audit
+settlements through magic_reservation.settled → matter_fraying.revision
+→ events.revision. Player receipts omit the internal mutation log.

@@ -106,6 +106,9 @@ class World:
         if not isinstance(op,dict):
             raise Invalid("invalid operation")
         action = op.get("op")
+        if action in ("magic.fixture_account", "magic.grant_fraying", "magic.revoke_fraying"):
+            from .player_magic import configure
+            return configure(self, op, revision)
         if action in ("spirit.zone.set", "spirit.zone.remove"):
             from .resonance import apply
             return apply(self, op, revision)

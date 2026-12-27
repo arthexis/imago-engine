@@ -57,6 +57,20 @@ FURNISHINGS=(
     ("bath.sink","living",[4.13,5.78,0],[.63,.55,.85],"Washbasin","A porcelain basin with a dry tap."),
 )
 
+# Original fictional broadcasts. The station reports plans, never world mutations.
+APPLIANCES={
+    "kitchen.stove":("stove.no_gas.v1","There is no gas. The stove will not light."),
+    "living.radio":("radio.1967.v1","Water main broken. A tanker is due at ten."),
+}
+
+def radio_report(db,opening):
+    now=minute(db)
+    if now<550:
+        return opening
+    if now<600:
+        return "Correction: the tanker is delayed. Save your water."
+    return "No word yet on water deliveries. Keep your pails handy."
+
 def expand_layout(w,revision):
     from .geometry import Geometry
     g=Geometry(w)
@@ -99,11 +113,11 @@ def layout_operations():
         for i,(y,h) in enumerate(((.2,.8),(2,2),(5,7),(13,4.8))):
             wall("landing."+side+"."+str(i),"landing",[x,y,0],[.2,h,2.8])
     for id,room,pos,dim,label,description in FURNISHINGS:
+        profile,response=APPLIANCES.get(id,("none",None))
         ops.extend([create(id,"object"),place(id,room,pos,dim,solid=id!="living.radio"),
                     {"op":"ordinary.present","id":id,"label":label,"portable":False},
                     {"op":"ordinary.describe","id":id,"description":description,
-                     "profile":"stove.no_gas.v1" if id=="kitchen.stove" else "none",
-                     "response":"There is no gas. The stove will not light." if id=="kitchen.stove" else None}])
+                     "profile":profile,"response":response}])
     ops.append(portal("door.entrance","living","landing",[4,2,0],[5,3,2.2],[0,OUR_DOOR_Y,0],[1,OUR_DOOR_Y+1,2.2]))
     # Set the production mattress on two whole floor cells, with a clear foot aisle.
     ops.append(place("bed","bedroom",[1,1,0],[2,1,.6]))

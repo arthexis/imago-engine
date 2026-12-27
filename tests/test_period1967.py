@@ -130,6 +130,44 @@ class PeriodTest(unittest.TestCase):
         self.assertEqual(self.game.g.placement("sleeper.body")["position"],[3,5,0])
         self.assertIn((OX+1,OY+8),floor_cells(self.w,"landing",period=True))
         self.assertNotIn((OX+1,OY+8),floor_cells(self.w,"landing"))
+    def test_radio_reports_through_native_menu(self):
+        from probes.genesis.context_bridge import Bridge
+        from imago_engine.period1967 import minute
+
+        bridge=Bridge(self.w,self.tmp.name,"sleeper.actor",self.ctx,native_map=True)
+        bridge.extended=bridge.carrying=bridge.manipulation=True
+        bridge.live=bridge.supplies=bridge.refills=bridge.period=True
+        def request(seq,verb,revision):
+            return f"IMAGOC1 {bridge.runtime} {seq} {revision} {verb} living.radio\n".encode()
+
+        with self.assertRaises(Invalid):self.act("operate","living.radio")
+        self.doorway()
+        from probes.genesis.map_contract import move_intent
+        step=move_intent(self.game,"sleeper.actor",self.ctx,"down",period=True)
+        self.game.execute("approach.radio","sleeper.actor",self.w.revision,step,context=self.ctx,role="adapter")
+        self.assertEqual(self.game.g.placement("sleeper.body")["position"],[4,3,0])
+        self.commit([{"op":"simulation.enable"}])
+        rev=self.w.revision
+        self.assertIn(b"operate 557365\n",bridge.process(request(1,"menu",0)))
+        self.assertEqual(self.w.revision,rev)
+        use=request(2,"operate",rev)
+        reply=bridge.process(use)
+        self.assertIn(b" message\n",reply)
+        self.assertIn(b"tanker is due".hex().encode(),reply)
+        self.assertEqual(bridge.process(use),reply)
+        self.assertEqual(self.w.revision,rev+1)
+        self.assertEqual(minute(self.w.db),540)
+        for _ in range(9):self.commit([{"op":"period.minute"}])
+        self.assertIn("due",self.act("operate","living.radio")["outcome"]["message"])
+        old=self.w.revision
+        self.commit([{"op":"period.minute"}])
+        self.assertIn(b" error\n",bridge.process(request(3,"operate",old)))
+        reply=bridge.process(request(4,"operate",self.w.revision))
+        self.assertIn(b"delayed".hex().encode(),reply)
+        for _ in range(50):self.commit([{"op":"period.minute"}])
+        self.assertIn("No word",self.act("operate","living.radio")["outcome"]["message"])
+        self.assertEqual(self.w.db.execute("SELECT units FROM ordinary_water_sources").fetchone()[0],72)
+
     def test_period_props_and_refusal(self):
         self.assertEqual(state(self.w.db)["year"],1967)
         self.assertEqual(self.game._label("terminal")["label"],"Typewriter")

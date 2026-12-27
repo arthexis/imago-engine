@@ -141,8 +141,8 @@ Keep compiler examples outside the source tree because Blood discovers
 sources recursively. The Windows Server 2022 trial used MSVC 14.44.35207,
 Clang 19.1.5 and SDK 10.0.26100.0. The runner image can change. Tool
 versions and executable hashes are logged. Two clean builds must agree
-on the initial RGB frame on the same runner. PE byte identity and matching
-Linux glyph rasterization are not required.
+on the EXE, DLL and initial RGB frame on the same runner. Matching Linux
+glyph rasterization or byte identity across toolchain versions is not required.
 
 The window smoke sends synthetic click, replay, zoom, selection and quit
 messages and requires revision 12. The capture suite uses the same

@@ -22,13 +22,14 @@ python -m probes.atlas.fixture | Set-Content -Encoding utf8NoBOM $trace
 # Blood discovers sources recursively, so the toolchain must be a sibling.
 $originalLib = $env:LIB
 $hash = $null
+$previous = $null
 foreach ($pass in 'a','b') {
     $build = Join-Path $work $pass
     New-Item -ItemType Directory -Path $build | Out-Null
     Copy-Item "$src/view.blood","$src/win/package.blood","$src/win/host.cpp" $build
     Push-Location $build
     try {
-        cl.exe /nologo /std:c++17 /EHsc /O2 /MD /DUNICODE /Fe:AtlasView.exe host.cpp user32.lib gdi32.lib /link /IMPLIB:AtlasView.lib
+        cl.exe /nologo /std:c++17 /EHsc /O2 /MD /DUNICODE /Fe:AtlasView.exe host.cpp user32.lib gdi32.lib /link /Brepro /IMPLIB:AtlasView.lib
         $env:LIB = "$build;$originalLib"
         & $blood build atlas --release --emit cdylib --emit-header atlas.h -o atlas.dll
         cl.exe /nologo /std:c++17 /EHsc /MD /DUNICODE /DCHECK_ABI /Zs host.cpp
@@ -42,7 +43,11 @@ foreach ($pass in 'a','b') {
         Write-Output $result
         if ($hash -and $result -ne $hash) { throw 'Inconsistent frame across builds' }
         $hash = $result
-        Get-FileHash AtlasView.exe,atlas.dll -Algorithm SHA256
+        $binaries = Get-FileHash AtlasView.exe,atlas.dll -Algorithm SHA256
+        $binaries | Format-Table
+        $current = $binaries.Hash -join ','
+        if ($previous -and $current -ne $previous) { throw 'Inconsistent EXE or DLL across builds' }
+        $previous = $current
     } finally {
         $env:LIB = $originalLib
         Pop-Location

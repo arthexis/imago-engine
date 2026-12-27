@@ -37,6 +37,67 @@ class SoundscapeTest(unittest.TestCase):
                 self.assertEqual(resolve(w,"landing")["track"],"transit")
                 self.assertEqual(resolve(w,"building")["track"],"silence")
             finally:w.close()
+    def test_local_spirit_via_native_mailbox(self):
+        from imago_engine.ontology import Invalid
+        from probes.genesis.context_bridge import Bridge
+
+        zone = {"id": "desk", "source": "fixture.v1", "plane": "physical",
+                "visibility": "public", "strength": 300, "quality": "restful",
+                "rect_mm": [1300, 2000, 1400, 3000]}
+        hidden = dict(zone, id="secret", visibility="hidden", quality="transit",
+                      strength=1000, rect_mm=[0, 0, 5000, 5000])
+
+        def ops(*zones):
+            field = {"version": "resonance.v1", "public_base": "home", "zones": list(zones)}
+            return [{"op": "set", "id": "bedroom", "arcanum": "spirit",
+                     "property": "resonance", "value": property_value("known", field, "fixture")}]
+
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "world"
+            mail = Path(d) / "mail"
+            mail.mkdir(mode=0o700)
+            w = World(path)
+            try:
+                w.commit("seed", "operator", 0, playable_apartment_operations(), role="operator")
+                for bad in (ops(zone, zone), ops(dict(zone, strength=True)),
+                            ops(dict(zone, visibility="private")), ops(dict(zone, rect_mm=[0]*4))):
+                    with self.assertRaises(Invalid):
+                        w.commit("bad", "operator", 1, bad, role="operator")
+                with self.assertRaises(Invalid):
+                    w.commit("fake", "player", 1, ops(zone), role="player")
+                point = (1300, 2300, 875)
+                def track():
+                    return resolve(w, "bedroom", listener_mm=point)["track"]
+                tie = dict(zone, id="chair", strength=200)
+                w.commit("tie", "operator", 1, ops(zone, tie), role="operator")
+                self.assertEqual(track(), "apartment")
+                w.commit("hide", "operator", 2, ops(hidden, tie, zone), role="operator")
+                self.assertEqual(track(), "apartment")
+                mix = ops(zone, hidden, dict(tie, strength=201))
+                w.commit("mix", "operator", 3, mix, role="operator")
+                self.assertEqual(track(), "restful")
+                self.assertEqual(resolve(w, "bedroom", listener_mm=(1400, 2300, 875))["track"], "apartment")
+            finally:
+                w.close()
+            w = World(path)
+            try:
+                w.commit("mix", "operator", 3, mix, role="operator")
+                self.assertEqual(w.revision, 4)
+                ctx = {"controller": "sleeper.npc", "principal": None, "generation": 1}
+                bridge = Bridge(w, mail, "sleeper.actor", ctx, native_map=True)
+                prefix = "IMAGOC1 " + bridge.runtime
+                sync = bridge.process((prefix + " 1 0 sync map3\n").encode())
+                self.assertIn(b"AUDIO restful none", sync)
+                move = (prefix + " 2 4 move right\n").encode()
+                receipt = bridge.process(move)
+                self.assertIn(b"AUDIO apartment step", receipt)
+                self.assertEqual(bridge.process(move), receipt)
+                self.assertEqual(w.revision, 5)
+                for token in (b"secret", b"transit", b"fixture.v1", b"strength"):
+                    self.assertNotIn(token, sync + receipt)
+            finally:
+                w.close()
+
     def test_original_assets_match_reviewed_catalog(self):
         files=dict(assets())
         expected={"Audio/BGM/Imago_"+id+".wav" for id in TRACKS.values()}

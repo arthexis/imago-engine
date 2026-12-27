@@ -20,18 +20,32 @@ Write-Host "MSVC $env:VCToolsVersion Windows SDK $env:WindowsSDKVersion"
 $trace = Join-Path $work 'México 1967.json'
 python -m probes.atlas.fixture | Set-Content -Encoding utf8NoBOM $trace
 # Blood discovers sources recursively, so the toolchain must be a sibling.
-$build = Join-Path $work 'build'
-New-Item -ItemType Directory -Path $build | Out-Null
-Copy-Item "$src/view.blood","$src/win/package.blood","$src/win/host.cpp" $build
-Push-Location $build
-try {
-    cl.exe /nologo /std:c++17 /EHsc /O2 /MD /DUNICODE /Fe:AtlasView.exe host.cpp user32.lib gdi32.lib /link /IMPLIB:AtlasView.lib
-    $env:LIB = "$build;$env:LIB"
-    & $blood build atlas --release --emit cdylib --emit-header atlas.h -o atlas.dll
-    cl.exe /nologo /std:c++17 /EHsc /MD /DUNICODE /DCHECK_ABI /Zs host.cpp
-    dumpbin.exe /imports atlas.dll | Select-String 'AtlasView.exe|atlas_'
-    ./AtlasView.exe $trace --window-smoke
-    python "$src/verify.py" ./AtlasView.exe $trace
-} finally {
-    Pop-Location
+$originalLib = $env:LIB
+$hash = $null
+foreach ($pass in 'a','b') {
+    $build = Join-Path $work $pass
+    New-Item -ItemType Directory -Path $build | Out-Null
+    Copy-Item "$src/view.blood","$src/win/package.blood","$src/win/host.cpp" $build
+    Push-Location $build
+    try {
+        cl.exe /nologo /std:c++17 /EHsc /O2 /MD /DUNICODE /Fe:AtlasView.exe host.cpp user32.lib gdi32.lib /link /IMPLIB:AtlasView.lib
+        $env:LIB = "$build;$originalLib"
+        & $blood build atlas --release --emit cdylib --emit-header atlas.h -o atlas.dll
+        cl.exe /nologo /std:c++17 /EHsc /MD /DUNICODE /DCHECK_ABI /Zs host.cpp
+        $imports = dumpbin.exe /imports atlas.dll | Out-String
+        foreach ($name in 'AtlasView.exe','atlas_rect','atlas_text','atlas_event','atlas_x','atlas_y') {
+            if (!$imports.Contains($name)) { throw "Missing import $name" }
+        }
+        ./AtlasView.exe $trace --window-smoke
+        $result = python "$src/verify.py" ./AtlasView.exe $trace
+        if ($result -notmatch '^RGB [0-9a-f]{64}$') { throw 'Missing RGB evidence' }
+        Write-Output $result
+        if ($hash -and $result -ne $hash) { throw 'Inconsistent frame across builds' }
+        $hash = $result
+        Get-FileHash AtlasView.exe,atlas.dll -Algorithm SHA256
+    } finally {
+        $env:LIB = $originalLib
+        Pop-Location
+    }
 }
+Write-Host "Local test directory $work"

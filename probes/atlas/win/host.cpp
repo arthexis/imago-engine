@@ -178,9 +178,9 @@ int wmain(int argc, wchar_t **argv) {
         if (!window) return 3;
         ShowWindow(window, SW_SHOW);
         if (smoke) {
-            PostMessageW(window, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(280,548));
+            if (!PostMessageW(window, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(280,548))) return 3;
             for (int key : {VK_OEM_6, VK_OEM_6, VK_ADD, VK_TAB, VK_ESCAPE})
-                PostMessageW(window, WM_KEYDOWN, key, 0);
+                if (!PostMessageW(window, WM_KEYDOWN, key, 0)) return 3;
         }
     }
     auto revision = draw(bytes.data(), bytes.size());
@@ -196,7 +196,7 @@ int wmain(int argc, wchar_t **argv) {
             !fwrite(pixels, header.biSizeImage, 1, stdout) || fflush(stdout)) failed = true;
     }
     std::fprintf(stderr, "revision=%lld\n", static_cast<long long>(revision));
-    if (IsWindow(window)) DestroyWindow(window);
+    if (window && IsWindow(window)) DestroyWindow(window);
     SelectObject(canvas, old);
     DeleteObject(bitmap);
     DeleteDC(canvas);

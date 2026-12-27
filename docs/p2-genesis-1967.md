@@ -56,7 +56,13 @@ The two native interior maps now span 4 x 8 and 5 x 8 m: bedroom/study and
 living-dining/kitchen/bath. Internal partitions have physical openings;
 service is represented by the kitchen worktop, not a separate accessible
 patio. A desk, bookshelves, sofa, radio, gas stove, dry sink and toilet are
-inspectable period props; no new radio/cooking/plumbing behavior. The
+inspectable period props. In a fresh 1967 world, stand south of the entrance
+at living (4,3), face down toward the radio (4,4) and choose Use. Before
+09:10 a fictional bulletin promises a tanker at ten. At 09:10 a correction
+announces a delay. From 10:00 onward deliveries remain unconfirmed.
+Listen before answering the knock or risk keeping the neighbor waiting.
+These text reports use simulation time and never deliver water, advance
+time or change the visit. Existing saves retain their authored profiles. The
 bedroom portal and living-room entrance positions remain unchanged; the
 corridor side of the entrance is remapped. Water-visit behavior is retained. The
 one-time expansion is guarded to the exact fresh technical seed revision;

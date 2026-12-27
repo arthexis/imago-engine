@@ -32,6 +32,7 @@ PROFILES={
     "watch.read.v1":("object","read"),
     "person.greeting.v1":("body","talk"),
     "computer.use.v1":("object","operate"),
+    "radio.1967.v1":("object","operate"),
     "stove.no_gas.v1":("object","operate"),
 }
 # Reviewed example of a deterministic ordinary competence check, not a
@@ -169,6 +170,11 @@ class Interactions:
             if row is None or self.game.e.actor(row[0])["autonomy"]!="volitional":
                 raise Invalid("person unavailable")
         if d["profile"]=="stove.no_gas.v1":return {"result":"failure","message":d["response"]}
+        if d["profile"]=="radio.1967.v1":
+            from .period1967 import radio_report,state as visit_state
+            if id!="living.radio" or not visit_state(self.db):
+                raise Invalid("station unavailable")
+            return {"result":"success","message":radio_report(self.db,d["response"])}
         if action=="operate":
             sheet=Genesis(self.w).sheet(actor)
             if sheet is None:raise Invalid("character sheet required")

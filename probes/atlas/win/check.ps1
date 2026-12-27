@@ -19,11 +19,14 @@ $env:BLOOD_CC = (Get-Command clang.exe).Source
 Write-Host "MSVC $env:VCToolsVersion Windows SDK $env:WindowsSDKVersion"
 $trace = Join-Path $work 'México 1967.json'
 python -m probes.atlas.fixture | Set-Content -Encoding utf8NoBOM $trace
-Copy-Item "$src/view.blood","$src/win/package.blood","$src/win/host.cpp" $work
-Push-Location $work
+# Blood discovers sources recursively, so the toolchain must be a sibling.
+$build = Join-Path $work 'build'
+New-Item -ItemType Directory -Path $build | Out-Null
+Copy-Item "$src/view.blood","$src/win/package.blood","$src/win/host.cpp" $build
+Push-Location $build
 try {
     cl.exe /nologo /std:c++17 /EHsc /O2 /MD /DUNICODE /Fe:AtlasView.exe host.cpp user32.lib gdi32.lib /link /IMPLIB:AtlasView.lib
-    $env:LIB = "$work;$env:LIB"
+    $env:LIB = "$build;$env:LIB"
     & $blood build atlas --release --emit cdylib --emit-header atlas.h -o atlas.dll
     cl.exe /nologo /std:c++17 /EHsc /MD /DUNICODE /DCHECK_ABI /Zs host.cpp
     dumpbin.exe /imports atlas.dll | Select-String 'AtlasView.exe|atlas_'

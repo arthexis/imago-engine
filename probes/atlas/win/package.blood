@@ -1,0 +1,8 @@
+Package {
+    name: "atlas"
+    version: "0.1.0"
+    ffi: Ffi {
+        symbols: ["imago_draw", "atlas_rect", "atlas_text", "atlas_event", "atlas_x", "atlas_y"]
+        windows: Link { libs: ["AtlasView"] }
+    }
+}

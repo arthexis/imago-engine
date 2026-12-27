@@ -73,6 +73,13 @@ class ThoughtTest(unittest.TestCase):
                     install(w.db)
                     w.db.execute("INSERT INTO mind_known_subjects SELECT mind,subject,label,facts FROM mind_stack WHERE subject<>mind")
                     w.db.execute("INSERT INTO mind_thoughts VALUES('sleeper.mind','concept.night',1)")
+                    from imago_engine.ontology import ARCANA
+                    for view in ("space_property", "matter_property", "forces_property",
+                                 "space_name", "relationship"):
+                        w.db.execute("DROP VIEW " + view)
+                    for table in ("spirit_resonance_zone", "property_capability", "property_definition", "space_sympathy",
+                                  "subjects", *(a + "_pattern" for a in ARCANA)):
+                        w.db.execute("DROP TABLE " + table)
                     w.db.execute("DROP TABLE period_visit")
                     w.db.execute("DROP TABLE ordinary_refillable")
                     w.db.execute("DROP TABLE ordinary_water_sources")

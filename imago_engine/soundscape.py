@@ -23,32 +23,18 @@ UI_CUES = ("cursor", "confirm", "cancel", "error")
 CUES = frozenset(ACTION_CUES.values()) | frozenset(UI_CUES) | {"none","knock"}
 
 def resolve(world, frame, *, listener_mm=None):
-    """Resolve the ordinary physical mix. Only trusted adapters supply position."""
+    """Frame-only consumers keep the scalar public base."""
+    from .resonance import audible
     Geometry(world).frame(frame)
     field = world.entity(frame)["aspects"]["spirit"]["properties"].get("resonance", {})
     quality = field.get("value") if field.get("state") == "known" else None
-    if isinstance(quality, dict):
-        quality = _public_quality(quality, listener_mm)
+    if listener_mm is not None:
+        scores = {q: strength for q, strength in audible(world.db, frame, listener_mm)
+                  if q in TRACKS}
+        base = quality if quality in TRACKS else ""
+        scores[base] = scores.get(base, 0) + 500
+        quality = min(scores, key=lambda q: (-scores[q], q != base, q))
     return {"version": VERSION, "track": TRACKS.get(quality, "silence")}
-
-
-def _public_quality(field, listener_mm):
-    base = field["public_base"]
-    if listener_mm is None:
-        return base
-    x, y, _ = listener_mm
-    scores = {}
-    for zone in field["zones"]:
-        if zone["visibility"] != "public" or zone["plane"] != "physical":
-            continue
-        quality = zone["quality"]
-        left, top, right, bottom = zone["rect_mm"]
-        if quality in TRACKS and left <= x < right and top <= y < bottom:
-            scores[quality] = scores.get(quality, 0) + zone["strength"]
-    # A half-strength base wins ties. Equal overlays use stable semantic IDs.
-    scores[base] = scores.get(base, 0) + 500
-    return min(scores, key=lambda q: (-scores[q], q != base, q))
-
 
 def cue(verb, kind, *, failed=False):
     if failed or kind == "error":

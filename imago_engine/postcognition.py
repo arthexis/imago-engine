@@ -92,6 +92,18 @@ def _signature(db):
         # All these tables are typed canonical simulation state.
         rows=[list(r) for r in db.execute("SELECT * FROM "+table)]
         tables[table]=sorted(rows,key=encode)
+    if db.execute("SELECT 1 FROM sqlite_master WHERE name='spirit_resonance_zone'").fetchone():
+        zones = [tuple(r) for r in db.execute("""SELECT u.subject_id,z.id,z.source,z.quality,
+            z.plane,z.visibility,z.strength,z.x0,z.y0,z.x1,z.y1 FROM spirit_resonance_zone z
+            JOIN subjects u ON u.spirit=z.pattern_id ORDER BY u.subject_id,z.id""")]
+        if zones:
+            tables["spirit_resonance_zone"] = zones
+    if db.execute("SELECT 1 FROM sqlite_master WHERE name='space_sympathy'").fetchone():
+        links = [tuple(r) for r in db.execute("""SELECT u.subject_id,s.target,s.kind,s.strength,
+            s.visibility,s.id,s.provenance FROM space_sympathy s JOIN subjects u
+            ON u.space=s.pattern_id WHERE s.end_revision IS NULL ORDER BY s.id""")]
+        if links:
+            tables["space_sympathy"] = links
     if db.execute("SELECT 1 FROM sqlite_master WHERE name='simulation_profile'").fetchone():
         enabled=db.execute("SELECT enabled FROM simulation_profile").fetchone()[0]
         if enabled:tables["simulation_profile"]=[[1,1]]
@@ -167,6 +179,11 @@ class Postcognition:
             clone.db.executescript(anchor["seed"])
             clone.db.execute("PRAGMA foreign_keys=ON")
             if clone.db.execute("PRAGMA foreign_key_check").fetchone():return False
+            # Historical seeds retain their original schema. Upgrade the
+            # disposable clone before running current world operations.
+            from .migrations import CURRENT, migrate
+            if clone.db.execute("SELECT schema_version FROM world_meta").fetchone()[0] < CURRENT:
+                migrate(clone.db)
             service=Premonitions(clone)
             actors=[]
             rows=clone.db.execute("SELECT actor,last_minute FROM npc_routines ORDER BY actor LIMIT ?",(MAX_ACTORS+1,)).fetchall()

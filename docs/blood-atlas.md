@@ -53,7 +53,7 @@ overlay and advances two snapshots. No commands are evaluated.
   Captures at revisions 3, 10 and 12 retain the same IDs. The viewer
   never opens a database. A snapshot can be replayed indefinitely
   without advancing time, consuming resources or issuing actions.
-* The schema 24 SQLite world contains frame-local metric geometry,
+* The schema 24–26 SQLite world contains frame-local metric geometry,
   physical and twilight placements, postures, portals, actor bindings,
   support relations, ordinary interactions and a simulation clock.
   The map13 wire projection and session sprite streams select fields

@@ -48,9 +48,9 @@ class SoundscapeTest(unittest.TestCase):
                       strength=1000, rect_mm=[0, 0, 5000, 5000])
 
         def ops(*zones):
-            field = {"version": "resonance.v1", "public_base": "home", "zones": list(zones)}
             return [{"op": "set", "id": "bedroom", "arcanum": "spirit",
-                     "property": "resonance", "value": property_value("known", field, "fixture")}]
+                     "property": "resonance", "value": property_value("known", "home", "fixture")},
+                    *(dict(z, op="spirit.zone.set", frame="bedroom") for z in zones)]
 
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "world"
@@ -59,7 +59,7 @@ class SoundscapeTest(unittest.TestCase):
             w = World(path)
             try:
                 w.commit("seed", "operator", 0, playable_apartment_operations(), role="operator")
-                for bad in (ops(zone, zone), ops(dict(zone, strength=True)),
+                for bad in (ops(zone, dict(hidden, plane="other")), ops(dict(zone, strength=True)),
                             ops(dict(zone, visibility="private")), ops(dict(zone, rect_mm=[0]*4))):
                     with self.assertRaises(Invalid):
                         w.commit("bad", "operator", 1, bad, role="operator")
@@ -76,6 +76,10 @@ class SoundscapeTest(unittest.TestCase):
                 mix = ops(zone, hidden, dict(tie, strength=201))
                 w.commit("mix", "operator", 3, mix, role="operator")
                 self.assertEqual(track(), "restful")
+                base = w.entity("bedroom")["aspects"]["spirit"]["properties"]["resonance"]["value"]
+                self.assertEqual(TRACKS.get(base, "silence"), "apartment")
+                self.assertEqual(resolve(w, "bedroom")["track"], "apartment")
+                self.assertEqual(w.db.execute("SELECT count(*) FROM spirit_resonance_zone").fetchone()[0], 3)
                 self.assertEqual(resolve(w, "bedroom", listener_mm=(1400, 2300, 875))["track"], "apartment")
             finally:
                 w.close()
@@ -95,6 +99,39 @@ class SoundscapeTest(unittest.TestCase):
                 self.assertEqual(w.revision, 5)
                 for token in (b"secret", b"transit", b"fixture.v1", b"strength"):
                     self.assertNotIn(token, sync + receipt)
+                w.commit("remove", "operator", 5, [
+                    {"op":"spirit.zone.remove", "frame":"bedroom", "id":"desk"}], role="operator")
+                self.assertEqual(track(), "apartment")
+            finally:
+                w.close()
+
+    def test_upgrade_from_25(self):
+        from imago_engine.ontology import Invalid
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "db"
+            w = World(path)
+            try:
+                w.commit("seed", "operator", 0, playable_apartment_operations(), role="operator")
+                original = w.entity("bedroom")
+                history = w.history()
+                with w.tx():
+                    w.db.execute("DROP TABLE spirit_resonance_zone")
+                    w.db.execute("DELETE FROM property_definition WHERE owner='spirit'")
+                    w.db.execute("DELETE FROM schema_migrations WHERE version=26")
+                    w.db.execute("UPDATE world_meta SET schema_version=25")
+            finally:
+                w.close()
+            w = World(path)
+            try:
+                self.assertEqual(w.history(), history)
+                self.assertEqual(w.entity("bedroom"), original)
+                self.assertEqual(resolve(w, "bedroom", listener_mm=(0,0,0))["track"], "restful")
+                with self.assertRaises(Invalid):
+                    w.commit("bad", "operator", 1, [{"op":"set", "id":"bedroom",
+                        "arcanum":"spirit", "property":"resonance",
+                        "value":property_value("known", {"zones":[]}, "fixture")}], role="operator")
+                self.assertEqual(w.revision, 1)
+                self.assertEqual(w.db.execute("PRAGMA foreign_key_check").fetchall(), [])
             finally:
                 w.close()
 

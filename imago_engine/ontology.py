@@ -48,33 +48,6 @@ def refs(x):
 
 # Units and coordinate convention are engine-local until the simulation is defined.
 # No property is deemed simulated merely because it has a value.
-def resonance(value):
-    """Legacy public quality or a bounded frame-local Spirit field."""
-    if string(value):
-        return True
-    if (not isinstance(value, dict) or set(value) != {"version", "public_base", "zones"}
-            or value["version"] != "resonance.v1" or not string(value["public_base"])
-            or not isinstance(value["zones"], list) or len(value["zones"]) > 32):
-        return False
-    seen = set()
-    for zone in value["zones"]:
-        if not isinstance(zone, dict) or set(zone) != {
-                "id", "source", "quality", "visibility", "plane", "strength", "rect_mm"}:
-            return False
-        key = identifier(zone["id"])
-        identifier(zone["source"])
-        rect = zone["rect_mm"]
-        if (key in seen or not string(zone["quality"])
-                or zone["visibility"] not in ("public", "hidden")
-                or zone["plane"] != "physical"
-                or type(zone["strength"]) is not int or not 1 <= zone["strength"] <= 1000
-                or not isinstance(rect, list) or len(rect) != 4
-                or not all(type(n) is int and abs(n) <= 10**9 for n in rect)
-                or rect[0] >= rect[2] or rect[1] >= rect[3]):
-            return False
-        seen.add(key)
-    return True
-
 FIELDS = {
     "death": {"decay": nonnegative, "ghosts": refs},
     "fate": {"obligations": refs, "probability_bias": number},
@@ -84,7 +57,7 @@ FIELDS = {
     "mind": {"sentient": boolean, "attention": string, "intent": string, "memories": refs},
     "prime": {"enchanted": boolean, "enchantments": refs},
     "space": {"position": vector, "orientation": vector, "dimensions": dimensions, "traversable": boolean},
-    "spirit": {"resonance": resonance, "spirits": refs},
+    "spirit": {"resonance": string, "spirits": refs},
     "time": {"created_revision": nonnegative, "modified_revision": nonnegative, "age": nonnegative},
 }
 DERIVED = {("time","created_revision"), ("time","modified_revision")}

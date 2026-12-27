@@ -175,7 +175,7 @@ fn show(trace: Trace) -> i64 needs { Canvas } {
        trace.frames.len() == 0 || trace.frames.len() > 64 { return 0 }
     let last: i64 = 0
     for frame in trace.frames {
-        if frame.revision <= last || frame.minute < 0 || (frame.schema != 24 && frame.schema != 25) || frame.items.len() > 512 { return 0 }
+        if frame.revision <= last || frame.minute < 0 || (frame.schema != 24 && frame.schema != 25 && frame.schema != 26) || frame.items.len() > 512 { return 0 }
         last = frame.revision
         for e in frame.items {
             if !valid(e.bounds) || e.id.len() == 0 || e.boxes.len() > 16 { return 0 }

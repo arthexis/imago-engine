@@ -22,16 +22,18 @@ ACTION_CUES = {
 UI_CUES = ("cursor", "confirm", "cancel", "error")
 CUES = frozenset(ACTION_CUES.values()) | frozenset(UI_CUES) | {"none","knock"}
 
-def resolve(world, frame):
-    """Resolve one public room-scale music profile; unknown means silence.
-
-    The canonical Spirit property is currently singular. This boundary is
-    where explicit, spatially resolved contributions can later be mixed.
-    Hidden qualities are never returned to the ordinary client.
-    """
+def resolve(world, frame, *, listener_mm=None):
+    """Frame-only consumers keep the scalar public base."""
+    from .resonance import audible
     Geometry(world).frame(frame)
     field = world.entity(frame)["aspects"]["spirit"]["properties"].get("resonance", {})
     quality = field.get("value") if field.get("state") == "known" else None
+    if listener_mm is not None:
+        scores = {q: strength for q, strength in audible(world.db, frame, listener_mm)
+                  if q in TRACKS}
+        base = quality if quality in TRACKS else ""
+        scores[base] = scores.get(base, 0) + 500
+        quality = min(scores, key=lambda q: (-scores[q], q != base, q))
     return {"version": VERSION, "track": TRACKS.get(quality, "silence")}
 
 def cue(verb, kind, *, failed=False):

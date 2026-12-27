@@ -106,6 +106,9 @@ class World:
         if not isinstance(op,dict):
             raise Invalid("invalid operation")
         action = op.get("op")
+        if action in ("spirit.zone.set", "spirit.zone.remove"):
+            from .resonance import apply
+            return apply(self, op, revision)
         if action in ("space.sympathy.add", "space.sympathy.end"):
             from .sympathy import apply
             return apply(self, op, revision)

@@ -92,6 +92,12 @@ def _signature(db):
         # All these tables are typed canonical simulation state.
         rows=[list(r) for r in db.execute("SELECT * FROM "+table)]
         tables[table]=sorted(rows,key=encode)
+    if db.execute("SELECT 1 FROM sqlite_master WHERE name='spirit_resonance_zone'").fetchone():
+        zones = [tuple(r) for r in db.execute("""SELECT u.subject_id,z.id,z.source,z.quality,
+            z.plane,z.visibility,z.strength,z.x0,z.y0,z.x1,z.y1 FROM spirit_resonance_zone z
+            JOIN subjects u ON u.spirit=z.pattern_id ORDER BY u.subject_id,z.id""")]
+        if zones:
+            tables["spirit_resonance_zone"] = zones
     if db.execute("SELECT 1 FROM sqlite_master WHERE name='space_sympathy'").fetchone():
         links = [tuple(r) for r in db.execute("""SELECT u.subject_id,s.target,s.kind,s.strength,
             s.visibility,s.id,s.provenance FROM space_sympathy s JOIN subjects u

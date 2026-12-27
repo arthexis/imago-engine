@@ -16,16 +16,28 @@ short PCM loops and effects are generated deterministically in the package,
 not borrowed from the donor. Volumes are initial lab defaults. BGM changes
 currently replace the track; crossfades and mixing remain future work.
 
-Future extension: introduce versioned resonance contributions with stable
-IDs, source/provenance, frame/plane, local metric region or tile mask,
-quality, fixed-point intensity and explicit visibility. Resolve overlaps
-deterministically at the listener position (base room resonance plus local
-contributions) and project a bounded mix of approved musical layers,
-transitions, filters and positional sound emitters. Same semantic field can
-later drive reviewed Spirit, Essence and Loci mechanics, but do not derive
-hidden information from ordinary soundtrack. Preserve existing singular
-property as base or migrate explicitly. No new Spirit magic permissions,
-world ticks, accumulation, or hidden-source music cues in this increment.
+## Schema 26 · local Spirit zones
+
+Migration from 25 preserves the scalar resonance and adds an empty
+spirit_resonance_zone table keyed by Spirit pattern and local zone ID.
+Genesis 1967 still shares Home across the domestic interior. Example
+operator World.commit operation for a synthetic listening zone
+
+```json
+{"op":"spirit.zone.set","frame":"bedroom","id":"desk","source":"fixture.v1",
+ "plane":"physical","visibility":"public","quality":"restful",
+ "strength":600,"rect_mm":[1000,2000,1500,3000]}
+```
+
+Use spirit.zone.remove with frame and id to retire a zone. Up to 32
+zones per pattern. The map bridge samples the controlled physical body's
+horizontal center in the receipt transaction. Bounds in local mm include
+lower edges and exclude upper edges. SQL filters hidden rows before summing
+strengths (1–1000) per quality. Mapped qualities compete with the base,
+which starts at 500 and wins ties. Other ties use lexical order. These
+weights are provisional. Frame-only queries keep the base. Radio and
+action effects stay separate. No new default zones, Sight, Essence,
+decay, multitrack audio or recordings.
 
 Host tests validate profile resolution, old protocol compatibility, exact
 action receipts and generated PCM headers. Ruby doubles validate BGM identity

@@ -378,7 +378,8 @@ class Bridge:
             with self.w.tx():
                 try:
                     p=self.game._body(self.actor,self.context)
-                    track=resolve(self.w,p["frame"])["track"]
+                    from imago_engine.gameplay import bounds, center
+                    track=resolve(self.w,p["frame"],listener_mm=center(bounds(p)))["track"]
                 except Invalid:track="silence"
                 # Do not mix a later revision into a prior gameplay receipt.
                 if self.w.revision!=revision:track="silence"

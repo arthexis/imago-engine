@@ -45,7 +45,7 @@ jobs:
               apt-get update
               DEBIAN_FRONTEND=noninteractive apt-get install -y file git curl ca-certificates python3 build-essential automake libtool zip universal-ctags ruby meson ninja-build cmake pkg-config
               git config --global --add safe.directory "*"
-              python3 builds/build.py native --output .native-runtime
+              python3 builds/build.py native --isolated-container --output .native-runtime
             '
           sudo chown -R "$(id -u):$(id -g)" .native-runtime
       - name: Install rendering prerequisites

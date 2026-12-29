@@ -160,13 +160,21 @@ def build(args):
     if (output.resolve() != output or output.is_relative_to(ROOT)
             or not output.parent.is_dir() or output.exists() or output.is_symlink()):
         raise ValueError("need a new output path outside scratch")
-    with workspace(args.resume, args.keep_on_failure) as job:
-        work = Path(tempfile.mkdtemp(prefix="attempt-", dir=job.path))
+    if args.isolated_container and args.target != "native":
+        raise ValueError("isolated container mode is native only")
+    with workspace(args.resume, args.keep_on_failure, isolated=args.isolated_container) as job:
+        if args.isolated_container:
+            work = job.path / "attempt"
+            work.mkdir(mode=0o700)
+        else:
+            work = Path(tempfile.mkdtemp(prefix="attempt-", dir=job.path))
         job.attempt = work
         downloads = job.path / "downloads"
         downloads.mkdir(mode=0o700, exist_ok=True)
         private(downloads)
         meta = sources(work, args.target)
+        if args.isolated_container:
+            meta["recipe"] += " --isolated-container"
         tmp = work / "tmp"
         tmp.mkdir()
         env = dict(os.environ, RUNNER_TEMP=str(tmp), TMPDIR=str(tmp),
@@ -197,6 +205,8 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--keep-on-failure", action="store_true")
     parser.add_argument("--resume")
+    parser.add_argument("--isolated-container", action="store_true",
+                        help="stable native paths in a disposable container with private /tmp")
     for option in ("base", "launcher", "fixture", "launcher-sha", "source-evidence"):
         parser.add_argument("--" + option)
     args = parser.parse_args()
